@@ -6,8 +6,22 @@ function getToken(): string | null {
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
-    const text = (await res.text()) || res.statusText;
-    throw new Error(`${res.status}: ${text}`);
+    let text = '';
+    try {
+      const body = await res.text();
+      try {
+        const json = JSON.parse(body);
+        text = json.message || body;
+      } catch {
+        text = body;
+        console.error('[API non-JSON response]', body);
+      }
+    } catch {
+      text = res.statusText;
+    }
+    const err = new Error(text || res.statusText);
+    (err as any).status = res.status;
+    throw err;
   }
 }
 

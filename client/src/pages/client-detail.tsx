@@ -129,42 +129,72 @@ export default function ClientDetail() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await Promise.all([
-        apiRequest('PUT', `/api/b2b/clients/${id}`, {
-          name: basicData.name,
-          email: basicData.email,
-        }),
-        apiRequest('PUT', `/api/b2b/clients/${id}/profile`, {
-          age: Number(profileData.age) || null,
-          sex: profileData.sex,
-          height: Number(profileData.height) || null,
-          weight: Number(profileData.weight) || null,
-          activityLevel: profileData.activityLevel,
-          goal: profileData.goal,
-          dietStyle: profileData.dietStyle,
-          macroType: profileData.macroType,
-          mealsPerDay: Number(profileData.mealsPerDay) || 3,
-          bmrKcal: profileData.bmrKcal ? Number(profileData.bmrKcal) : null,
-          calorieTargetKcal: profileData.calorieTargetKcal ? Number(profileData.calorieTargetKcal) : null,
-          proteinPct: profileData.proteinPct ? Number(profileData.proteinPct) : null,
-          carbsPct: profileData.carbsPct ? Number(profileData.carbsPct) : null,
-          fatPct: profileData.fatPct ? Number(profileData.fatPct) : null,
-          restrictions: profileData.restrictions ? profileData.restrictions.split(',').map(s => s.trim()).filter(Boolean) : [],
-          allergies: profileData.allergies ? profileData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
-          conditions: profileData.conditions,
-        }),
-      ]);
+      await apiRequest('PUT', `/api/b2b/clients/${id}`, {
+        name: basicData.name,
+        email: basicData.email,
+      });
+
+      await apiRequest('PUT', `/api/b2b/clients/${id}/profile`, {
+        age: Number(profileData.age) || null,
+        sex: profileData.sex,
+        height: Number(profileData.height) || null,
+        weight: Number(profileData.weight) || null,
+        activityLevel: profileData.activityLevel,
+        goal: profileData.goal,
+        dietStyle: profileData.dietStyle,
+        macroType: profileData.macroType,
+        mealsPerDay: profileData.mealsPerDay ? Number(profileData.mealsPerDay) : 3,
+        bmrKcal: profileData.bmrKcal ? Number(profileData.bmrKcal) : null,
+        calorieTargetKcal: profileData.calorieTargetKcal ? Number(profileData.calorieTargetKcal) : null,
+        proteinPct: profileData.proteinPct ? Number(profileData.proteinPct) : null,
+        carbsPct: profileData.carbsPct ? Number(profileData.carbsPct) : null,
+        fatPct: profileData.fatPct ? Number(profileData.fatPct) : null,
+        restrictions: profileData.restrictions ? profileData.restrictions.split(',').map(s => s.trim()).filter(Boolean) : [],
+        allergies: profileData.allergies ? profileData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
+        conditions: Array.isArray(profileData.conditions) ? profileData.conditions : [],
+      });
+
+      const reloadRes = await apiRequest('GET', `/api/b2b/clients/${id}/profile`);
+      const reloaded = await reloadRes.json();
+      if (reloaded && Object.keys(reloaded).length > 0) {
+        setProfileData({
+          age: String(reloaded.age || ''),
+          sex: reloaded.sex || 'M',
+          height: String(reloaded.height || ''),
+          weight: String(reloaded.weight || ''),
+          activityLevel: reloaded.activityLevel || 'MODERATE',
+          goal: reloaded.goal || 'LOSE_WEIGHT',
+          dietStyle: reloaded.dietStyle || 'ANY',
+          macroType: reloaded.macroType || 'BALANCED',
+          mealsPerDay: String(reloaded.mealsPerDay || '3'),
+          bmrKcal: reloaded.bmrKcal ? String(reloaded.bmrKcal) : '',
+          calorieTargetKcal: reloaded.calorieTargetKcal ? String(reloaded.calorieTargetKcal) : '',
+          proteinPct: reloaded.proteinPct != null ? String(reloaded.proteinPct) : '',
+          carbsPct: reloaded.carbsPct != null ? String(reloaded.carbsPct) : '',
+          fatPct: reloaded.fatPct != null ? String(reloaded.fatPct) : '',
+          restrictions: Array.isArray(reloaded.restrictions) ? reloaded.restrictions.join(', ') : '',
+          allergies: Array.isArray(reloaded.allergies) ? reloaded.allergies.join(', ') : '',
+          conditions: reloaded.conditions || [],
+        });
+      }
 
       setClient((prev: any) => ({ ...prev, name: basicData.name, email: basicData.email, profileComplete: true }));
       setClientProfileComplete(true);
       setEditing(false);
       toast({
-        title: 'Cliente actualizado',
-        description: 'Los datos del paciente han sido guardados.',
+        title: 'Cambios guardados',
+        description: 'El perfil del paciente ha sido actualizado.',
         className: 'bg-primary border-primary text-primary-foreground',
       });
     } catch (err: any) {
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar los cambios.' });
+      const status = err?.status;
+      const msg = err?.message || 'No se pudo guardar los cambios.';
+      if (status === 401 || status === 403) {
+        toast({ variant: 'destructive', title: 'Sesión expirada / sin permisos', description: 'Por favor, vuelve a iniciar sesión.' });
+      } else {
+        toast({ variant: 'destructive', title: `Error${status ? ` (${status})` : ''}`, description: msg });
+      }
+      console.error('[B2B Save Error]', status, msg);
     } finally {
       setSaving(false);
     }

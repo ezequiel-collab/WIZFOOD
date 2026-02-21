@@ -80,26 +80,56 @@ export async function registerRoutes(
     }
   });
 
+  function sanitizeProfileBody(body: any, userId: string) {
+    const toNum = (v: any): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return isNaN(n) ? null : n;
+    };
+    const toNumOrDefault = (v: any, def: number): number => {
+      const n = toNum(v);
+      return n != null ? n : def;
+    };
+    const pPct = toNum(body.proteinPct);
+    const cPct = toNum(body.carbsPct);
+    const fPct = toNum(body.fatPct);
+
+    if (pPct != null && cPct != null && fPct != null) {
+      const sum = pPct + cPct + fPct;
+      if (sum !== 100) {
+        return { error: `Los porcentajes deben sumar 100 (actual: ${sum}%)` };
+      }
+    }
+
+    return {
+      data: {
+        userId,
+        age: toNum(body.age),
+        sex: body.sex || null,
+        height: toNum(body.height),
+        weight: toNum(body.weight),
+        activityLevel: body.activityLevel || null,
+        goal: body.goal || null,
+        dietStyle: body.dietStyle || null,
+        macroType: body.macroType || null,
+        mealsPerDay: toNumOrDefault(body.mealsPerDay, 3),
+        bmrKcal: toNum(body.bmrKcal),
+        calorieTargetKcal: toNum(body.calorieTargetKcal),
+        proteinPct: pPct,
+        carbsPct: cPct,
+        fatPct: fPct,
+        restrictions: Array.isArray(body.restrictions) ? body.restrictions : [],
+        allergies: Array.isArray(body.allergies) ? body.allergies : [],
+        conditions: Array.isArray(body.conditions) ? body.conditions : [],
+      },
+    };
+  }
+
   app.post("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const { proteinPct, carbsPct, fatPct } = req.body;
-      if (proteinPct != null && carbsPct != null && fatPct != null) {
-        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
-        if (sum !== 100) {
-          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
-        }
-      }
-      const data = {
-        userId: req.userId!,
-        ...req.body,
-        mealsPerDay: req.body.mealsPerDay ? Number(req.body.mealsPerDay) : 3,
-        bmrKcal: req.body.bmrKcal ? Number(req.body.bmrKcal) : null,
-        calorieTargetKcal: req.body.calorieTargetKcal ? Number(req.body.calorieTargetKcal) : null,
-        proteinPct: req.body.proteinPct != null ? Number(req.body.proteinPct) : null,
-        carbsPct: req.body.carbsPct != null ? Number(req.body.carbsPct) : null,
-        fatPct: req.body.fatPct != null ? Number(req.body.fatPct) : null,
-      };
-      const profile = await store.upsertProfile(data);
+      const result = sanitizeProfileBody(req.body, req.userId!);
+      if (result.error) return res.status(400).json({ message: result.error });
+      const profile = await store.upsertProfile(result.data!);
       res.json(profile);
     } catch (err: any) {
       res.status(500).json({ message: "Error al guardar perfil" });
@@ -108,24 +138,9 @@ export async function registerRoutes(
 
   app.put("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const { proteinPct, carbsPct, fatPct } = req.body;
-      if (proteinPct != null && carbsPct != null && fatPct != null) {
-        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
-        if (sum !== 100) {
-          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
-        }
-      }
-      const data = {
-        userId: req.userId!,
-        ...req.body,
-        mealsPerDay: req.body.mealsPerDay ? Number(req.body.mealsPerDay) : 3,
-        bmrKcal: req.body.bmrKcal ? Number(req.body.bmrKcal) : null,
-        calorieTargetKcal: req.body.calorieTargetKcal ? Number(req.body.calorieTargetKcal) : null,
-        proteinPct: req.body.proteinPct != null ? Number(req.body.proteinPct) : null,
-        carbsPct: req.body.carbsPct != null ? Number(req.body.carbsPct) : null,
-        fatPct: req.body.fatPct != null ? Number(req.body.fatPct) : null,
-      };
-      const profile = await store.upsertProfile(data);
+      const result = sanitizeProfileBody(req.body, req.userId!);
+      if (result.error) return res.status(400).json({ message: result.error });
+      const profile = await store.upsertProfile(result.data!);
       res.json(profile);
     } catch (err: any) {
       res.status(500).json({ message: "Error al actualizar perfil" });
@@ -474,35 +489,9 @@ export async function registerRoutes(
       if (!client || client.coachId !== req.userId) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
-      const { age, sex, height, weight, activityLevel, goal, dietStyle, macroType,
-        mealsPerDay, bmrKcal, calorieTargetKcal, proteinPct, carbsPct, fatPct,
-        restrictions, allergies, conditions } = req.body;
-      if (proteinPct != null && carbsPct != null && fatPct != null) {
-        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
-        if (sum !== 100) {
-          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
-        }
-      }
-      const profile = await store.upsertProfile({
-        userId: clientId,
-        age: age ? Number(age) : null,
-        sex: sex || null,
-        height: height ? Number(height) : null,
-        weight: weight ? Number(weight) : null,
-        activityLevel: activityLevel || null,
-        goal: goal || null,
-        dietStyle: dietStyle || null,
-        macroType: macroType || null,
-        mealsPerDay: mealsPerDay ? Number(mealsPerDay) : 3,
-        bmrKcal: bmrKcal ? Number(bmrKcal) : null,
-        calorieTargetKcal: calorieTargetKcal ? Number(calorieTargetKcal) : null,
-        proteinPct: proteinPct != null ? Number(proteinPct) : null,
-        carbsPct: carbsPct != null ? Number(carbsPct) : null,
-        fatPct: fatPct != null ? Number(fatPct) : null,
-        restrictions: restrictions || [],
-        allergies: allergies || [],
-        conditions: conditions || [],
-      });
+      const result = sanitizeProfileBody(req.body, clientId);
+      if (result.error) return res.status(400).json({ message: result.error });
+      const profile = await store.upsertProfile(result.data!);
       res.json(profile);
     } catch (err: any) {
       log(`Update client profile error: ${err.message}`, "b2b");
