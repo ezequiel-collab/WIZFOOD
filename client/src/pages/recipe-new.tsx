@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,7 +10,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_FOOD_GROUPS, MOCK_CONDITIONS, MOCK_RECIPES, Recipe } from '@/lib/mock-data';
+import { apiRequest } from '@/lib/queryClient';
+
+interface FoodGroup {
+  id: string;
+  name: string;
+}
+
+interface Condition {
+  id: string;
+  name: string;
+}
 
 export default function RecipeNew() {
   const { user } = useAuth();
@@ -18,6 +28,9 @@ export default function RecipeNew() {
   const { toast } = useToast();
   
   const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [foodGroups, setFoodGroups] = useState<FoodGroup[]>([]);
+  const [conditions, setConditions] = useState<Condition[]>([]);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -25,10 +38,30 @@ export default function RecipeNew() {
     protein: '',
     carbs: '',
     fat: '',
-    macroType: 'BALANCED' as Recipe['macroType'],
+    macroType: 'BALANCED' as string,
     foodGroupIds: [] as string[],
     contraindicatedConditionIds: [] as string[],
   });
+
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [fgRes, cRes] = await Promise.all([
+          apiRequest('GET', '/api/food-groups'),
+          apiRequest('GET', '/api/conditions'),
+        ]);
+        const fgData = await fgRes.json();
+        const cData = await cRes.json();
+        setFoodGroups(fgData);
+        setConditions(cData);
+      } catch (err: any) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los datos.' });
+      } finally {
+        setFetching(false);
+      }
+    };
+    fetchData();
+  }, []);
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden crear recetas.</div>;
 
@@ -52,44 +85,41 @@ export default function RecipeNew() {
 
     setLoading(true);
     
-    // Simulate API POST
-    setTimeout(() => {
-      try {
-        const newRecipe: Recipe = {
-          id: `r_${Date.now()}`,
-          name: formData.name,
-          description: formData.description,
-          macros: {
-            calories: Number(formData.calories),
-            protein: Number(formData.protein || 0),
-            carbs: Number(formData.carbs || 0),
-            fat: Number(formData.fat || 0),
-          },
-          macroType: formData.macroType,
-          foodGroupIds: formData.foodGroupIds,
-          contraindicatedConditionIds: formData.contraindicatedConditionIds,
-        };
+    try {
+      await apiRequest('POST', '/api/recipes', {
+        name: formData.name,
+        description: formData.description,
+        calories: Number(formData.calories),
+        protein: Number(formData.protein || 0),
+        carbs: Number(formData.carbs || 0),
+        fat: Number(formData.fat || 0),
+        macroType: formData.macroType,
+        foodGroupIds: formData.foodGroupIds,
+        contraindicatedConditionIds: formData.contraindicatedConditionIds,
+      });
 
-        const saved = localStorage.getItem('wizfood_recipes');
-        const currentRecipes = saved ? JSON.parse(saved) : MOCK_RECIPES;
-        const newRecipes = [newRecipe, ...currentRecipes];
-        
-        localStorage.setItem('wizfood_recipes', JSON.stringify(newRecipes));
-
-        toast({
-          title: "Receta Creada",
-          description: "La receta ha sido agregada a la biblioteca.",
-          className: "bg-primary border-primary text-primary-foreground",
-        });
-        
-        setLocation('/recipes');
-      } catch (err) {
-        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la receta.' });
-      } finally {
-        setLoading(false);
-      }
-    }, 1000);
+      toast({
+        title: "Receta Creada",
+        description: "La receta ha sido agregada a la biblioteca.",
+        className: "bg-primary border-primary text-primary-foreground",
+      });
+      
+      setLocation('/recipes');
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la receta.' });
+    } finally {
+      setLoading(false);
+    }
   };
+
+  if (fetching) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando datos...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
@@ -193,7 +223,7 @@ export default function RecipeNew() {
             <div className="space-y-3">
               <Label className="text-base font-semibold">Grupos de Alimentos</Label>
               <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
-                {MOCK_FOOD_GROUPS.map(group => (
+                {foodGroups.map(group => (
                   <div key={group.id} className="flex items-center space-x-2">
                     <Checkbox 
                       id={`fg-${group.id}`} 
@@ -213,7 +243,7 @@ export default function RecipeNew() {
               <Label className="text-base font-semibold text-destructive">Contraindicaciones (Patologías)</Label>
               <p className="text-xs text-muted-foreground -mt-2 mb-2">Marca las patologías para las cuales esta receta NO debe ser recetada.</p>
               <div className="space-y-2 p-4 bg-destructive/10 rounded-xl border border-destructive/20">
-                {MOCK_CONDITIONS.map(condition => (
+                {conditions.map(condition => (
                   <div key={condition.id} className="flex items-center space-x-2">
                     <Checkbox 
                       id={`c-${condition.id}`} 

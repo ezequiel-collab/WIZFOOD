@@ -4,18 +4,14 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_RECIPES, Recipe } from '@/lib/mock-data';
 import { Loader2, Wand2 } from 'lucide-react';
+import { apiRequest } from '@/lib/queryClient';
 
 interface Plan {
   id: string;
-  userId: string;
   name: string;
-  status: 'DRAFT' | 'PUBLISHED';
-  days: {
-    day: number;
-    meals: { type: string; recipeId: string }[];
-  }[];
+  status: string;
+  macroType: string;
   createdAt: string;
 }
 
@@ -25,12 +21,21 @@ export default function PlansPage() {
   const { toast } = useToast();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const saved = localStorage.getItem('wizfood_plans');
-    if (saved) {
-      setPlans(JSON.parse(saved));
-    }
+    const fetchPlans = async () => {
+      try {
+        const res = await apiRequest('GET', '/api/plans');
+        const data = await res.json();
+        setPlans(data);
+      } catch (err: any) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los planes.' });
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPlans();
   }, []);
 
   const generatePlan = async () => {
@@ -46,80 +51,48 @@ export default function PlansPage() {
 
     setIsGenerating(true);
 
-    // MOCK GENERATOR LOGIC
-    // En un MVP real esto iría al endpoint Node/Express.
-    // Aquí usamos un timeout para simular y agregamos lógica anti-cuelgues
-    
-    setTimeout(() => {
-      try {
-        const profileStr = localStorage.getItem('wizfood_profile_data');
-        const profile = profileStr ? JSON.parse(profileStr) : null;
-        
-        let availableRecipes = [...MOCK_RECIPES];
+    try {
+      const res = await apiRequest('POST', '/api/plans/generate');
+      const data = await res.json();
 
-        if (profile) {
-          // Filtrar por patologías contraindicadas
-          availableRecipes = availableRecipes.filter(r => 
-            !r.contraindicatedConditionIds.some(c => profile.conditions.includes(c))
-          );
-        }
-
-        if (availableRecipes.length === 0) {
+      if (data.warnings && data.warnings.length > 0) {
+        data.warnings.forEach((warning: string) => {
           toast({
             variant: "destructive",
             title: "Aviso",
-            description: "No hay recetas compatibles con tus patologías actuales."
+            description: warning,
           });
-          setIsGenerating(false);
-          return;
-        }
-
-        // Priorizar por Macro Type
-        if (profile?.macroType) {
-          const matchingMacros = availableRecipes.filter(r => r.macroType === profile.macroType);
-          if (matchingMacros.length > 0) {
-            // Aumentar la probabilidad de estas recetas (rudimentario)
-            availableRecipes = [...availableRecipes, ...matchingMacros, ...matchingMacros];
-          }
-        }
-
-        const newPlan: Plan = {
-          id: `plan_${Date.now()}`,
-          userId: user.id,
-          name: `Plan Semanal - ${profile?.macroType || 'Personalizado'}`,
-          status: 'DRAFT',
-          createdAt: new Date().toISOString(),
-          days: Array.from({ length: 7 }).map((_, i) => ({
-            day: i + 1,
-            meals: [
-              { type: 'Desayuno', recipeId: availableRecipes[Math.floor(Math.random() * availableRecipes.length)].id },
-              { type: 'Almuerzo', recipeId: availableRecipes[Math.floor(Math.random() * availableRecipes.length)].id },
-              { type: 'Cena', recipeId: availableRecipes[Math.floor(Math.random() * availableRecipes.length)].id },
-            ]
-          }))
-        };
-
-        const newPlans = [newPlan, ...plans];
-        setPlans(newPlans);
-        localStorage.setItem('wizfood_plans', JSON.stringify(newPlans));
-        
-        toast({
-          title: "Plan Generado",
-          description: "Tu nuevo plan ha sido creado en estado borrador.",
-          className: "bg-primary border-primary text-primary-foreground",
         });
-
-      } catch (e) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "Ocurrió un error generando el plan."
-        });
-      } finally {
-        setIsGenerating(false);
       }
-    }, 1500);
+
+      if (data.plan) {
+        setPlans(prev => [data.plan, ...prev]);
+      }
+
+      toast({
+        title: "Plan Generado",
+        description: "Tu nuevo plan ha sido creado en estado borrador.",
+        className: "bg-primary border-primary text-primary-foreground",
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Ocurrió un error generando el plan."
+      });
+    } finally {
+      setIsGenerating(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando planes...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-24">

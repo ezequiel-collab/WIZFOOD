@@ -10,7 +10,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2, ImageIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_FOOD_GROUPS, MOCK_CONDITIONS, MOCK_RECIPES, Recipe } from '@/lib/mock-data';
+import { apiRequest } from '@/lib/queryClient';
+
+interface FoodGroup {
+  id: string;
+  name: string;
+}
+
+interface Condition {
+  id: string;
+  name: string;
+}
 
 export default function RecipeEdit() {
   const { user } = useAuth();
@@ -21,6 +31,8 @@ export default function RecipeEdit() {
   
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(true);
+  const [foodGroups, setFoodGroups] = useState<FoodGroup[]>([]);
+  const [conditions, setConditions] = useState<Condition[]>([]);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -28,7 +40,7 @@ export default function RecipeEdit() {
     protein: '',
     carbs: '',
     fat: '',
-    macroType: 'BALANCED' as Recipe['macroType'],
+    macroType: 'BALANCED' as string,
     foodGroupIds: [] as string[],
     contraindicatedConditionIds: [] as string[],
     image: '',
@@ -37,30 +49,44 @@ export default function RecipeEdit() {
   useEffect(() => {
     if (!id) return;
     
-    // Simulate API GET
-    setTimeout(() => {
-      const saved = localStorage.getItem('wizfood_recipes');
-      const currentRecipes: Recipe[] = saved ? JSON.parse(saved) : MOCK_RECIPES;
-      const recipe = currentRecipes.find(r => r.id === id);
-      
-      if (recipe) {
-        setFormData({
-          name: recipe.name,
-          description: recipe.description,
-          calories: recipe.macros.calories.toString(),
-          protein: recipe.macros.protein.toString(),
-          carbs: recipe.macros.carbs.toString(),
-          fat: recipe.macros.fat.toString(),
-          macroType: recipe.macroType,
-          foodGroupIds: recipe.foodGroupIds,
-          contraindicatedConditionIds: recipe.contraindicatedConditionIds,
-          image: recipe.image || '',
-        });
-      } else {
-        toast({ variant: 'destructive', title: 'Error', description: 'Receta no encontrada.' });
+    const fetchData = async () => {
+      try {
+        const [recipesRes, fgRes, cRes] = await Promise.all([
+          apiRequest('GET', '/api/recipes'),
+          apiRequest('GET', '/api/food-groups'),
+          apiRequest('GET', '/api/conditions'),
+        ]);
+        const recipesData = await recipesRes.json();
+        const fgData = await fgRes.json();
+        const cData = await cRes.json();
+        
+        setFoodGroups(fgData);
+        setConditions(cData);
+
+        const recipe = recipesData.find((r: any) => r.id === id);
+        if (recipe) {
+          setFormData({
+            name: recipe.name,
+            description: recipe.description,
+            calories: String(recipe.calories),
+            protein: String(recipe.protein),
+            carbs: String(recipe.carbs),
+            fat: String(recipe.fat),
+            macroType: recipe.macroType,
+            foodGroupIds: recipe.foodGroupIds || [],
+            contraindicatedConditionIds: recipe.contraindicatedConditionIds || [],
+            image: recipe.image || '',
+          });
+        } else {
+          toast({ variant: 'destructive', title: 'Error', description: 'Receta no encontrada.' });
+        }
+      } catch (err: any) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los datos.' });
+      } finally {
+        setFetching(false);
       }
-      setFetching(false);
-    }, 600);
+    };
+    fetchData();
   }, [id, toast]);
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden editar recetas.</div>;
@@ -85,47 +111,31 @@ export default function RecipeEdit() {
 
     setLoading(true);
     
-    // Simulate API PUT
-    setTimeout(() => {
-      try {
-        const saved = localStorage.getItem('wizfood_recipes');
-        let currentRecipes: Recipe[] = saved ? JSON.parse(saved) : MOCK_RECIPES;
-        
-        const index = currentRecipes.findIndex(r => r.id === id);
-        if (index === -1) throw new Error('Receta no encontrada');
+    try {
+      await apiRequest('PUT', `/api/recipes/${id}`, {
+        name: formData.name,
+        description: formData.description,
+        calories: Number(formData.calories),
+        protein: Number(formData.protein || 0),
+        carbs: Number(formData.carbs || 0),
+        fat: Number(formData.fat || 0),
+        macroType: formData.macroType,
+        foodGroupIds: formData.foodGroupIds,
+        contraindicatedConditionIds: formData.contraindicatedConditionIds,
+      });
 
-        const updatedRecipe: Recipe = {
-          ...currentRecipes[index],
-          name: formData.name,
-          description: formData.description,
-          macros: {
-            calories: Number(formData.calories),
-            protein: Number(formData.protein || 0),
-            carbs: Number(formData.carbs || 0),
-            fat: Number(formData.fat || 0),
-          },
-          macroType: formData.macroType,
-          foodGroupIds: formData.foodGroupIds,
-          contraindicatedConditionIds: formData.contraindicatedConditionIds,
-          image: formData.image || undefined,
-        };
-
-        currentRecipes[index] = updatedRecipe;
-        localStorage.setItem('wizfood_recipes', JSON.stringify(currentRecipes));
-
-        toast({
-          title: "Receta Actualizada",
-          description: "Los cambios han sido guardados.",
-          className: "bg-primary border-primary text-primary-foreground",
-        });
-        
-        setLocation('/recipes');
-      } catch (err) {
-        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo actualizar la receta.' });
-      } finally {
-        setLoading(false);
-      }
-    }, 1000);
+      toast({
+        title: "Receta Actualizada",
+        description: "Los cambios han sido guardados.",
+        className: "bg-primary border-primary text-primary-foreground",
+      });
+      
+      setLocation('/recipes');
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo actualizar la receta.' });
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (fetching) {
@@ -265,7 +275,7 @@ export default function RecipeEdit() {
             <div className="space-y-3">
               <Label className="text-base font-semibold">Grupos de Alimentos</Label>
               <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
-                {MOCK_FOOD_GROUPS.map(group => (
+                {foodGroups.map(group => (
                   <div key={group.id} className="flex items-center space-x-2">
                     <Checkbox 
                       id={`fg-${group.id}`} 
@@ -285,7 +295,7 @@ export default function RecipeEdit() {
               <Label className="text-base font-semibold text-destructive">Contraindicaciones (Patologías)</Label>
               <p className="text-xs text-muted-foreground -mt-2 mb-2">Marca las patologías para las cuales esta receta NO debe ser recetada.</p>
               <div className="space-y-2 p-4 bg-destructive/10 rounded-xl border border-destructive/20">
-                {MOCK_CONDITIONS.map(condition => (
+                {conditions.map(condition => (
                   <div key={condition.id} className="flex items-center space-x-2">
                     <Checkbox 
                       id={`c-${condition.id}`} 

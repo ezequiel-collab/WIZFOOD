@@ -34,9 +34,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
           Wizfood
           {isB2B && <span className="text-xs bg-secondary text-secondary-foreground px-2 py-1 rounded-full ml-2">PRO</span>}
         </div>
-        {user.avatar && (
-          <img src={user.avatar} alt="Avatar" className="w-10 h-10 rounded-full border-2 border-primary/20" />
-        )}
+        <button
+          onClick={() => {}}
+          className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold border-2 border-secondary/30"
+        >
+          {user.name?.charAt(0).toUpperCase() || 'U'}
+        </button>
       </header>
 
       {/* Main Content */}

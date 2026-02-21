@@ -4,20 +4,37 @@ import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Activity, Dumbbell } from 'lucide-react';
+import { Activity, Loader2 } from 'lucide-react';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>('B2C');
-  const { login } = useAuth();
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const { login, register } = useAuth();
   const [, setLocation] = useLocation();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) {
-      login(email, role);
-      setLocation('/');
+    setError(null);
+    setSubmitting(true);
+    try {
+      let result: string | null;
+      if (isLogin) {
+        result = await login(email, password);
+      } else {
+        result = await register(email, name, password, role);
+      }
+      if (result) {
+        setError(result);
+      } else {
+        setLocation('/');
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -63,7 +80,7 @@ export default function AuthPage() {
                 </Button>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-4">
                 <Input
                   type="email"
                   placeholder="tu@email.com"
@@ -73,16 +90,53 @@ export default function AuthPage() {
                   required
                   data-testid="input-email"
                 />
+
+                {!isLogin && (
+                  <Input
+                    type="text"
+                    placeholder="Tu nombre"
+                    className="h-14 bg-background/50 border-white/10 rounded-xl"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    data-testid="input-name"
+                  />
+                )}
+
+                <Input
+                  type="password"
+                  placeholder="Contraseña"
+                  className="h-14 bg-background/50 border-white/10 rounded-xl"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  data-testid="input-password"
+                />
               </div>
 
-              <Button type="submit" className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]" data-testid="button-submit-auth">
-                {isLogin ? 'Entrar' : 'Registrarme'}
+              {error && (
+                <div className="text-sm text-red-500 text-center" data-testid="text-auth-error">
+                  {error}
+                </div>
+              )}
+
+              <Button
+                type="submit"
+                className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
+                data-testid="button-submit-auth"
+                disabled={submitting}
+              >
+                {submitting ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  isLogin ? 'Entrar' : 'Registrarme'
+                )}
               </Button>
             </form>
 
             <div className="mt-6 text-center">
               <button 
-                onClick={() => setIsLogin(!isLogin)}
+                onClick={() => { setIsLogin(!isLogin); setError(null); }}
                 className="text-sm text-muted-foreground hover:text-primary transition-colors"
                 data-testid="button-toggle-auth"
               >

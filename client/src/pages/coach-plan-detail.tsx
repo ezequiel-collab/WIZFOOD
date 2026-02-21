@@ -5,7 +5,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, Edit3, Send } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_RECIPES } from '@/lib/mock-data';
+import { apiRequest } from '@/lib/queryClient';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export default function CoachPlanDetail() {
   const { user } = useAuth();
@@ -16,42 +17,88 @@ export default function CoachPlanDetail() {
   
   const [plan, setPlan] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [publishing, setPublishing] = useState(false);
 
-  useEffect(() => {
-    // Simulate API fetch
-    const fetchPlan = async () => {
-      setLoading(true);
-      try {
-        await new Promise(resolve => setTimeout(resolve, 600));
-        if (!id) throw new Error('ID no proporcionado');
-        setPlan({
-          id: id,
-          name: id === 'p1' ? 'Plan de Definición KETO' : 'Borrador Ajuste Semanal',
-          status: id === 'p1' ? 'PUBLISHED' : 'DRAFT',
-          clientId: '1',
-          days: [
-            { 
-              day: 1, 
-              meals: [
-                { type: 'Desayuno', recipeId: 'r2' }, 
-                { type: 'Almuerzo', recipeId: 'r5' }, 
-                { type: 'Cena', recipeId: 'r1' }
-              ] 
-            }
-          ]
-        });
-      } catch (err) {
-        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo cargar el plan.' });
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) {
-      fetchPlan();
-    } else {
+  const [swapDialogOpen, setSwapDialogOpen] = useState(false);
+  const [swapTarget, setSwapTarget] = useState<{ day: number; type: string } | null>(null);
+  const [recipes, setRecipes] = useState<any[]>([]);
+  const [recipesLoading, setRecipesLoading] = useState(false);
+  const [swapping, setSwapping] = useState(false);
+
+  const fetchPlan = async () => {
+    setLoading(true);
+    try {
+      if (!id) throw new Error('ID no proporcionado');
+      const res = await apiRequest('GET', `/api/b2b/plans/${id}`);
+      const data = await res.json();
+      setPlan(data);
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo cargar el plan.' });
+    } finally {
       setLoading(false);
     }
-  }, [id, toast]);
+  };
+
+  useEffect(() => {
+    if (id) fetchPlan();
+    else setLoading(false);
+  }, [id]);
+
+  const openSwapDialog = async (day: number, type: string) => {
+    setSwapTarget({ day, type });
+    setSwapDialogOpen(true);
+    if (recipes.length === 0) {
+      setRecipesLoading(true);
+      try {
+        const res = await apiRequest('GET', '/api/recipes');
+        const data = await res.json();
+        setRecipes(data);
+      } catch {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar las recetas.' });
+      } finally {
+        setRecipesLoading(false);
+      }
+    }
+  };
+
+  const handleSwap = async (newRecipeId: string) => {
+    if (!swapTarget || !id) return;
+    setSwapping(true);
+    try {
+      await apiRequest('PATCH', `/api/b2b/plans/${id}`, {
+        day: swapTarget.day,
+        type: swapTarget.type,
+        newRecipeId,
+      });
+      toast({ title: 'Receta cambiada', description: 'Se creó una nueva versión del plan.', className: 'bg-secondary text-secondary-foreground border-none' });
+      setSwapDialogOpen(false);
+      setSwapTarget(null);
+      await fetchPlan();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo cambiar la receta.' });
+    } finally {
+      setSwapping(false);
+    }
+  };
+
+  const publishPlan = async () => {
+    if (!id) return;
+    setPublishing(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/plans/${id}/publish`);
+      const data = await res.json();
+      setPlan((prev: any) => prev ? { ...prev, status: data.status || 'PUBLISHED' } : prev);
+      toast({ 
+        title: 'Plan Publicado', 
+        description: 'El paciente ya puede ver este plan en su app.', 
+        className: 'bg-primary text-primary-foreground border-none' 
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo publicar el plan.' });
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 
@@ -62,18 +109,26 @@ export default function CoachPlanDetail() {
     </div>
   );
 
-  const publishPlan = () => {
-    setPlan({ ...plan, status: 'PUBLISHED' });
-    toast({ 
-      title: 'Plan Publicado', 
-      description: 'El paciente ya puede ver este plan en su app.', 
-      className: 'bg-primary text-primary-foreground border-none' 
-    });
-  };
+  if (!plan) return (
+    <div className="p-6 text-center space-y-4 animate-in fade-in">
+      <p className="text-destructive">Plan no encontrado.</p>
+      <Button variant="outline" className="border-white/10" onClick={() => setLocation('/clients')}>Volver</Button>
+    </div>
+  );
+
+  const mealsByDay: Record<number, any[]> = {};
+  if (plan.enrichedMeals) {
+    for (const meal of plan.enrichedMeals) {
+      if (!mealsByDay[meal.day]) mealsByDay[meal.day] = [];
+      mealsByDay[meal.day].push(meal);
+    }
+  }
+
+  const sortedDays = Object.keys(mealsByDay).map(Number).sort((a, b) => a - b);
 
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
-      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation(`/clients/${plan?.clientId}`)}>
+      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation(`/clients/${plan?.userId}`)}>
         <ArrowLeft className="mr-2" size={18} /> Volver al Paciente
       </Button>
 
@@ -88,42 +143,74 @@ export default function CoachPlanDetail() {
       </div>
 
       <div className="space-y-6 mt-6">
-        {plan?.days.map((day: any) => (
-          <div key={day.day} className="space-y-3">
-            <h3 className="font-semibold text-lg border-b border-white/10 pb-2">Día {day.day}</h3>
-            {day.meals.map((meal: any, idx: number) => {
-              const recipe = MOCK_RECIPES.find(r => r.id === meal.recipeId);
-              return (
+        {sortedDays.length === 0 ? (
+          <p className="text-muted-foreground text-sm text-center py-4">Este plan no tiene comidas asignadas.</p>
+        ) : (
+          sortedDays.map(day => (
+            <div key={day} className="space-y-3">
+              <h3 className="font-semibold text-lg border-b border-white/10 pb-2">Día {day}</h3>
+              {mealsByDay[day].map((meal: any, idx: number) => (
                 <Card key={idx} className="glass-card border-none group">
                   <CardContent className="p-4 flex items-center justify-between">
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-primary font-bold mb-1">{meal.type}</div>
-                      <div className="font-medium text-foreground group-hover:text-primary transition-colors">{recipe?.name || 'Receta Desconocida'}</div>
+                      <div className="font-medium text-foreground group-hover:text-primary transition-colors">{meal.recipe?.name || 'Receta Desconocida'}</div>
                       <div className="text-xs text-muted-foreground mt-1.5 flex gap-2">
-                        <span className="font-medium text-white/80">{recipe?.macros.calories} kcal</span>
-                        <span>• P: {recipe?.macros.protein}g</span>
-                        <span>• C: {recipe?.macros.carbs}g</span>
-                        <span>• G: {recipe?.macros.fat}g</span>
+                        <span className="font-medium text-white/80">{meal.recipe?.calories || 0} kcal</span>
+                        <span>• P: {meal.recipe?.protein || 0}g</span>
+                        <span>• C: {meal.recipe?.carbs || 0}g</span>
+                        <span>• G: {meal.recipe?.fat || 0}g</span>
                       </div>
                     </div>
                     {plan.status === 'DRAFT' && (
-                      <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-secondary hover:bg-secondary/20 rounded-full shrink-0" onClick={() => toast({description: 'Módulo de intercambio de receta (Mock)'})}>
+                      <Button size="icon" variant="ghost" className="text-muted-foreground hover:text-secondary hover:bg-secondary/20 rounded-full shrink-0" onClick={() => openSwapDialog(meal.day, meal.type)}>
                         <Edit3 size={18} />
                       </Button>
                     )}
                   </CardContent>
                 </Card>
-              );
-            })}
-          </div>
-        ))}
+              ))}
+            </div>
+          ))
+        )}
       </div>
 
       {plan?.status === 'DRAFT' && (
-        <Button onClick={publishPlan} className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow mt-8">
-          <Send className="mr-2" size={20} /> Publicar Plan
+        <Button onClick={publishPlan} disabled={publishing} className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow mt-8">
+          {publishing ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Send className="mr-2" size={20} />}
+          Publicar Plan
         </Button>
       )}
+
+      <Dialog open={swapDialogOpen} onOpenChange={setSwapDialogOpen}>
+        <DialogContent className="bg-background border-white/10 max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Cambiar Receta — Día {swapTarget?.day}, {swapTarget?.type}</DialogTitle>
+          </DialogHeader>
+          {recipesLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            </div>
+          ) : (
+            <div className="space-y-2 pt-2">
+              {recipes.map(r => (
+                <Card key={r.id} className="glass-card border-none hover-elevate cursor-pointer" onClick={() => !swapping && handleSwap(r.id)}>
+                  <CardContent className="p-3">
+                    <div className="font-medium text-sm">{r.name}</div>
+                    <div className="text-xs text-muted-foreground mt-1 flex gap-2">
+                      <span>{r.calories} kcal</span>
+                      <span>• P: {r.protein}g</span>
+                      <span>• C: {r.carbs}g</span>
+                      <span>• G: {r.fat}g</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              {recipes.length === 0 && <p className="text-muted-foreground text-sm text-center py-4">No hay recetas disponibles.</p>}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

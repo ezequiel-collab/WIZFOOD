@@ -6,27 +6,69 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2 } from 'lucide-react';
-import { MOCK_RECIPES, MOCK_FOOD_GROUPS, MOCK_CONDITIONS, Recipe } from '@/lib/mock-data';
+import { Plus, Search, Filter, Edit2, Loader2 } from 'lucide-react';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+
+interface Condition {
+  id: string;
+  name: string;
+}
+
+interface Recipe {
+  id: string;
+  name: string;
+  description: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  macroType: string;
+  image?: string;
+  foodGroupIds: string[];
+  contraindicatedConditionIds: string[];
+}
 
 export default function RecipesPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [conditions, setConditions] = useState<Condition[]>([]);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
 
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    const saved = localStorage.getItem('wizfood_recipes');
-    if (saved) {
-      setRecipes(JSON.parse(saved));
-    } else {
-      setRecipes(MOCK_RECIPES);
-      localStorage.setItem('wizfood_recipes', JSON.stringify(MOCK_RECIPES));
-    }
+    const fetchData = async () => {
+      try {
+        const [recipesRes, conditionsRes] = await Promise.all([
+          apiRequest('GET', '/api/recipes'),
+          apiRequest('GET', '/api/conditions'),
+        ]);
+        const recipesData = await recipesRes.json();
+        const conditionsData = await conditionsRes.json();
+        setRecipes(recipesData);
+        setConditions(conditionsData);
+      } catch (err: any) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar las recetas.' });
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
   }, []);
 
   const filtered = recipes.filter(r => r.name.toLowerCase().includes(search.toLowerCase()));
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando recetas...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-24">
@@ -102,17 +144,17 @@ export default function RecipesPage() {
               <p className="text-sm text-muted-foreground mb-3 line-clamp-1">{recipe.description}</p>
               
               <div className="flex gap-4 text-xs font-medium">
-                <div className="text-primary">{recipe.macros.calories} kcal</div>
-                <div className="text-white/60">P: {recipe.macros.protein}g</div>
-                <div className="text-white/60">C: {recipe.macros.carbs}g</div>
-                <div className="text-white/60">G: {recipe.macros.fat}g</div>
+                <div className="text-primary">{recipe.calories} kcal</div>
+                <div className="text-white/60">P: {recipe.protein}g</div>
+                <div className="text-white/60">C: {recipe.carbs}g</div>
+                <div className="text-white/60">G: {recipe.fat}g</div>
               </div>
 
               {user?.role === 'B2B' && recipe.contraindicatedConditionIds.length > 0 && (
                 <div className="mt-3 flex gap-1 flex-wrap">
                   {recipe.contraindicatedConditionIds.map(id => (
                     <Badge key={id} variant="destructive" className="text-[10px] py-0 px-1 bg-destructive/20 text-destructive border-none">
-                      No en {MOCK_CONDITIONS.find(c => c.id === id)?.name}
+                      No en {conditions.find(c => c.id === id)?.name}
                     </Badge>
                   ))}
                 </div>

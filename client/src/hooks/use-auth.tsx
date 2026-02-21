@@ -1,6 +1,5 @@
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, createContext, useContext, useCallback } from 'react';
 
-// Mock user types
 export type Role = 'B2C' | 'B2B';
 
 export interface User {
@@ -14,7 +13,8 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, role: Role) => void;
+  login: (email: string, password: string) => Promise<string | null>;
+  register: (email: string, name: string, password: string, role: Role) => Promise<string | null>;
   logout: () => void;
   updateProfile: (data: Partial<User>) => void;
   isLoading: boolean;
@@ -27,42 +27,99 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check localStorage on mount
-    const storedUser = localStorage.getItem('wizfood_user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
+    const token = localStorage.getItem('wizfood_token');
+    if (token) {
+      fetch('/api/me', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+        .then(res => {
+          if (!res.ok) throw new Error('Invalid token');
+          return res.json();
+        })
+        .then(data => {
+          setUser({
+            id: data.id,
+            email: data.email,
+            name: data.name,
+            role: data.role as Role,
+            profileComplete: data.profileComplete,
+          });
+        })
+        .catch(() => {
+          localStorage.removeItem('wizfood_token');
+        })
+        .finally(() => setIsLoading(false));
+    } else {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   }, []);
 
-  const login = (email: string, role: Role) => {
-    const newUser: User = {
-      id: Math.random().toString(36).substr(2, 9),
-      email,
-      name: email.split('@')[0],
-      role,
-      profileComplete: false,
-      avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${email}`
-    };
-    setUser(newUser);
-    localStorage.setItem('wizfood_user', JSON.stringify(newUser));
-  };
-
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem('wizfood_user');
-  };
-
-  const updateProfile = (data: Partial<User>) => {
-    if (user) {
-      const updated = { ...user, ...data };
-      setUser(updated);
-      localStorage.setItem('wizfood_user', JSON.stringify(updated));
+  const login = useCallback(async (email: string, password: string): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) return data.message || 'Error al iniciar sesión';
+      localStorage.setItem('wizfood_token', data.token);
+      setUser({
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.name,
+        role: data.user.role as Role,
+        profileComplete: false,
+      });
+      try {
+        const meRes = await fetch('/api/me', {
+          headers: { 'Authorization': `Bearer ${data.token}` }
+        });
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          setUser(prev => prev ? { ...prev, profileComplete: meData.profileComplete } : null);
+        }
+      } catch {}
+      return null;
+    } catch (err: any) {
+      return err.message || 'Error de conexión';
     }
-  };
+  }, []);
+
+  const register = useCallback(async (email: string, name: string, password: string, role: Role): Promise<string | null> => {
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, name, password, role }),
+      });
+      const data = await res.json();
+      if (!res.ok) return data.message || 'Error al registrar';
+      localStorage.setItem('wizfood_token', data.token);
+      setUser({
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.name,
+        role: data.user.role as Role,
+        profileComplete: false,
+      });
+      return null;
+    } catch (err: any) {
+      return err.message || 'Error de conexión';
+    }
+  }, []);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    localStorage.removeItem('wizfood_token');
+  }, []);
+
+  const updateProfile = useCallback((data: Partial<User>) => {
+    setUser(prev => prev ? { ...prev, ...data } : null);
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, updateProfile, isLoading }}>
+    <AuthContext.Provider value={{ user, login, register, logout, updateProfile, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

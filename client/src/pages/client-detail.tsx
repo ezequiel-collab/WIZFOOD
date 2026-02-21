@@ -5,18 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, FileText, ChevronRight, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-
-const MOCK_CLIENTS: Record<string, any> = {
-  '1': { id: '1', name: 'Ana Silva', email: 'ana@ejemplo.com', status: 'Activo', goal: 'LOSE_WEIGHT', age: 28 },
-  '2': { id: '2', name: 'Carlos Mendoza', email: 'carlos@ejemplo.com', status: 'Activo', goal: 'GAIN_MUSCLE', age: 34 },
-  '3': { id: '3', name: 'Laura Gómez', email: 'laura@ejemplo.com', status: 'Pendiente', goal: 'MAINTAIN', age: 25 },
-  '4': { id: '4', name: 'Miguel Rojas', email: 'miguel@ejemplo.com', status: 'Inactivo', goal: 'LOSE_WEIGHT', age: 41 },
-};
-
-const MOCK_PLANS = [
-  { id: 'p1', name: 'Plan de Definición KETO', status: 'PUBLISHED', date: '2023-10-15' },
-  { id: 'p2', name: 'Borrador Ajuste Semanal', status: 'DRAFT', date: '2023-10-22' },
-];
+import { apiRequest } from '@/lib/queryClient';
 
 export default function ClientDetail() {
   const { user } = useAuth();
@@ -26,29 +15,39 @@ export default function ClientDetail() {
   const { toast } = useToast();
   
   const [client, setClient] = useState<any>(null);
+  const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    // Simulate API fetch
-    const fetchClient = async () => {
+    const fetchData = async () => {
       setLoading(true);
       setError(false);
       try {
-        await new Promise(resolve => setTimeout(resolve, 800));
         if (!id) throw new Error('ID no proporcionado');
-        const data = MOCK_CLIENTS[id];
-        if (!data) throw new Error('Cliente no encontrado');
-        setClient(data);
-      } catch (err) {
+
+        const [clientsRes, plansRes] = await Promise.all([
+          apiRequest('GET', '/api/b2b/clients'),
+          apiRequest('GET', `/api/b2b/clients/${id}/plans`),
+        ]);
+
+        const clientsData = await clientsRes.json();
+        const plansData = await plansRes.json();
+
+        const found = clientsData.find((c: any) => String(c.id) === String(id));
+        if (!found) throw new Error('Cliente no encontrado');
+
+        setClient(found);
+        setPlans(plansData);
+      } catch (err: any) {
         setError(true);
-        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo cargar el cliente.' });
+        toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo cargar el cliente.' });
       } finally {
         setLoading(false);
       }
     };
     if (id) {
-      fetchClient();
+      fetchData();
     } else {
       setError(true);
       setLoading(false);
@@ -71,6 +70,8 @@ export default function ClientDetail() {
     </div>
   );
 
+  const status = client.planCount > 0 ? 'Activo' : 'Sin plan';
+
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
       <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation('/clients')}>
@@ -79,9 +80,9 @@ export default function ClientDetail() {
 
       <div className="space-y-1">
         <h2 className="text-3xl font-bold tracking-tight">{client.name}</h2>
-        <p className="text-muted-foreground">{client.email} • {client.age} años</p>
+        <p className="text-muted-foreground">{client.email}</p>
         <div className="inline-block mt-2 px-3 py-1 rounded-full text-[10px] font-bold bg-primary/20 text-primary">
-          {client.status.toUpperCase()}
+          {status.toUpperCase()}
         </div>
       </div>
 
@@ -90,25 +91,29 @@ export default function ClientDetail() {
           <FileText size={20} className="text-secondary" /> Planes Nutricionales
         </h3>
         
-        {MOCK_PLANS.map(plan => (
-          <Card key={plan.id} className="glass-card border-none hover-elevate cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
-            <CardContent className="p-4 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{plan.name}</div>
-                <div className="text-xs text-muted-foreground mt-1">{plan.date}</div>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`}>
-                  {plan.status}
+        {plans.length === 0 ? (
+          <p className="text-muted-foreground text-sm text-center py-4">Este cliente no tiene planes aún.</p>
+        ) : (
+          plans.map(plan => (
+            <Card key={plan.id} className="glass-card border-none hover-elevate cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{plan.name}</div>
+                  <div className="text-xs text-muted-foreground mt-1">{plan.createdAt ? new Date(plan.createdAt).toLocaleDateString() : ''}</div>
                 </div>
-                <ChevronRight size={18} className="text-muted-foreground group-hover:text-primary transition-colors" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                <div className="flex items-center gap-3">
+                  <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`}>
+                    {plan.status}
+                  </div>
+                  <ChevronRight size={18} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                </div>
+              </CardContent>
+            </Card>
+          ))
+        )}
 
-        <Button className="w-full mt-4 bg-background border border-white/10 hover:bg-white/5" variant="outline">
-          Crear Nuevo Plan
+        <Button className="w-full mt-4 bg-background border border-white/10 hover:bg-white/5" variant="outline" onClick={() => setLocation(`/plans?clientId=${id}`)}>
+          Generar Plan para Cliente
         </Button>
       </div>
     </div>

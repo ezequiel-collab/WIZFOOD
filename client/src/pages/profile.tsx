@@ -7,12 +7,21 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
-import { MOCK_CONDITIONS } from '@/lib/mock-data';
+import { apiRequest } from '@/lib/queryClient';
+import { Loader2 } from 'lucide-react';
+
+interface Condition {
+  id: string;
+  name: string;
+}
 
 export default function Profile() {
   const { user, updateProfile } = useAuth();
   const { toast } = useToast();
   
+  const [conditions, setConditions] = useState<Condition[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState({
     age: '30',
     sex: 'M',
@@ -25,26 +34,72 @@ export default function Profile() {
     conditions: [] as string[]
   });
 
-  // Load existing data from localStorage if available
   useEffect(() => {
-    const saved = localStorage.getItem('wizfood_profile_data');
-    if (saved) {
+    const fetchData = async () => {
       try {
-        setFormData(JSON.parse(saved));
-      } catch (e) {}
-    }
+        const [profileRes, conditionsRes] = await Promise.all([
+          apiRequest('GET', '/api/profile'),
+          apiRequest('GET', '/api/conditions'),
+        ]);
+        const conditionsData = await conditionsRes.json();
+        setConditions(conditionsData);
+
+        const profileData = await profileRes.json();
+        if (profileData && profileData.age) {
+          setFormData({
+            age: String(profileData.age || '30'),
+            sex: profileData.sex || 'M',
+            height: String(profileData.height || '175'),
+            weight: String(profileData.weight || '75'),
+            activityLevel: profileData.activityLevel || 'MODERATE',
+            goal: profileData.goal || 'LOSE_WEIGHT',
+            dietStyle: profileData.dietStyle || 'ANY',
+            macroType: profileData.macroType || 'BALANCED',
+            conditions: profileData.conditions || [],
+          });
+        }
+      } catch (err: any) {
+        if (!err.message?.includes('404')) {
+          toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los datos.' });
+        }
+        try {
+          const conditionsRes = await apiRequest('GET', '/api/conditions');
+          const conditionsData = await conditionsRes.json();
+          setConditions(conditionsData);
+        } catch {}
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
   }, []);
 
-  const handleSave = () => {
-    // Save to localStorage (MOCKing DB save)
-    localStorage.setItem('wizfood_profile_data', JSON.stringify(formData));
-    updateProfile({ profileComplete: true });
-    
-    toast({
-      title: "Perfil actualizado",
-      description: "Tus datos nutricionales han sido guardados.",
-      className: "bg-primary border-primary text-primary-foreground",
-    });
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await apiRequest('POST', '/api/profile', {
+        age: Number(formData.age),
+        sex: formData.sex,
+        height: Number(formData.height),
+        weight: Number(formData.weight),
+        activityLevel: formData.activityLevel,
+        goal: formData.goal,
+        dietStyle: 'ANY',
+        macroType: formData.macroType,
+        conditions: formData.conditions,
+      });
+      updateProfile({ profileComplete: true });
+      
+      toast({
+        title: "Perfil actualizado",
+        description: "Tus datos nutricionales han sido guardados.",
+        className: "bg-primary border-primary text-primary-foreground",
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el perfil.' });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const toggleCondition = (id: string) => {
@@ -67,6 +122,15 @@ export default function Profile() {
             <p className="text-muted-foreground">Configuración de perfil para nutricionistas (próximamente).</p>
           </CardContent>
         </Card>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando perfil...</p>
       </div>
     );
   }
@@ -165,7 +229,7 @@ export default function Profile() {
           <div className="space-y-3">
             <Label>Patologías / Contraindicaciones</Label>
             <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
-              {MOCK_CONDITIONS.map(condition => (
+              {conditions.map(condition => (
                 <div key={condition.id} className="flex items-center space-x-2">
                   <Checkbox 
                     id={condition.id} 
@@ -186,10 +250,15 @@ export default function Profile() {
 
           <Button 
             onClick={handleSave} 
+            disabled={saving}
             className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
             data-testid="button-save-profile"
           >
-            Guardar Perfil
+            {saving ? (
+              <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
+            ) : (
+              'Guardar Perfil'
+            )}
           </Button>
         </CardContent>
       </Card>

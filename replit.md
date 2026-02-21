@@ -1,0 +1,64 @@
+# Wizfood - Nutrition Management MVP
+
+## Overview
+Full-stack nutrition management app with React frontend and Node/Express backend using PostgreSQL + Drizzle ORM. Supports B2C (patients) and B2B (nutritionists) user roles with JWT authentication.
+
+## Recent Changes
+- 2026-02-21: Full-stack conversion from frontend-only prototype
+- 2026-02-21: Added PostgreSQL database with Drizzle schema (users, profiles, foodGroups, conditions, recipes with M2M relations, plans, planVersions)
+- 2026-02-21: Implemented JWT auth (register/login/me endpoints)
+- 2026-02-21: Seed data: 6 food groups, 5 conditions, 17 recipes
+- 2026-02-21: Integrated all frontend pages with real API calls
+
+## Architecture
+- **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
+- **Backend**: Express.js with JWT auth middleware
+- **Database**: PostgreSQL with Drizzle ORM
+- **Auth**: JWT tokens stored in localStorage ('wizfood_token')
+- **API**: All routes prefixed with /api
+
+### Key Files
+- `shared/schema.ts` - Drizzle schema definitions
+- `server/routes.ts` - API routes
+- `server/storage.ts` - Database CRUD operations
+- `server/auth.ts` - JWT auth helpers + middleware
+- `server/seed.ts` - Seed data (runs on startup)
+- `server/db.ts` - Database connection
+- `client/src/hooks/use-auth.tsx` - Auth context with JWT
+- `client/src/lib/queryClient.ts` - API helper with JWT token injection
+
+### API Endpoints
+- POST /api/auth/register, POST /api/auth/login, GET /api/me
+- GET/POST/PUT /api/profile
+- GET /api/food-groups, GET /api/conditions
+- GET/POST/PUT/DELETE /api/recipes
+- POST /api/plans/generate, GET /api/plans, GET /api/plans/:id
+- GET /api/b2b/clients, POST /api/b2b/clients
+- GET /api/b2b/clients/:clientId/plans
+- GET/PATCH /api/b2b/plans/:id, POST /api/b2b/plans/:id/publish
+
+## User Preferences
+- Dark theme with neon lime (#a3e635) primary and violet (#a855f7) secondary
+- Plus Jakarta Sans typography
+- Glass-morphism card effects
+- Bottom navigation (role-specific tabs)
+- Large rounded borders (1rem)
+- Spanish language UI
+
+## Project Structure
+```
+client/src/
+  pages/ - All page components
+  hooks/use-auth.tsx - Auth context
+  components/ - Layout + shadcn/ui components
+  lib/ - queryClient, utils
+server/
+  index.ts - Express app entry
+  routes.ts - API routes
+  storage.ts - DB operations
+  auth.ts - JWT middleware
+  seed.ts - Initial data seeding
+  db.ts - PG connection
+shared/
+  schema.ts - Drizzle schema
+```
