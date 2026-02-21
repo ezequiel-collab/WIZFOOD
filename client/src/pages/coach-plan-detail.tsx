@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { useLocation } from 'wouter';
+import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, Edit3, Send } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { MOCK_RECIPES } from '@/lib/mock-data';
 
-export default function CoachPlanDetail({ params }: { params: { id: string } }) {
+export default function CoachPlanDetail() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const params = useParams<{ id: string }>();
+  const id = params?.id;
   const { toast } = useToast();
   
   const [plan, setPlan] = useState<any>(null);
@@ -21,10 +23,11 @@ export default function CoachPlanDetail({ params }: { params: { id: string } }) 
       setLoading(true);
       try {
         await new Promise(resolve => setTimeout(resolve, 600));
+        if (!id) throw new Error('ID no proporcionado');
         setPlan({
-          id: params.id,
-          name: params.id === 'p1' ? 'Plan de Definición KETO' : 'Borrador Ajuste Semanal',
-          status: params.id === 'p1' ? 'PUBLISHED' : 'DRAFT',
+          id: id,
+          name: id === 'p1' ? 'Plan de Definición KETO' : 'Borrador Ajuste Semanal',
+          status: id === 'p1' ? 'PUBLISHED' : 'DRAFT',
           clientId: '1',
           days: [
             { 
@@ -43,8 +46,12 @@ export default function CoachPlanDetail({ params }: { params: { id: string } }) 
         setLoading(false);
       }
     };
-    fetchPlan();
-  }, [params.id, toast]);
+    if (id) {
+      fetchPlan();
+    } else {
+      setLoading(false);
+    }
+  }, [id, toast]);
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 

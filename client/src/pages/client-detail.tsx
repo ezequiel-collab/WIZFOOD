@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { useLocation } from 'wouter';
+import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, FileText, ChevronRight, Loader2 } from 'lucide-react';
@@ -18,9 +18,11 @@ const MOCK_PLANS = [
   { id: 'p2', name: 'Borrador Ajuste Semanal', status: 'DRAFT', date: '2023-10-22' },
 ];
 
-export default function ClientDetail({ params }: { params: { id: string } }) {
+export default function ClientDetail() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
+  const params = useParams<{ id: string }>();
+  const id = params?.id;
   const { toast } = useToast();
   
   const [client, setClient] = useState<any>(null);
@@ -34,7 +36,8 @@ export default function ClientDetail({ params }: { params: { id: string } }) {
       setError(false);
       try {
         await new Promise(resolve => setTimeout(resolve, 800));
-        const data = MOCK_CLIENTS[params.id];
+        if (!id) throw new Error('ID no proporcionado');
+        const data = MOCK_CLIENTS[id];
         if (!data) throw new Error('Cliente no encontrado');
         setClient(data);
       } catch (err) {
@@ -44,8 +47,13 @@ export default function ClientDetail({ params }: { params: { id: string } }) {
         setLoading(false);
       }
     };
-    fetchClient();
-  }, [params.id, toast]);
+    if (id) {
+      fetchClient();
+    } else {
+      setError(true);
+      setLoading(false);
+    }
+  }, [id, toast]);
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 
