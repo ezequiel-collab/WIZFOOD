@@ -12,6 +12,7 @@ import Dashboard from "@/pages/dashboard";
 import Profile from "@/pages/profile";
 import PlansPage from "@/pages/plans";
 import RecipesPage from "@/pages/recipes";
+import ClientsPage from "@/pages/clients";
 
 // Protected Route Component
 function ProtectedRoute({ component: Component, ...rest }: any) {
@@ -44,6 +45,9 @@ function Router() {
         </Route>
 
         {/* Temporary placeholders for other routes */}
+        <Route path="/clients">
+          <ProtectedRoute component={ClientsPage} />
+        </Route>
         <Route path="/plans">
           <ProtectedRoute component={PlansPage} />
         </Route>
