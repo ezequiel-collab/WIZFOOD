@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,8 @@ export default function RecipesPage() {
   const { user } = useAuth();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState('');
+
+  const [, setLocation] = useLocation();
 
   useEffect(() => {
     const saved = localStorage.getItem('wizfood_recipes');
@@ -33,7 +36,11 @@ export default function RecipesPage() {
           <p className="text-muted-foreground">Base de datos nutricional</p>
         </div>
         {user?.role === 'B2B' && (
-          <Button size="sm" className="rounded-full bg-primary text-primary-foreground neon-glow">
+          <Button 
+            size="sm" 
+            className="rounded-full bg-primary text-primary-foreground neon-glow"
+            onClick={() => setLocation('/recipes/new')}
+          >
             <Plus size={16} className="mr-1" /> Nueva
           </Button>
         )}

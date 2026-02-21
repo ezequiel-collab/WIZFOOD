@@ -1,0 +1,248 @@
+import { useState } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ArrowLeft, Save, Loader2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { MOCK_FOOD_GROUPS, MOCK_CONDITIONS, MOCK_RECIPES, Recipe } from '@/lib/mock-data';
+
+export default function RecipeNew() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    description: '',
+    calories: '',
+    protein: '',
+    carbs: '',
+    fat: '',
+    macroType: 'BALANCED' as Recipe['macroType'],
+    foodGroupIds: [] as string[],
+    contraindicatedConditionIds: [] as string[],
+  });
+
+  if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden crear recetas.</div>;
+
+  const toggleArrayItem = (field: 'foodGroupIds' | 'contraindicatedConditionIds', id: string) => {
+    setFormData(prev => {
+      const current = prev[field];
+      if (current.includes(id)) {
+        return { ...prev, [field]: current.filter(itemId => itemId !== id) };
+      } else {
+        return { ...prev, [field]: [...current, id] };
+      }
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.name || !formData.calories) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Por favor completa los campos requeridos.' });
+      return;
+    }
+
+    setLoading(true);
+    
+    // Simulate API POST
+    setTimeout(() => {
+      try {
+        const newRecipe: Recipe = {
+          id: `r_${Date.now()}`,
+          name: formData.name,
+          description: formData.description,
+          macros: {
+            calories: Number(formData.calories),
+            protein: Number(formData.protein || 0),
+            carbs: Number(formData.carbs || 0),
+            fat: Number(formData.fat || 0),
+          },
+          macroType: formData.macroType,
+          foodGroupIds: formData.foodGroupIds,
+          contraindicatedConditionIds: formData.contraindicatedConditionIds,
+        };
+
+        const saved = localStorage.getItem('wizfood_recipes');
+        const currentRecipes = saved ? JSON.parse(saved) : MOCK_RECIPES;
+        const newRecipes = [newRecipe, ...currentRecipes];
+        
+        localStorage.setItem('wizfood_recipes', JSON.stringify(newRecipes));
+
+        toast({
+          title: "Receta Creada",
+          description: "La receta ha sido agregada a la biblioteca.",
+          className: "bg-primary border-primary text-primary-foreground",
+        });
+        
+        setLocation('/recipes');
+      } catch (err) {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar la receta.' });
+      } finally {
+        setLoading(false);
+      }
+    }, 1000);
+  };
+
+  return (
+    <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
+      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation('/recipes')}>
+        <ArrowLeft className="mr-2" size={18} /> Volver a Recetas
+      </Button>
+
+      <div className="space-y-1">
+        <h2 className="text-3xl font-bold tracking-tight">Nueva Receta</h2>
+        <p className="text-muted-foreground">Agrega un nuevo plato a la biblioteca</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <div className="space-y-2">
+              <Label>Nombre de la Receta *</Label>
+              <Input 
+                value={formData.name}
+                onChange={e => setFormData({...formData, name: e.target.value})}
+                placeholder="Ej. Salmón con espárragos"
+                className="bg-background/50 border-white/10"
+                required
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label>Descripción Corta</Label>
+              <Textarea 
+                value={formData.description}
+                onChange={e => setFormData({...formData, description: e.target.value})}
+                placeholder="Breve descripción del plato..."
+                className="bg-background/50 border-white/10 resize-none h-20"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label>Tipo de Macros</Label>
+              <Select value={formData.macroType} onValueChange={(v: any) => setFormData({...formData, macroType: v})}>
+                <SelectTrigger className="bg-background/50 border-white/10 border-primary/50 text-primary">
+                  <SelectValue placeholder="Selecciona" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="KETO">Keto</SelectItem>
+                  <SelectItem value="LOW_CARB">Low Carb</SelectItem>
+                  <SelectItem value="BALANCED">Equilibrado</SelectItem>
+                  <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <h3 className="font-semibold text-lg mb-2">Macronutrientes</h3>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Calorías (kcal) *</Label>
+                <Input 
+                  type="number" 
+                  value={formData.calories}
+                  onChange={e => setFormData({...formData, calories: e.target.value})}
+                  className="bg-background/50 border-white/10"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Proteínas (g)</Label>
+                <Input 
+                  type="number" 
+                  value={formData.protein}
+                  onChange={e => setFormData({...formData, protein: e.target.value})}
+                  className="bg-background/50 border-white/10"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Carbohidratos (g)</Label>
+                <Input 
+                  type="number" 
+                  value={formData.carbs}
+                  onChange={e => setFormData({...formData, carbs: e.target.value})}
+                  className="bg-background/50 border-white/10"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Grasas (g)</Label>
+                <Input 
+                  type="number" 
+                  value={formData.fat}
+                  onChange={e => setFormData({...formData, fat: e.target.value})}
+                  className="bg-background/50 border-white/10"
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-6">
+            <div className="space-y-3">
+              <Label className="text-base font-semibold">Grupos de Alimentos</Label>
+              <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
+                {MOCK_FOOD_GROUPS.map(group => (
+                  <div key={group.id} className="flex items-center space-x-2">
+                    <Checkbox 
+                      id={`fg-${group.id}`} 
+                      checked={formData.foodGroupIds.includes(group.id)}
+                      onCheckedChange={() => toggleArrayItem('foodGroupIds', group.id)}
+                      className="border-white/20 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary"
+                    />
+                    <Label htmlFor={`fg-${group.id}`} className="font-normal cursor-pointer text-sm">
+                      {group.name}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Label className="text-base font-semibold text-destructive">Contraindicaciones (Patologías)</Label>
+              <p className="text-xs text-muted-foreground -mt-2 mb-2">Marca las patologías para las cuales esta receta NO debe ser recetada.</p>
+              <div className="space-y-2 p-4 bg-destructive/10 rounded-xl border border-destructive/20">
+                {MOCK_CONDITIONS.map(condition => (
+                  <div key={condition.id} className="flex items-center space-x-2">
+                    <Checkbox 
+                      id={`c-${condition.id}`} 
+                      checked={formData.contraindicatedConditionIds.includes(condition.id)}
+                      onCheckedChange={() => toggleArrayItem('contraindicatedConditionIds', condition.id)}
+                      className="border-white/20 data-[state=checked]:bg-destructive data-[state=checked]:text-destructive-foreground data-[state=checked]:border-destructive"
+                    />
+                    <Label htmlFor={`c-${condition.id}`} className="font-normal cursor-pointer text-sm text-destructive-foreground">
+                      No apta para {condition.name}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Button 
+          type="submit" 
+          disabled={loading}
+          className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+        >
+          {loading ? (
+            <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
+          ) : (
+            <><Save className="mr-2 h-5 w-5" /> Guardar Receta</>
+          )}
+        </Button>
+      </form>
+    </div>
+  );
+}

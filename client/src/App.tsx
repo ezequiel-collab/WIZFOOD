@@ -12,6 +12,7 @@ import Dashboard from "@/pages/dashboard";
 import Profile from "@/pages/profile";
 import PlansPage from "@/pages/plans";
 import RecipesPage from "@/pages/recipes";
+import RecipeNew from "@/pages/recipe-new";
 import ClientsPage from "@/pages/clients";
 import ClientDetail from "@/pages/client-detail";
 import CoachPlanDetail from "@/pages/coach-plan-detail";
@@ -61,6 +62,9 @@ function Router() {
         </Route>
         <Route path="/recipes">
           <ProtectedRoute component={RecipesPage} />
+        </Route>
+        <Route path="/recipes/new">
+          <ProtectedRoute component={RecipeNew} />
         </Route>
 
         <Route component={NotFound} />
