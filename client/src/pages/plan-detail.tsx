@@ -1,0 +1,186 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { useLocation, useParams } from 'wouter';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+import { apiRequest } from '@/lib/queryClient';
+
+interface MealRecipe {
+  id: string;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  macroType: string;
+}
+
+interface EnrichedMeal {
+  day: number;
+  type: string;
+  recipeId: string;
+  recipe: MealRecipe | null;
+}
+
+interface PlanDetail {
+  id: string;
+  name: string;
+  status: string;
+  macroType: string;
+  createdAt: string;
+  enrichedMeals: EnrichedMeal[];
+}
+
+export default function PlanDetailPage() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const params = useParams<{ id: string }>();
+  const id = params?.id;
+  const { toast } = useToast();
+
+  const [plan, setPlan] = useState<PlanDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) {
+      setError('ID de plan no proporcionado');
+      setLoading(false);
+      return;
+    }
+
+    const fetchPlan = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await apiRequest('GET', `/api/plans/${id}`);
+        const data = await res.json();
+        setPlan(data);
+      } catch (err: any) {
+        const msg = err.message?.includes('404')
+          ? 'Plan no encontrado'
+          : err.message?.includes('403')
+            ? 'No tienes acceso a este plan'
+            : 'No se pudo cargar el plan';
+        setError(msg);
+        toast({ variant: 'destructive', title: 'Error', description: msg });
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPlan();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando plan...</p>
+      </div>
+    );
+  }
+
+  if (error || !plan) {
+    return (
+      <div className="p-6 text-center space-y-4 animate-in fade-in">
+        <p className="text-destructive text-lg font-medium">{error || 'Plan no encontrado'}</p>
+        <Button variant="outline" className="border-white/10" onClick={() => setLocation('/plans')}>
+          <ArrowLeft className="mr-2" size={18} /> Volver a Planes
+        </Button>
+      </div>
+    );
+  }
+
+  const mealsByDay = plan.enrichedMeals.reduce<Record<number, EnrichedMeal[]>>((acc, meal) => {
+    if (!acc[meal.day]) acc[meal.day] = [];
+    acc[meal.day].push(meal);
+    return acc;
+  }, {});
+
+  const days = Object.keys(mealsByDay).map(Number).sort((a, b) => a - b);
+  const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  const totalCalories = plan.enrichedMeals.reduce((sum, m) => sum + (m.recipe?.calories || 0), 0);
+  const avgCalories = days.length > 0 ? Math.round(totalCalories / days.length) : 0;
+
+  return (
+    <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
+      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation('/plans')}>
+        <ArrowLeft className="mr-2" size={18} /> Volver a Planes
+      </Button>
+
+      <div className="space-y-2">
+        <div className="flex justify-between items-start">
+          <h2 className="text-2xl font-bold tracking-tight" data-testid="text-plan-name">{plan.name}</h2>
+          <div className={`px-2 py-1 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`} data-testid="text-plan-status">
+            {plan.status === 'DRAFT' ? 'BORRADOR' : 'PUBLICADO'}
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {new Date(plan.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}
+        </p>
+      </div>
+
+      <Card className="glass-card border-none">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-around text-center">
+            <div className="space-y-1">
+              <Flame className="w-5 h-5 text-primary mx-auto" />
+              <div className="text-lg font-bold">{avgCalories}</div>
+              <div className="text-[10px] text-muted-foreground">kcal/día</div>
+            </div>
+            <div className="space-y-1">
+              <CalendarDays className="w-5 h-5 text-secondary mx-auto" />
+              <div className="text-lg font-bold">{days.length}</div>
+              <div className="text-[10px] text-muted-foreground">días</div>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs font-bold text-primary mx-auto bg-primary/10 px-2 py-1 rounded-lg">{plan.macroType}</div>
+              <div className="text-[10px] text-muted-foreground mt-1">tipo</div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-6 mt-4">
+        {days.map(day => (
+          <div key={day} className="space-y-3">
+            <h3 className="font-semibold text-lg border-b border-white/10 pb-2">
+              {dayNames[day - 1] || `Día ${day}`}
+            </h3>
+            {mealsByDay[day].map((meal, idx) => (
+              <Card key={idx} className="glass-card border-none">
+                <CardContent className="p-4">
+                  <div className="text-[10px] uppercase tracking-wider text-primary font-bold mb-1">{meal.type}</div>
+                  <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>
+                  {meal.recipe && (
+                    <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <Flame size={12} className="text-orange-400" />
+                        <span className="font-medium text-white/80">{meal.recipe.calories} kcal</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Beef size={12} className="text-red-400" />
+                        P: {meal.recipe.protein}g
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Wheat size={12} className="text-yellow-400" />
+                        C: {meal.recipe.carbs}g
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Droplets size={12} className="text-blue-400" />
+                        G: {meal.recipe.fat}g
+                      </span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

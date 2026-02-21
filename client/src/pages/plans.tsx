@@ -121,14 +121,19 @@ export default function PlansPage() {
           </div>
         ) : (
           plans.map(plan => (
-            <Card key={plan.id} className="glass-card border-none hover-elevate cursor-pointer">
+            <Card
+              key={plan.id}
+              className="glass-card border-none hover-elevate cursor-pointer group"
+              onClick={() => setLocation(`/plans/${plan.id}`)}
+              data-testid={`card-plan-${plan.id}`}
+            >
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <h3 className="font-semibold text-lg">{plan.name}</h3>
+                  <h3 className="font-semibold text-lg group-hover:text-primary transition-colors">{plan.name}</h3>
                   <p className="text-sm text-muted-foreground">7 Días • {plan.status === 'DRAFT' ? 'Borrador' : 'Publicado'}</p>
                 </div>
                 <div className={`px-3 py-1 rounded-full text-xs font-semibold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`}>
-                  {plan.status}
+                  {plan.status === 'DRAFT' ? 'Borrador' : 'Publicado'}
                 </div>
               </CardContent>
             </Card>
