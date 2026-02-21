@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Filter, Edit2, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { RECIPE_TAG_LABELS, type RecipeTags } from '@shared/schema';
 
 interface Condition {
   id: string;
@@ -27,6 +28,7 @@ interface Recipe {
   image?: string;
   foodGroupIds: string[];
   contraindicatedConditionIds: string[];
+  tags?: RecipeTags;
 }
 
 export default function RecipesPage() {
@@ -150,8 +152,17 @@ export default function RecipesPage() {
                 <div className="text-white/60">G: {recipe.fat}g</div>
               </div>
 
+              {recipe.tags && Object.entries(recipe.tags).some(([, v]) => v) && (
+                <div className="mt-2 flex gap-1 flex-wrap">
+                  {Object.entries(recipe.tags).filter(([, v]) => v).map(([key]) => (
+                    <Badge key={key} className="text-[10px] py-0 px-1 bg-orange-500/20 text-orange-400 border-none">
+                      {RECIPE_TAG_LABELS[key as keyof typeof RECIPE_TAG_LABELS]}
+                    </Badge>
+                  ))}
+                </div>
+              )}
               {user?.role === 'B2B' && recipe.contraindicatedConditionIds.length > 0 && (
-                <div className="mt-3 flex gap-1 flex-wrap">
+                <div className="mt-1 flex gap-1 flex-wrap">
                   {recipe.contraindicatedConditionIds.map(id => (
                     <Badge key={id} variant="destructive" className="text-[10px] py-0 px-1 bg-destructive/20 text-destructive border-none">
                       No en {conditions.find(c => c.id === id)?.name}

@@ -59,6 +59,24 @@ export const conditions = pgTable("conditions", {
 export type Condition = typeof conditions.$inferSelect;
 
 // ─── RECIPES ───
+export const RECIPE_TAG_LABELS: Record<string, string> = {
+  glutenFree: "Sin gluten",
+  lactoseFree: "Sin lactosa",
+  isFish: "Es pescado",
+  isSeafood: "Es marisco",
+  notForDiverticulosis: "No apto divertículos",
+};
+
+export const RECIPE_TAG_KEYS = Object.keys(RECIPE_TAG_LABELS) as Array<keyof typeof RECIPE_TAG_LABELS>;
+
+export interface RecipeTags {
+  glutenFree?: boolean;
+  lactoseFree?: boolean;
+  isFish?: boolean;
+  isSeafood?: boolean;
+  notForDiverticulosis?: boolean;
+}
+
 export const recipes = pgTable("recipes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -70,6 +88,7 @@ export const recipes = pgTable("recipes", {
   macroType: text("macro_type").notNull().default("BALANCED"),
   image: text("image"),
   createdBy: varchar("created_by"),
+  tags: jsonb("tags").$type<RecipeTags>().default({}),
 });
 export type Recipe = typeof recipes.$inferSelect;
 

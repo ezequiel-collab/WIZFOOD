@@ -167,7 +167,7 @@ export async function registerRoutes(
 
   app.post("/api/recipes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags } = req.body;
       if (!name) return res.status(400).json({ message: "Nombre es requerido" });
       const recipe = await store.createRecipe({
         name, description: description || "", calories: calories || 0,
@@ -175,6 +175,7 @@ export async function registerRoutes(
         macroType: macroType || "BALANCED", image,
         foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
         createdBy: req.userId,
+        tags: tags || {},
       });
       res.status(201).json(recipe);
     } catch (err: any) {
@@ -185,12 +186,13 @@ export async function registerRoutes(
 
   app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags } = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
         name, description: description || "", calories: calories || 0,
         protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
         macroType: macroType || "BALANCED", image,
         foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
+        tags: tags || {},
       });
       res.json(recipe);
     } catch (err: any) {

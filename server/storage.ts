@@ -102,6 +102,7 @@ export async function createRecipe(data: {
   name: string; description: string; calories: number; protein: number;
   carbs: number; fat: number; macroType: string; image?: string;
   foodGroupIds: string[]; contraindicatedConditionIds: string[]; createdBy?: string;
+  tags?: Record<string, boolean>;
 }) {
   const [recipe] = await db.insert(recipes).values({
     name: data.name, description: data.description,
@@ -109,6 +110,7 @@ export async function createRecipe(data: {
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
     createdBy: data.createdBy || null,
+    tags: data.tags || {},
   }).returning();
 
   if (data.foodGroupIds.length > 0) {
@@ -128,12 +130,14 @@ export async function updateRecipe(id: string, data: {
   name: string; description: string; calories: number; protein: number;
   carbs: number; fat: number; macroType: string; image?: string;
   foodGroupIds: string[]; contraindicatedConditionIds: string[];
+  tags?: Record<string, boolean>;
 }) {
   await db.update(recipes).set({
     name: data.name, description: data.description,
     calories: data.calories, protein: data.protein,
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
+    tags: data.tags || {},
   }).where(eq(recipes.id, id));
 
   await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));

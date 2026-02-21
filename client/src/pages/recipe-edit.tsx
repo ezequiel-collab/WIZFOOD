@@ -11,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2, ImageIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags } from '@shared/schema';
 
 interface FoodGroup {
   id: string;
@@ -44,6 +45,7 @@ export default function RecipeEdit() {
     foodGroupIds: [] as string[],
     contraindicatedConditionIds: [] as string[],
     image: '',
+    tags: {} as RecipeTags,
   });
 
   useEffect(() => {
@@ -76,6 +78,7 @@ export default function RecipeEdit() {
             foodGroupIds: recipe.foodGroupIds || [],
             contraindicatedConditionIds: recipe.contraindicatedConditionIds || [],
             image: recipe.image || '',
+            tags: recipe.tags || {},
           });
         } else {
           toast({ variant: 'destructive', title: 'Error', description: 'Receta no encontrada.' });
@@ -122,6 +125,7 @@ export default function RecipeEdit() {
         macroType: formData.macroType,
         foodGroupIds: formData.foodGroupIds,
         contraindicatedConditionIds: formData.contraindicatedConditionIds,
+        tags: formData.tags,
       });
 
       toast({
@@ -292,9 +296,28 @@ export default function RecipeEdit() {
             </div>
 
             <div className="space-y-3">
-              <Label className="text-base font-semibold text-destructive">Contraindicaciones (Patologías)</Label>
-              <p className="text-xs text-muted-foreground -mt-2 mb-2">Marca las patologías para las cuales esta receta NO debe ser recetada.</p>
+              <Label className="text-base font-semibold text-destructive">Contraindicaciones</Label>
+              <p className="text-xs text-muted-foreground -mt-2 mb-2">Marca las características y patologías para las cuales esta receta aplica o NO debe ser recetada.</p>
               <div className="space-y-2 p-4 bg-destructive/10 rounded-xl border border-destructive/20">
+                {RECIPE_TAG_KEYS.map(key => (
+                  <div key={key} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`tag-${key}`}
+                      checked={!!(formData.tags as any)?.[key]}
+                      onCheckedChange={(checked) => setFormData(prev => ({
+                        ...prev,
+                        tags: { ...prev.tags, [key]: !!checked },
+                      }))}
+                      className="border-white/20 data-[state=checked]:bg-orange-500 data-[state=checked]:text-white data-[state=checked]:border-orange-500"
+                      data-testid={`checkbox-tag-${key}`}
+                    />
+                    <Label htmlFor={`tag-${key}`} className="font-normal cursor-pointer text-sm">
+                      {RECIPE_TAG_LABELS[key]}
+                    </Label>
+                  </div>
+                ))}
+                <div className="border-t border-white/10 my-2 pt-2" />
+                <p className="text-xs text-muted-foreground mb-1">Patologías contraindicadas:</p>
                 {conditions.map(condition => (
                   <div key={condition.id} className="flex items-center space-x-2">
                     <Checkbox 
