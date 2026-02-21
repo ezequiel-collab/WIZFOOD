@@ -28,6 +28,11 @@ export async function getUsersByCoach(coachId: string): Promise<User[]> {
   return db.select().from(users).where(eq(users.coachId, coachId));
 }
 
+export async function updateUser(id: string, data: { name?: string; email?: string }): Promise<User | undefined> {
+  const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+  return updated;
+}
+
 // ─── PROFILES ───
 export async function getProfileByUserId(userId: string): Promise<Profile | undefined> {
   const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));

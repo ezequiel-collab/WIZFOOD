@@ -340,6 +340,68 @@ export async function registerRoutes(
     }
   });
 
+  app.put("/api/b2b/clients/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const { name, email } = req.body;
+      const updateData: { name?: string; email?: string } = {};
+      if (name) updateData.name = name;
+      if (email) updateData.email = email;
+      const updated = await store.updateUser(clientId, updateData);
+      res.json(updated);
+    } catch (err: any) {
+      log(`Update client error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al actualizar cliente" });
+    }
+  });
+
+  app.get("/api/b2b/clients/:clientId/profile", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const profile = await store.getProfileByUserId(clientId);
+      res.json(profile || {});
+    } catch (err: any) {
+      res.status(500).json({ message: "Error" });
+    }
+  });
+
+  app.put("/api/b2b/clients/:clientId/profile", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const { age, sex, height, weight, activityLevel, goal, dietStyle, macroType, restrictions, allergies, conditions } = req.body;
+      const profile = await store.upsertProfile({
+        userId: clientId,
+        age: age ? Number(age) : null,
+        sex: sex || null,
+        height: height ? Number(height) : null,
+        weight: weight ? Number(weight) : null,
+        activityLevel: activityLevel || null,
+        goal: goal || null,
+        dietStyle: dietStyle || null,
+        macroType: macroType || null,
+        restrictions: restrictions || [],
+        allergies: allergies || [],
+        conditions: conditions || [],
+      });
+      res.json(profile);
+    } catch (err: any) {
+      log(`Update client profile error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al actualizar perfil del cliente" });
+    }
+  });
+
   app.get("/api/b2b/clients/:clientId/plans", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientPlans = await store.getPlansByUser(req.params.clientId as string);

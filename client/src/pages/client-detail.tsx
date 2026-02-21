@@ -1,11 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, FileText, ChevronRight, Loader2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+
+interface ConditionItem {
+  id: string;
+  name: string;
+}
 
 export default function ClientDetail() {
   const { user } = useAuth();
@@ -13,11 +22,25 @@ export default function ClientDetail() {
   const params = useParams<{ id: string }>();
   const id = params?.id;
   const { toast } = useToast();
-  
+
   const [client, setClient] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
+
+  const [basicData, setBasicData] = useState({ name: '', email: '' });
+  const [profileData, setProfileData] = useState({
+    age: '', sex: 'M', height: '', weight: '',
+    activityLevel: 'MODERATE', goal: 'LOSE_WEIGHT',
+    dietStyle: 'ANY', macroType: 'BALANCED',
+    restrictions: '' as string,
+    allergies: '' as string,
+    conditions: [] as string[],
+  });
 
   useEffect(() => {
     const fetchData = async () => {
@@ -26,19 +49,41 @@ export default function ClientDetail() {
       try {
         if (!id) throw new Error('ID no proporcionado');
 
-        const [clientsRes, plansRes] = await Promise.all([
+        const [clientsRes, plansRes, conditionsRes, profileRes] = await Promise.all([
           apiRequest('GET', '/api/b2b/clients'),
           apiRequest('GET', `/api/b2b/clients/${id}/plans`),
+          apiRequest('GET', '/api/conditions'),
+          apiRequest('GET', `/api/b2b/clients/${id}/profile`),
         ]);
 
         const clientsData = await clientsRes.json();
         const plansData = await plansRes.json();
+        const conditionsData = await conditionsRes.json();
+        const profileInfo = await profileRes.json();
 
         const found = clientsData.find((c: any) => String(c.id) === String(id));
         if (!found) throw new Error('Cliente no encontrado');
 
         setClient(found);
         setPlans(plansData);
+        setConditionsList(conditionsData);
+
+        setBasicData({ name: found.name || '', email: found.email || '' });
+        if (profileInfo && profileInfo.age) {
+          setProfileData({
+            age: String(profileInfo.age || ''),
+            sex: profileInfo.sex || 'M',
+            height: String(profileInfo.height || ''),
+            weight: String(profileInfo.weight || ''),
+            activityLevel: profileInfo.activityLevel || 'MODERATE',
+            goal: profileInfo.goal || 'LOSE_WEIGHT',
+            dietStyle: profileInfo.dietStyle || 'ANY',
+            macroType: profileInfo.macroType || 'BALANCED',
+            restrictions: Array.isArray(profileInfo.restrictions) ? profileInfo.restrictions.join(', ') : '',
+            allergies: Array.isArray(profileInfo.allergies) ? profileInfo.allergies.join(', ') : '',
+            conditions: profileInfo.conditions || [],
+          });
+        }
       } catch (err: any) {
         setError(true);
         toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo cargar el cliente.' });
@@ -53,6 +98,53 @@ export default function ClientDetail() {
       setLoading(false);
     }
   }, [id, toast]);
+
+  const toggleCondition = (condId: string) => {
+    setProfileData(prev => {
+      const current = prev.conditions;
+      if (current.includes(condId)) {
+        return { ...prev, conditions: current.filter(c => c !== condId) };
+      }
+      return { ...prev, conditions: [...current, condId] };
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await Promise.all([
+        apiRequest('PUT', `/api/b2b/clients/${id}`, {
+          name: basicData.name,
+          email: basicData.email,
+        }),
+        apiRequest('PUT', `/api/b2b/clients/${id}/profile`, {
+          age: Number(profileData.age) || null,
+          sex: profileData.sex,
+          height: Number(profileData.height) || null,
+          weight: Number(profileData.weight) || null,
+          activityLevel: profileData.activityLevel,
+          goal: profileData.goal,
+          dietStyle: profileData.dietStyle,
+          macroType: profileData.macroType,
+          restrictions: profileData.restrictions ? profileData.restrictions.split(',').map(s => s.trim()).filter(Boolean) : [],
+          allergies: profileData.allergies ? profileData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
+          conditions: profileData.conditions,
+        }),
+      ]);
+
+      setClient((prev: any) => ({ ...prev, name: basicData.name, email: basicData.email, profileComplete: true }));
+      setEditing(false);
+      toast({
+        title: 'Cliente actualizado',
+        description: 'Los datos del paciente han sido guardados.',
+        className: 'bg-primary border-primary text-primary-foreground',
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar los cambios.' });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 
@@ -78,19 +170,239 @@ export default function ClientDetail() {
         <ArrowLeft className="mr-2" size={18} /> Volver a Clientes
       </Button>
 
-      <div className="space-y-1">
-        <h2 className="text-3xl font-bold tracking-tight">{client.name}</h2>
-        <p className="text-muted-foreground">{client.email}</p>
-        <div className="inline-block mt-2 px-3 py-1 rounded-full text-[10px] font-bold bg-primary/20 text-primary">
-          {status.toUpperCase()}
+      <div className="flex items-start justify-between">
+        <div className="space-y-1">
+          <h2 className="text-3xl font-bold tracking-tight">{client.name}</h2>
+          <p className="text-muted-foreground">{client.email}</p>
+          <div className="flex gap-2 mt-2">
+            <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-primary/20 text-primary">
+              {status.toUpperCase()}
+            </span>
+            {client.profileComplete && (
+              <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-secondary/20 text-secondary">
+                PERFIL COMPLETO
+              </span>
+            )}
+          </div>
         </div>
+        {!editing && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-primary/30 text-primary hover:bg-primary/10"
+            onClick={() => setEditing(true)}
+            data-testid="button-edit-client"
+          >
+            <Pencil size={14} className="mr-1" /> Editar
+          </Button>
+        )}
       </div>
 
-      <div className="space-y-4 pt-4">
+      {editing && (
+        <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Datos del Paciente</CardTitle>
+              <CardDescription>Nombre y contacto</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Nombre</Label>
+                <Input
+                  value={basicData.name}
+                  onChange={e => setBasicData({ ...basicData, name: e.target.value })}
+                  className="bg-background/50 border-white/10"
+                  data-testid="input-client-name"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Email</Label>
+                <Input
+                  value={basicData.email}
+                  onChange={e => setBasicData({ ...basicData, email: e.target.value })}
+                  className="bg-background/50 border-white/10"
+                  data-testid="input-client-email"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Datos Biométricos</CardTitle>
+              <CardDescription>Parámetros para calcular requerimientos</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Edad</Label>
+                  <Input
+                    type="number"
+                    value={profileData.age}
+                    onChange={e => setProfileData({ ...profileData, age: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-age"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Sexo</Label>
+                  <Select value={profileData.sex} onValueChange={v => setProfileData({ ...profileData, sex: v })}>
+                    <SelectTrigger className="bg-background/50 border-white/10">
+                      <SelectValue placeholder="Selecciona" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="M">Masculino</SelectItem>
+                      <SelectItem value="F">Femenino</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Altura (cm)</Label>
+                  <Input
+                    type="number"
+                    value={profileData.height}
+                    onChange={e => setProfileData({ ...profileData, height: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-height"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Peso (kg)</Label>
+                  <Input
+                    type="number"
+                    value={profileData.weight}
+                    onChange={e => setProfileData({ ...profileData, weight: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-weight"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Preferencias Nutricionales</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Nivel de Actividad</Label>
+                <Select value={profileData.activityLevel} onValueChange={v => setProfileData({ ...profileData, activityLevel: v })}>
+                  <SelectTrigger className="bg-background/50 border-white/10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="SEDENTARY">Sedentario</SelectItem>
+                    <SelectItem value="LIGHT">Ligero</SelectItem>
+                    <SelectItem value="MODERATE">Moderado</SelectItem>
+                    <SelectItem value="ACTIVE">Activo</SelectItem>
+                    <SelectItem value="VERY_ACTIVE">Muy Activo</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Objetivo Principal</Label>
+                <Select value={profileData.goal} onValueChange={v => setProfileData({ ...profileData, goal: v })}>
+                  <SelectTrigger className="bg-background/50 border-white/10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="LOSE_WEIGHT">Pérdida de Peso</SelectItem>
+                    <SelectItem value="MAINTAIN">Mantenimiento</SelectItem>
+                    <SelectItem value="GAIN_MUSCLE">Ganancia Muscular</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Tipo de Macros</Label>
+                <Select value={profileData.macroType} onValueChange={v => setProfileData({ ...profileData, macroType: v })}>
+                  <SelectTrigger className="bg-background/50 border-white/10">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="KETO">Keto</SelectItem>
+                    <SelectItem value="LOW_CARB">Low Carb</SelectItem>
+                    <SelectItem value="BALANCED">Equilibrado</SelectItem>
+                    <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Restricciones (separadas por coma)</Label>
+                <Input
+                  value={profileData.restrictions}
+                  onChange={e => setProfileData({ ...profileData, restrictions: e.target.value })}
+                  placeholder="Ej: Sin gluten, Sin lactosa"
+                  className="bg-background/50 border-white/10"
+                  data-testid="input-client-restrictions"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label>Alergias (separadas por coma)</Label>
+                <Input
+                  value={profileData.allergies}
+                  onChange={e => setProfileData({ ...profileData, allergies: e.target.value })}
+                  placeholder="Ej: Maní, Mariscos"
+                  className="bg-background/50 border-white/10"
+                  data-testid="input-client-allergies"
+                />
+              </div>
+
+              <div className="space-y-3">
+                <Label>Patologías / Contraindicaciones</Label>
+                <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
+                  {conditionsList.map(condition => (
+                    <div key={condition.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`client-${condition.id}`}
+                        checked={profileData.conditions.includes(condition.id)}
+                        onCheckedChange={() => toggleCondition(condition.id)}
+                        className="border-white/20 data-[state=checked]:bg-secondary"
+                      />
+                      <Label htmlFor={`client-${condition.id}`} className="font-normal cursor-pointer text-sm">
+                        {condition.name}
+                      </Label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="flex gap-3">
+            <Button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex-1 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
+              data-testid="button-save-client"
+            >
+              {saving ? (
+                <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
+              ) : (
+                <><Save className="mr-2 h-5 w-5" /> Guardar Cambios</>
+              )}
+            </Button>
+            <Button
+              onClick={() => setEditing(false)}
+              variant="outline"
+              className="h-14 rounded-xl px-6 border-white/10"
+              data-testid="button-cancel-edit"
+            >
+              <X size={18} />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-4 pt-2">
         <h3 className="font-semibold text-lg flex items-center gap-2">
           <FileText size={20} className="text-secondary" /> Planes Nutricionales
         </h3>
-        
+
         {plans.length === 0 ? (
           <p className="text-muted-foreground text-sm text-center py-4">Este cliente no tiene planes aún.</p>
         ) : (
