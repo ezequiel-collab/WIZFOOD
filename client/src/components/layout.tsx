@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
@@ -27,9 +27,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const isB2B = user.role === 'B2B';
 
   const navItems = isB2B ? [
-    { icon: Home, label: 'Inicio', href: '/' },
+    { icon: Home, label: 'Panel', href: '/' },
     { icon: Users, label: 'Clientes', href: '/clients' },
-    { icon: Utensils, label: 'Recetas', href: '/recipes' },
+    { icon: FileText, label: 'Plantillas', href: '/templates' },
+    { icon: Bell, label: 'Alertas', href: '/alerts' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ] : [
     { icon: Home, label: 'Hoy', href: '/' },

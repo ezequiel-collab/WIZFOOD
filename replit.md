@@ -27,6 +27,10 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Enhanced profile-aware meal substitution (respects gluten-free, lactose-free, no fish/seafood, condition contraindications)
 - 2026-02-21: Updated routing: B2C home → Today page, B2B home → Dashboard; added /insights, /settings routes
 - 2026-02-21: Updated B2C bottom nav: Hoy | Progreso | Planes | Evolución | Perfil
+- 2026-02-21: Added B2B PRO features: plan templates (CRUD + apply to clients), coach notes/workflow system, automated alerts/triggers with risk scanning, client progress reports
+- 2026-02-21: New DB tables: planTemplates, coachNotes, alerts (with severity levels, types, resolution tracking)
+- 2026-02-21: Enhanced B2B dashboard with risk scoring (LOW/MEDIUM/HIGH), client compliance tracking, alert summaries
+- 2026-02-21: Updated B2B bottom nav: Panel | Clientes | Plantillas | Alertas | Perfil
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -64,6 +68,16 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - POST /api/b2b/clients/:clientId/plans/generate (generate plan using client's profile)
 - GET /api/b2b/clients/:clientId/check-ins (read client's check-ins)
 - GET/PATCH /api/b2b/plans/:id, POST /api/b2b/plans/:id/publish
+- GET/POST /api/b2b/templates (plan template CRUD)
+- POST /api/b2b/templates/from-plan/:planId (create template from existing plan)
+- POST /api/b2b/templates/:id/apply/:clientId (apply template to client)
+- PUT/DELETE /api/b2b/templates/:id
+- GET/POST /api/b2b/clients/:clientId/notes (coach notes/workflow)
+- DELETE /api/b2b/notes/:id
+- GET /api/b2b/alerts, POST /api/b2b/alerts/:id/resolve, DELETE /api/b2b/alerts/:id
+- POST /api/b2b/triggers/scan (automated risk analysis)
+- GET /api/b2b/dashboard (risk dashboard with client scoring)
+- GET /api/b2b/clients/:clientId/report (detailed progress report)
 - GET /api/today (aggregated daily dashboard data for B2C)
 - GET /api/insights (weekly compliance analytics)
 - GET/PUT /api/settings (user meal schedule, water goal, reminders)

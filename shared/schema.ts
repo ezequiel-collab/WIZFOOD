@@ -332,3 +332,78 @@ export const AWAY_CONTEXT_TIPS: Record<string, string[]> = {
     "Busca opciones con verduras y proteína en paradas de carretera.",
   ],
 };
+
+// ═══════════════════════════════════════════════
+// B2B PRO FEATURES
+// ═══════════════════════════════════════════════
+
+// ─── PLAN TEMPLATES ───
+export const planTemplates = pgTable("plan_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  coachId: varchar("coach_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description").default(""),
+  macroType: text("macro_type").default("BALANCED"),
+  mealsPerDay: integer("meals_per_day").default(3),
+  meals: jsonb("meals").$type<PlanMealData[]>().notNull().default([]),
+  tags: jsonb("tags").$type<string[]>().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export const insertPlanTemplateSchema = createInsertSchema(planTemplates).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertPlanTemplate = z.infer<typeof insertPlanTemplateSchema>;
+export type PlanTemplate = typeof planTemplates.$inferSelect;
+
+// ─── COACH NOTES (workflow actions on clients) ───
+export const coachNotes = pgTable("coach_notes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  coachId: varchar("coach_id").notNull(),
+  clientId: varchar("client_id").notNull(),
+  type: text("type").notNull().default("note"),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertCoachNoteSchema = createInsertSchema(coachNotes).omit({ id: true, createdAt: true });
+export type InsertCoachNote = z.infer<typeof insertCoachNoteSchema>;
+export type CoachNote = typeof coachNotes.$inferSelect;
+
+// ─── ALERTS / TRIGGERS ───
+export const alerts = pgTable("alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  coachId: varchar("coach_id").notNull(),
+  clientId: varchar("client_id").notNull(),
+  type: text("type").notNull(),
+  severity: text("severity").notNull().default("warning"),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  resolved: boolean("resolved").default(false),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, createdAt: true, resolvedAt: true });
+export type InsertAlert = z.infer<typeof insertAlertSchema>;
+export type Alert = typeof alerts.$inferSelect;
+
+export const ALERT_TYPES: Record<string, { label: string; icon: string; color: string }> = {
+  low_compliance: { label: "Baja adherencia", icon: "trending-down", color: "red" },
+  missed_checkin: { label: "Sin check-in reciente", icon: "calendar-x", color: "amber" },
+  weight_spike: { label: "Cambio de peso", icon: "scale", color: "orange" },
+  no_plan: { label: "Sin plan activo", icon: "file-x", color: "gray" },
+  streak_broken: { label: "Racha rota", icon: "flame-off", color: "red" },
+  high_dislike: { label: "Muchas comidas rechazadas", icon: "thumbs-down", color: "amber" },
+  goal_reached: { label: "Objetivo alcanzado", icon: "trophy", color: "green" },
+};
+
+export const RISK_LEVELS = {
+  LOW: { label: "Bajo", color: "green" },
+  MEDIUM: { label: "Medio", color: "amber" },
+  HIGH: { label: "Alto", color: "red" },
+} as const;
+
+export const NOTE_TYPES: Record<string, string> = {
+  note: "Nota",
+  call: "Llamada",
+  followup: "Seguimiento",
+  milestone: "Hito",
+  adjustment: "Ajuste",
+};

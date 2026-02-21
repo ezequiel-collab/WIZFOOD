@@ -5,6 +5,7 @@ import {
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
+  planTemplates, coachNotes, alerts,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
@@ -12,6 +13,9 @@ import {
   type PasswordResetToken, type RecipeMicronutrients,
   type ShoppingListItem, type UserSettings, type WaterTracking,
   type AwayEvent, type MealScheduleEntry,
+  type PlanTemplate, type InsertPlanTemplate,
+  type CoachNote, type InsertCoachNote,
+  type Alert, type InsertAlert,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -444,4 +448,113 @@ export async function getActivePlanForUser(userId: string) {
 
 export async function getAllMealTrackingForUser(userId: string): Promise<MealTracking[]> {
   return db.select().from(mealTracking).where(eq(mealTracking.userId, userId));
+}
+
+// ─── PLAN TEMPLATES ───
+export async function getTemplatesByCoach(coachId: string): Promise<PlanTemplate[]> {
+  return db.select().from(planTemplates).where(eq(planTemplates.coachId, coachId));
+}
+
+export async function getTemplateById(id: string): Promise<PlanTemplate | undefined> {
+  const [t] = await db.select().from(planTemplates).where(eq(planTemplates.id, id));
+  return t;
+}
+
+export async function createTemplate(data: {
+  coachId: string; name: string; description?: string; macroType?: string;
+  mealsPerDay?: number; meals: PlanMealData[]; tags?: string[];
+}): Promise<PlanTemplate> {
+  const [t] = await db.insert(planTemplates).values({
+    coachId: data.coachId,
+    name: data.name,
+    description: data.description || "",
+    macroType: data.macroType || "BALANCED",
+    mealsPerDay: data.mealsPerDay || 3,
+    meals: data.meals,
+    tags: data.tags || [],
+  }).returning();
+  return t;
+}
+
+export async function updateTemplate(id: string, coachId: string, data: {
+  name?: string; description?: string; macroType?: string;
+  mealsPerDay?: number; meals?: PlanMealData[]; tags?: string[];
+}): Promise<PlanTemplate | undefined> {
+  const updates: any = { updatedAt: new Date() };
+  if (data.name !== undefined) updates.name = data.name;
+  if (data.description !== undefined) updates.description = data.description;
+  if (data.macroType !== undefined) updates.macroType = data.macroType;
+  if (data.mealsPerDay !== undefined) updates.mealsPerDay = data.mealsPerDay;
+  if (data.meals !== undefined) updates.meals = data.meals;
+  if (data.tags !== undefined) updates.tags = data.tags;
+  const [t] = await db.update(planTemplates).set(updates)
+    .where(and(eq(planTemplates.id, id), eq(planTemplates.coachId, coachId)))
+    .returning();
+  return t;
+}
+
+export async function deleteTemplate(id: string, coachId: string): Promise<boolean> {
+  await db.delete(planTemplates)
+    .where(and(eq(planTemplates.id, id), eq(planTemplates.coachId, coachId)));
+  return true;
+}
+
+// ─── COACH NOTES ───
+export async function getNotesByClient(coachId: string, clientId: string): Promise<CoachNote[]> {
+  return db.select().from(coachNotes)
+    .where(and(eq(coachNotes.coachId, coachId), eq(coachNotes.clientId, clientId)));
+}
+
+export async function createNote(data: { coachId: string; clientId: string; type: string; content: string }): Promise<CoachNote> {
+  const [n] = await db.insert(coachNotes).values(data).returning();
+  return n;
+}
+
+export async function deleteNote(id: string, coachId: string): Promise<boolean> {
+  await db.delete(coachNotes)
+    .where(and(eq(coachNotes.id, id), eq(coachNotes.coachId, coachId)));
+  return true;
+}
+
+// ─── ALERTS ───
+export async function getAlertsByCoach(coachId: string, includeResolved = false): Promise<Alert[]> {
+  if (includeResolved) {
+    return db.select().from(alerts).where(eq(alerts.coachId, coachId));
+  }
+  return db.select().from(alerts)
+    .where(and(eq(alerts.coachId, coachId), eq(alerts.resolved, false)));
+}
+
+export async function getAlertsByClient(coachId: string, clientId: string): Promise<Alert[]> {
+  return db.select().from(alerts)
+    .where(and(eq(alerts.coachId, coachId), eq(alerts.clientId, clientId)));
+}
+
+export async function createAlert(data: {
+  coachId: string; clientId: string; type: string;
+  severity: string; title: string; message: string;
+}): Promise<Alert> {
+  const [a] = await db.insert(alerts).values({
+    coachId: data.coachId,
+    clientId: data.clientId,
+    type: data.type,
+    severity: data.severity,
+    title: data.title,
+    message: data.message,
+  }).returning();
+  return a;
+}
+
+export async function resolveAlert(id: string, coachId: string): Promise<Alert | undefined> {
+  const [a] = await db.update(alerts)
+    .set({ resolved: true, resolvedAt: new Date() })
+    .where(and(eq(alerts.id, id), eq(alerts.coachId, coachId)))
+    .returning();
+  return a;
+}
+
+export async function deleteAlert(id: string, coachId: string): Promise<boolean> {
+  await db.delete(alerts)
+    .where(and(eq(alerts.id, id), eq(alerts.coachId, coachId)));
+  return true;
 }

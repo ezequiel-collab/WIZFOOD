@@ -1334,5 +1334,454 @@ export async function registerRoutes(
     }
   });
 
+  // ════════════════════════════════════════════
+  // B2B PLAN TEMPLATES
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/templates", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const templates = await store.getTemplatesByCoach(req.userId!);
+      res.json(templates);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener plantillas" });
+    }
+  });
+
+  app.post("/api/b2b/templates", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { name, description, macroType, mealsPerDay, meals, tags } = req.body;
+      if (!name) return res.status(400).json({ message: "Nombre es requerido" });
+      const template = await store.createTemplate({
+        coachId: req.userId!, name, description, macroType,
+        mealsPerDay, meals: meals || [], tags,
+      });
+      res.status(201).json(template);
+    } catch (err: any) {
+      log(`Create template error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al crear plantilla" });
+    }
+  });
+
+  app.post("/api/b2b/templates/from-plan/:planId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      if (!latestVersion) return res.status(400).json({ message: "Plan sin versiones" });
+      const { name, description, tags } = req.body;
+      const template = await store.createTemplate({
+        coachId: req.userId!,
+        name: name || `Plantilla de ${plan.name}`,
+        description: description || "",
+        macroType: plan.macroType || "BALANCED",
+        mealsPerDay: new Set((latestVersion.meals as any[]).filter(m => m.day === 1).map(m => m.type)).size || 3,
+        meals: latestVersion.meals as any[],
+        tags: tags || [],
+      });
+      res.status(201).json(template);
+    } catch (err: any) {
+      log(`Template from plan error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al crear plantilla desde plan" });
+    }
+  });
+
+  app.post("/api/b2b/templates/:id/apply/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const template = await store.getTemplateById(req.params.id as string);
+      if (!template || template.coachId !== req.userId) {
+        return res.status(404).json({ message: "Plantilla no encontrada" });
+      }
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const plan = await store.createPlan({
+        userId: clientId,
+        name: `${template.name} - ${client.name}`,
+        macroType: template.macroType || "BALANCED",
+        meals: template.meals as any[],
+      });
+      res.status(201).json(plan);
+    } catch (err: any) {
+      log(`Apply template error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al aplicar plantilla" });
+    }
+  });
+
+  app.put("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const updated = await store.updateTemplate(req.params.id as string, req.userId!, req.body);
+      if (!updated) return res.status(404).json({ message: "Plantilla no encontrada" });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar plantilla" });
+    }
+  });
+
+  app.delete("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      await store.deleteTemplate(req.params.id as string, req.userId!);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al eliminar plantilla" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B COACH NOTES (workflow)
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/clients/:clientId/notes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const notes = await store.getNotesByClient(req.userId!, req.params.clientId as string);
+      res.json(notes);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener notas" });
+    }
+  });
+
+  app.post("/api/b2b/clients/:clientId/notes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { type, content } = req.body;
+      if (!content) return res.status(400).json({ message: "Contenido es requerido" });
+      const note = await store.createNote({
+        coachId: req.userId!, clientId: req.params.clientId as string,
+        type: type || "note", content,
+      });
+      res.status(201).json(note);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al crear nota" });
+    }
+  });
+
+  app.delete("/api/b2b/notes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      await store.deleteNote(req.params.id as string, req.userId!);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al eliminar nota" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B ALERTS / TRIGGERS
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/alerts", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const includeResolved = req.query.resolved === "true";
+      const alertsList = await store.getAlertsByCoach(req.userId!, includeResolved);
+      res.json(alertsList);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener alertas" });
+    }
+  });
+
+  app.post("/api/b2b/alerts/:id/resolve", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const resolved = await store.resolveAlert(req.params.id as string, req.userId!);
+      if (!resolved) return res.status(404).json({ message: "Alerta no encontrada" });
+      res.json(resolved);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al resolver alerta" });
+    }
+  });
+
+  app.delete("/api/b2b/alerts/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      await store.deleteAlert(req.params.id as string, req.userId!);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al eliminar alerta" });
+    }
+  });
+
+  // Trigger scan: run risk analysis for all clients
+  app.post("/api/b2b/triggers/scan", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clients = await store.getUsersByCoach(req.userId!);
+      const newAlerts: any[] = [];
+
+      for (const client of clients) {
+        const profile = await store.getProfileByUserId(client.id);
+        const clientPlans = await store.getPlansByUser(client.id);
+        const checkIns = await store.getCheckInsByUser(client.id);
+        const tracking = await store.getAllMealTrackingForUser(client.id);
+
+        // No active plan
+        if (clientPlans.length === 0) {
+          newAlerts.push(await store.createAlert({
+            coachId: req.userId!, clientId: client.id,
+            type: "no_plan", severity: "info",
+            title: `${client.name}: Sin plan activo`,
+            message: `${client.name} no tiene ningún plan nutricional asignado.`,
+          }));
+          continue;
+        }
+
+        // Low compliance
+        const latestPlan = clientPlans[clientPlans.length - 1];
+        const planDetail = await store.getPlanById(latestPlan.id);
+        if (planDetail) {
+          const latestVersion = planDetail.versions.sort((a, b) => b.version - a.version)[0];
+          if (latestVersion) {
+            const totalMeals = (latestVersion.meals as any[]).length;
+            const completedMeals = tracking.filter(t => t.planId === latestPlan.id && t.completed).length;
+            const compliancePct = totalMeals > 0 ? Math.round((completedMeals / totalMeals) * 100) : 0;
+            if (compliancePct < 40 && compliancePct > 0) {
+              newAlerts.push(await store.createAlert({
+                coachId: req.userId!, clientId: client.id,
+                type: "low_compliance", severity: "warning",
+                title: `${client.name}: Adherencia baja (${compliancePct}%)`,
+                message: `Solo ${completedMeals} de ${totalMeals} comidas completadas en el plan actual.`,
+              }));
+            }
+
+            // High dislike rate
+            const dislikes = tracking.filter(t => t.planId === latestPlan.id && t.feedback === "dislike").length;
+            if (dislikes >= 3) {
+              newAlerts.push(await store.createAlert({
+                coachId: req.userId!, clientId: client.id,
+                type: "high_dislike", severity: "warning",
+                title: `${client.name}: ${dislikes} comidas rechazadas`,
+                message: `El paciente ha marcado ${dislikes} comidas como "no me gusta". Considere ajustar el plan.`,
+              }));
+            }
+          }
+        }
+
+        // No check-in in 14+ days
+        if (checkIns.length > 0) {
+          const latestCheckIn = checkIns.sort((a, b) => b.date.localeCompare(a.date))[0];
+          const daysSince = Math.floor((Date.now() - new Date(latestCheckIn.date).getTime()) / (1000 * 60 * 60 * 24));
+          if (daysSince >= 14) {
+            newAlerts.push(await store.createAlert({
+              coachId: req.userId!, clientId: client.id,
+              type: "missed_checkin", severity: "info",
+              title: `${client.name}: Sin check-in hace ${daysSince} días`,
+              message: `Último check-in: ${latestCheckIn.date}. Considere contactar al paciente.`,
+            }));
+          }
+
+          // Weight spike (>3% change between last 2 check-ins)
+          if (checkIns.length >= 2) {
+            const sorted = checkIns.filter(c => c.weight).sort((a, b) => b.date.localeCompare(a.date));
+            if (sorted.length >= 2 && sorted[0].weight && sorted[1].weight) {
+              const changePct = Math.abs((sorted[0].weight - sorted[1].weight) / sorted[1].weight * 100);
+              if (changePct > 3) {
+                const direction = sorted[0].weight > sorted[1].weight ? "aumento" : "disminución";
+                newAlerts.push(await store.createAlert({
+                  coachId: req.userId!, clientId: client.id,
+                  type: "weight_spike", severity: "warning",
+                  title: `${client.name}: ${direction} de peso ${changePct.toFixed(1)}%`,
+                  message: `Peso cambió de ${sorted[1].weight}kg a ${sorted[0].weight}kg (${direction}).`,
+                }));
+              }
+            }
+          }
+        } else if (profile?.age) {
+          newAlerts.push(await store.createAlert({
+            coachId: req.userId!, clientId: client.id,
+            type: "missed_checkin", severity: "info",
+            title: `${client.name}: Sin check-ins registrados`,
+            message: `El paciente tiene perfil pero nunca ha registrado un check-in.`,
+          }));
+        }
+      }
+
+      res.json({ scanned: clients.length, newAlerts: newAlerts.length, alerts: newAlerts });
+    } catch (err: any) {
+      log(`Trigger scan error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al escanear triggers" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B RISK DASHBOARD
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/dashboard", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clients = await store.getUsersByCoach(req.userId!);
+      const alertsList = await store.getAlertsByCoach(req.userId!, false);
+      const templates = await store.getTemplatesByCoach(req.userId!);
+
+      const clientsRisk = await Promise.all(clients.map(async (client) => {
+        const profile = await store.getProfileByUserId(client.id);
+        const clientPlans = await store.getPlansByUser(client.id);
+        const checkIns = await store.getCheckInsByUser(client.id);
+        const tracking = await store.getAllMealTrackingForUser(client.id);
+
+        let compliancePct = 0;
+        let latestPlanName = null;
+        let latestPlanStatus = null;
+        let dislikes = 0;
+
+        if (clientPlans.length > 0) {
+          const latestPlan = clientPlans[clientPlans.length - 1];
+          latestPlanName = latestPlan.name;
+          latestPlanStatus = latestPlan.status;
+          const planDetail = await store.getPlanById(latestPlan.id);
+          if (planDetail) {
+            const latestVersion = planDetail.versions.sort((a, b) => b.version - a.version)[0];
+            if (latestVersion) {
+              const totalMeals = (latestVersion.meals as any[]).length;
+              const completed = tracking.filter(t => t.planId === latestPlan.id && t.completed).length;
+              compliancePct = totalMeals > 0 ? Math.round((completed / totalMeals) * 100) : 0;
+              dislikes = tracking.filter(t => t.planId === latestPlan.id && t.feedback === "dislike").length;
+            }
+          }
+        }
+
+        const latestCheckIn = checkIns.length > 0
+          ? checkIns.sort((a, b) => b.date.localeCompare(a.date))[0]
+          : null;
+
+        let riskLevel: "LOW" | "MEDIUM" | "HIGH" = "LOW";
+        const riskFactors: string[] = [];
+        if (clientPlans.length === 0) { riskLevel = "HIGH"; riskFactors.push("Sin plan"); }
+        if (compliancePct > 0 && compliancePct < 30) { riskLevel = "HIGH"; riskFactors.push("Adherencia <30%"); }
+        else if (compliancePct > 0 && compliancePct < 60) {
+          if (riskLevel !== "HIGH") riskLevel = "MEDIUM";
+          riskFactors.push("Adherencia <60%");
+        }
+        if (!profile?.age) { if (riskLevel !== "HIGH") riskLevel = "MEDIUM"; riskFactors.push("Perfil incompleto"); }
+        if (dislikes >= 3) { if (riskLevel !== "HIGH") riskLevel = "MEDIUM"; riskFactors.push(`${dislikes} rechazos`); }
+
+        const clientAlerts = alertsList.filter(a => a.clientId === client.id);
+
+        return {
+          id: client.id, name: client.name, email: client.email,
+          profileComplete: !!profile?.age,
+          latestPlanName, latestPlanStatus,
+          compliancePct, dislikes,
+          riskLevel, riskFactors,
+          checkInCount: checkIns.length,
+          lastCheckInDate: latestCheckIn?.date || null,
+          lastCheckInWeight: latestCheckIn?.weight || null,
+          alertCount: clientAlerts.length,
+        };
+      }));
+
+      const summary = {
+        totalClients: clients.length,
+        highRisk: clientsRisk.filter(c => c.riskLevel === "HIGH").length,
+        mediumRisk: clientsRisk.filter(c => c.riskLevel === "MEDIUM").length,
+        lowRisk: clientsRisk.filter(c => c.riskLevel === "LOW").length,
+        totalAlerts: alertsList.length,
+        totalTemplates: templates.length,
+      };
+
+      res.json({ summary, clients: clientsRisk, alerts: alertsList.slice(0, 10) });
+    } catch (err: any) {
+      log(`Dashboard error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al cargar dashboard" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B REPORTS
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/clients/:clientId/report", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+
+      const profile = await store.getProfileByUserId(clientId);
+      const clientPlans = await store.getPlansByUser(clientId);
+      const checkIns = await store.getCheckInsByUser(clientId);
+      const tracking = await store.getAllMealTrackingForUser(clientId);
+      const notes = await store.getNotesByClient(req.userId!, clientId);
+      const clientAlerts = await store.getAlertsByClient(req.userId!, clientId);
+
+      let planAnalysis: any = null;
+      if (clientPlans.length > 0) {
+        const latestPlan = clientPlans[clientPlans.length - 1];
+        const planDetail = await store.getPlanById(latestPlan.id);
+        if (planDetail) {
+          const latestVersion = planDetail.versions.sort((a, b) => b.version - a.version)[0];
+          const allRecipes = await store.getAllRecipes();
+          const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+          const planTracking = tracking.filter(t => t.planId === latestPlan.id);
+
+          if (latestVersion) {
+            const totalMeals = (latestVersion.meals as any[]).length;
+            const completed = planTracking.filter(t => t.completed).length;
+            const dislikes = planTracking.filter(t => t.feedback === "dislike").length;
+            const likes = planTracking.filter(t => t.feedback === "like").length;
+
+            const dailyData = [];
+            for (let day = 1; day <= 7; day++) {
+              const dayMeals = (latestVersion.meals as any[]).filter(m => m.day === day);
+              const dayCompleted = dayMeals.filter(m =>
+                planTracking.find(t => t.day === m.day && t.mealType === m.type && t.completed)
+              );
+              let dayCalories = 0;
+              for (const m of dayCompleted) {
+                const recipe = recipeMap.get(m.recipeId);
+                if (recipe) dayCalories += recipe.calories;
+              }
+              dailyData.push({
+                day,
+                totalMeals: dayMeals.length,
+                completedMeals: dayCompleted.length,
+                completionPct: dayMeals.length > 0 ? Math.round((dayCompleted.length / dayMeals.length) * 100) : 0,
+                caloriesConsumed: dayCalories,
+              });
+            }
+
+            const warnings: string[] = [];
+            const dailyTarget = profile ? calculateDailyCalories(profile, warnings) : 0;
+
+            planAnalysis = {
+              planName: latestPlan.name,
+              planStatus: latestPlan.status,
+              totalMeals, completed, dislikes, likes,
+              compliancePct: totalMeals > 0 ? Math.round((completed / totalMeals) * 100) : 0,
+              versionCount: planDetail.versions.length,
+              dailyData,
+              dailyCalorieTarget: dailyTarget,
+            };
+          }
+        }
+      }
+
+      const sortedCheckIns = checkIns.sort((a, b) => a.date.localeCompare(b.date));
+      const weightProgression = sortedCheckIns.filter(c => c.weight).map(c => ({
+        date: c.date,
+        weight: c.weight,
+        fatMassKg: c.fatMassKg,
+        muscleMassKg: c.muscleMassKg,
+        waistCm: c.waistCm,
+      }));
+
+      const initialWeight = weightProgression.length > 0 ? weightProgression[0].weight : null;
+      const currentWeight = weightProgression.length > 0 ? weightProgression[weightProgression.length - 1].weight : null;
+      const weightChange = initialWeight && currentWeight ? currentWeight - initialWeight : null;
+
+      res.json({
+        client: { id: client.id, name: client.name, email: client.email },
+        profile: profile ? {
+          age: profile.age, sex: profile.sex,
+          height: profile.height, weight: profile.weight,
+          goal: profile.goal, activityLevel: profile.activityLevel,
+          calorieTargetKcal: profile.calorieTargetKcal,
+          conditions: profile.conditions,
+        } : null,
+        planAnalysis,
+        weightProgression,
+        weightChange,
+        checkInCount: checkIns.length,
+        planCount: clientPlans.length,
+        notes: notes.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()),
+        alerts: clientAlerts,
+        generatedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      log(`Report error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al generar reporte" });
+    }
+  });
+
   return httpServer;
 }

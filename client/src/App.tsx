@@ -25,6 +25,11 @@ import CoachPlanDetail from "@/pages/coach-plan-detail";
 import PlanDetail from "@/pages/plan-detail";
 import CheckInsPage from "@/pages/check-ins";
 import ShoppingListPage from "@/pages/shopping-list";
+import B2BDashboard from "@/pages/b2b-dashboard";
+import B2BTemplates from "@/pages/b2b-templates";
+import B2BAlerts from "@/pages/b2b-alerts";
+import B2BReports from "@/pages/b2b-reports";
+
 
 // Protected Route Component
 function ProtectedRoute({ component: Component, ...rest }: any) {
@@ -41,7 +46,7 @@ function B2CHome() {
 }
 
 function B2BHome() {
-  return <Dashboard />;
+  return <B2BDashboard />;
 }
 
 function HomeRouter() {
@@ -89,6 +94,18 @@ function Router() {
         </Route>
         <Route path="/clients/:id">
           <ProtectedRoute component={ClientDetail} />
+        </Route>
+        <Route path="/templates">
+          <ProtectedRoute component={B2BTemplates} />
+        </Route>
+        <Route path="/alerts">
+          <ProtectedRoute component={B2BAlerts} />
+        </Route>
+        <Route path="/reports">
+          <ProtectedRoute component={B2BReports} />
+        </Route>
+        <Route path="/reports/:clientId">
+          <ProtectedRoute component={B2BReports} />
         </Route>
         <Route path="/b2b/plans/:id">
           <ProtectedRoute component={CoachPlanDetail} />

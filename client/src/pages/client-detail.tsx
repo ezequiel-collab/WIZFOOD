@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -674,6 +674,8 @@ export default function ClientDetail() {
         </div>
       )}
 
+      <CoachNotesPanel clientId={id!} />
+
       <div className="space-y-4 pt-2">
         <h3 className="font-semibold text-lg flex items-center gap-2">
           <FileText size={20} className="text-secondary" /> Planes Nutricionales
@@ -748,7 +750,150 @@ export default function ClientDetail() {
             <><Wand2 className="mr-2 h-5 w-5" /> Generar Plan para Cliente</>
           )}
         </Button>
+
+        <Button
+          variant="outline"
+          className="w-full h-11 rounded-xl border-secondary/20 text-secondary hover:bg-secondary/10"
+          onClick={() => setLocation(`/reports/${id}`)}
+          data-testid="button-view-report"
+        >
+          <BarChart3 className="w-4 h-4 mr-2" /> Ver Reporte Completo
+        </Button>
       </div>
+    </div>
+  );
+}
+
+const NOTE_TYPES = [
+  { value: 'note', label: 'Nota', icon: MessageSquare },
+  { value: 'call', label: 'Llamada', icon: Phone },
+  { value: 'follow_up', label: 'Seguimiento', icon: Flag },
+  { value: 'milestone', label: 'Hito', icon: Star },
+  { value: 'adjustment', label: 'Ajuste', icon: Settings2 },
+];
+
+function CoachNotesPanel({ clientId }: { clientId: string }) {
+  const { toast } = useToast();
+  const [notes, setNotes] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [content, setContent] = useState('');
+  const [noteType, setNoteType] = useState('note');
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    apiRequest('GET', `/api/b2b/clients/${clientId}/notes`)
+      .then(r => r.json())
+      .then(setNotes)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [clientId]);
+
+  const handleAdd = async () => {
+    if (!content.trim()) return;
+    setAdding(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/clients/${clientId}/notes`, { type: noteType, content: content.trim() });
+      const note = await res.json();
+      setNotes(prev => [note, ...prev]);
+      setContent('');
+      setShowForm(false);
+      toast({ title: 'Nota agregada' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo agregar la nota.' });
+    } finally { setAdding(false); }
+  };
+
+  const handleDelete = async (noteId: string) => {
+    try {
+      await apiRequest('DELETE', `/api/b2b/notes/${noteId}`);
+      setNotes(prev => prev.filter(n => n.id !== noteId));
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo eliminar.' });
+    }
+  };
+
+  const getIcon = (type: string) => {
+    const found = NOTE_TYPES.find(t => t.value === type);
+    return found ? found.icon : MessageSquare;
+  };
+
+  return (
+    <div className="space-y-3 pt-2">
+      <div className="flex justify-between items-center">
+        <h3 className="font-semibold text-lg flex items-center gap-2">
+          <MessageSquare size={20} className="text-primary" /> Notas y Workflow
+        </h3>
+        <Button size="sm" variant="ghost" className="text-primary" onClick={() => setShowForm(!showForm)} data-testid="button-add-note">
+          <Plus size={16} className="mr-1" /> Nota
+        </Button>
+      </div>
+
+      {showForm && (
+        <Card className="glass-card border-none animate-in fade-in slide-in-from-top-2 duration-200">
+          <CardContent className="p-3 space-y-3">
+            <div className="flex gap-1 flex-wrap">
+              {NOTE_TYPES.map(t => (
+                <button
+                  key={t.value}
+                  onClick={() => setNoteType(t.value)}
+                  className={`px-2 py-1 rounded-full text-[10px] font-medium transition-all ${
+                    noteType === t.value ? 'bg-primary/20 text-primary' : 'bg-white/5 text-muted-foreground'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <Input
+              value={content}
+              onChange={e => setContent(e.target.value)}
+              placeholder="Escribe una nota..."
+              className="bg-background/50 border-white/10 rounded-xl"
+              onKeyDown={e => e.key === 'Enter' && handleAdd()}
+              data-testid="input-note-content"
+            />
+            <Button
+              size="sm"
+              className="w-full rounded-xl bg-primary"
+              onClick={handleAdd}
+              disabled={adding || !content.trim()}
+              data-testid="button-save-note"
+            >
+              {adding ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+              Guardar
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {loading ? (
+        <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
+      ) : notes.length === 0 ? (
+        <p className="text-muted-foreground text-xs text-center py-3">Sin notas aún. Agrega tu primera nota de seguimiento.</p>
+      ) : (
+        <div className="space-y-2">
+          {notes.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()).map(n => {
+            const Icon = getIcon(n.type);
+            return (
+              <Card key={n.id} className="glass-card border-none" data-testid={`card-note-${n.id}`}>
+                <CardContent className="p-3 flex items-start gap-2">
+                  <Icon className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm">{n.content}</div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5">
+                      {n.createdAt ? new Date(n.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                    </div>
+                  </div>
+                  <Button size="icon" variant="ghost" className="h-6 w-6 text-red-400/50 hover:text-red-400 hover:bg-red-500/10 shrink-0" onClick={() => handleDelete(n.id)}>
+                    <Trash2 className="w-3 h-3" />
+                  </Button>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

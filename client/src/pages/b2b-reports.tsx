@@ -1,0 +1,298 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Loader2, ArrowLeft, FileText, Users, ChevronRight,
+  Scale, TrendingDown, TrendingUp, Calendar, AlertTriangle,
+  CheckCircle2, ThumbsDown, ThumbsUp, Flame,
+} from 'lucide-react';
+import { useLocation, useParams } from 'wouter';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+
+export default function B2BReports() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const params = useParams<{ clientId?: string }>();
+  const initialClientId = params?.clientId;
+
+  const [clients, setClients] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedClient, setSelectedClient] = useState<string | null>(initialClientId || null);
+  const [report, setReport] = useState<any>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  useEffect(() => {
+    if (user?.role === 'B2B') {
+      apiRequest('GET', '/api/b2b/clients')
+        .then(r => r.json())
+        .then(data => {
+          setClients(data);
+          if (initialClientId) loadReport(initialClientId);
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [user]);
+
+  const loadReport = async (clientId: string) => {
+    setSelectedClient(clientId);
+    setReportLoading(true);
+    setReport(null);
+    try {
+      const res = await apiRequest('GET', `/api/b2b/clients/${clientId}/report`);
+      setReport(await res.json());
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo generar el reporte.' });
+    } finally { setReportLoading(false); }
+  };
+
+  if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
+      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => {
+        if (selectedClient) { setSelectedClient(null); setReport(null); }
+        else setLocation('/');
+      }}>
+        <ArrowLeft className="mr-2" size={18} /> {selectedClient ? 'Elegir otro paciente' : 'Volver'}
+      </Button>
+
+      {!selectedClient ? (
+        <>
+          <div className="space-y-1">
+            <h2 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+              <FileText className="w-6 h-6 text-primary" /> Reportes
+            </h2>
+            <p className="text-sm text-muted-foreground">Selecciona un paciente para ver su reporte</p>
+          </div>
+
+          {clients.length === 0 ? (
+            <p className="text-muted-foreground text-sm text-center py-8">No tienes pacientes.</p>
+          ) : (
+            <div className="space-y-2">
+              {clients.map((c: any) => (
+                <Card key={c.id} className="glass-card border-none hover-elevate cursor-pointer" onClick={() => loadReport(c.id)} data-testid={`button-report-${c.id}`}>
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold text-sm">
+                        {c.name?.charAt(0)?.toUpperCase() || '?'}
+                      </div>
+                      <div>
+                        <div className="font-medium text-sm">{c.name}</div>
+                        <div className="text-[10px] text-muted-foreground">{c.email}</div>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </>
+      ) : reportLoading ? (
+        <div className="flex flex-col items-center justify-center min-h-[40vh] space-y-4">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          <p className="text-muted-foreground text-sm">Generando reporte...</p>
+        </div>
+      ) : report ? (
+        <ReportView report={report} />
+      ) : null}
+    </div>
+  );
+}
+
+function ReportView({ report }: { report: any }) {
+  const { client, profile, planAnalysis, weightProgression, weightChange, checkInCount, planCount, notes, alerts } = report;
+
+  const goalLabels: Record<string, string> = {
+    LOSE_WEIGHT: 'Pérdida de peso', MAINTAIN: 'Mantenimiento', GAIN_MUSCLE: 'Ganancia muscular',
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="text-center mb-2">
+        <div className="w-14 h-14 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold text-xl mx-auto mb-2">
+          {client.name?.charAt(0)?.toUpperCase() || '?'}
+        </div>
+        <h2 className="text-xl font-bold">{client.name}</h2>
+        <p className="text-xs text-muted-foreground">{client.email}</p>
+        <p className="text-[10px] text-muted-foreground/50 mt-1">
+          Generado: {new Date(report.generatedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+        </p>
+      </div>
+
+      {profile && (
+        <Card className="glass-card border-none">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Users className="w-4 h-4 text-secondary" /> Perfil</h3>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="flex justify-between"><span className="text-muted-foreground">Edad</span><span>{profile.age}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Sexo</span><span>{profile.sex === 'M' ? 'Masculino' : 'Femenino'}</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Altura</span><span>{profile.height} cm</span></div>
+              <div className="flex justify-between"><span className="text-muted-foreground">Peso</span><span>{profile.weight} kg</span></div>
+              <div className="flex justify-between col-span-2"><span className="text-muted-foreground">Objetivo</span><span>{goalLabels[profile.goal] || profile.goal}</span></div>
+              {profile.calorieTargetKcal && (
+                <div className="flex justify-between col-span-2"><span className="text-muted-foreground">Calorías objetivo</span><span>{profile.calorieTargetKcal} kcal</span></div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {planAnalysis && (
+        <Card className="glass-card border-none">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Calendar className="w-4 h-4 text-primary" /> Plan Actual: {planAnalysis.planName}</h3>
+            <div className="grid grid-cols-3 gap-3 text-center mb-4">
+              <div>
+                <div className="text-2xl font-bold text-primary">{planAnalysis.compliancePct}%</div>
+                <div className="text-[10px] text-muted-foreground">Adherencia</div>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-emerald-400 flex items-center justify-center gap-1">
+                  <ThumbsUp className="w-4 h-4" /> {planAnalysis.likes}
+                </div>
+                <div className="text-[10px] text-muted-foreground">Likes</div>
+              </div>
+              <div>
+                <div className="text-2xl font-bold text-red-400 flex items-center justify-center gap-1">
+                  <ThumbsDown className="w-4 h-4" /> {planAnalysis.dislikes}
+                </div>
+                <div className="text-[10px] text-muted-foreground">Dislikes</div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs text-muted-foreground mb-1">Cumplimiento por día</div>
+              <div className="flex gap-1">
+                {planAnalysis.dailyData?.map((d: any, i: number) => (
+                  <div key={i} className="flex-1 text-center">
+                    <div className="relative h-16 bg-white/5 rounded-lg overflow-hidden mb-1">
+                      <div
+                        className="absolute bottom-0 left-0 right-0 bg-primary/30 transition-all"
+                        style={{ height: `${d.completionPct}%` }}
+                      />
+                      <div className="absolute inset-0 flex items-center justify-center text-[10px] font-bold">
+                        {d.completionPct}%
+                      </div>
+                    </div>
+                    <div className="text-[9px] text-muted-foreground">D{d.day}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-between text-xs mt-3 pt-3 border-t border-white/5">
+              <span className="text-muted-foreground">Comidas completadas</span>
+              <span className="font-medium">{planAnalysis.completed} / {planAnalysis.totalMeals}</span>
+            </div>
+            <div className="flex justify-between text-xs mt-1">
+              <span className="text-muted-foreground">Versiones del plan</span>
+              <span className="font-medium">{planAnalysis.versionCount}</span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {weightProgression.length > 0 && (
+        <Card className="glass-card border-none">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Scale className="w-4 h-4 text-cyan-400" /> Evolución de Peso</h3>
+            <div className="grid grid-cols-3 gap-3 text-center mb-3">
+              <div>
+                <div className="text-lg font-bold">{weightProgression[0]?.weight} kg</div>
+                <div className="text-[10px] text-muted-foreground">Inicial</div>
+              </div>
+              <div>
+                <div className="text-lg font-bold">{weightProgression[weightProgression.length - 1]?.weight} kg</div>
+                <div className="text-[10px] text-muted-foreground">Actual</div>
+              </div>
+              <div>
+                <div className={`text-lg font-bold flex items-center justify-center gap-1 ${
+                  weightChange && weightChange < 0 ? 'text-emerald-400' : weightChange && weightChange > 0 ? 'text-red-400' : ''
+                }`}>
+                  {weightChange ? (
+                    <>
+                      {weightChange > 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                      {Math.abs(weightChange).toFixed(1)}
+                    </>
+                  ) : '—'}
+                </div>
+                <div className="text-[10px] text-muted-foreground">Cambio (kg)</div>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              {weightProgression.slice(-5).map((w: any, i: number) => (
+                <div key={i} className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">{w.date}</span>
+                  <span>{w.weight} kg</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <Card className="glass-card border-none bg-secondary/5">
+          <CardContent className="p-4 text-center">
+            <CheckCircle2 className="w-5 h-5 text-secondary mx-auto mb-1" />
+            <div className="text-2xl font-bold text-secondary">{checkInCount}</div>
+            <div className="text-[10px] text-muted-foreground">Check-ins</div>
+          </CardContent>
+        </Card>
+        <Card className="glass-card border-none bg-primary/5">
+          <CardContent className="p-4 text-center">
+            <Flame className="w-5 h-5 text-primary mx-auto mb-1" />
+            <div className="text-2xl font-bold text-primary">{planCount}</div>
+            <div className="text-[10px] text-muted-foreground">Planes</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {notes?.length > 0 && (
+        <Card className="glass-card border-none">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-sm mb-3">Notas del profesional</h3>
+            <div className="space-y-2">
+              {notes.slice(0, 5).map((n: any) => (
+                <div key={n.id} className="text-xs border-l-2 border-secondary/30 pl-3">
+                  <div className="text-muted-foreground/50">{new Date(n.createdAt).toLocaleDateString('es-ES')}</div>
+                  <div className="mt-0.5">{n.content}</div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {alerts?.length > 0 && (
+        <Card className="glass-card border-none">
+          <CardContent className="p-4">
+            <h3 className="font-semibold text-sm mb-3">Alertas históricas</h3>
+            <div className="space-y-1">
+              {alerts.map((a: any) => (
+                <div key={a.id} className="flex items-center gap-2 text-xs">
+                  {a.resolved ? <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" /> : <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />}
+                  <span className={a.resolved ? 'text-muted-foreground line-through' : ''}>{a.title}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
