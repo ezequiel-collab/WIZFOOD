@@ -53,19 +53,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {navItems.map((item) => {
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
             return (
-              <Link key={item.href} href={item.href}>
-                <a className={cn(
-                  "flex flex-col items-center justify-center w-16 gap-1 transition-all duration-300",
-                  isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              <Link key={item.href} href={item.href} className={cn(
+                "flex flex-col items-center justify-center w-16 gap-1 transition-all duration-300",
+                isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+              )}>
+                <div className={cn(
+                  "p-2 rounded-2xl transition-all duration-300",
+                  isActive ? "bg-primary/10" : ""
                 )}>
-                  <div className={cn(
-                    "p-2 rounded-2xl transition-all duration-300",
-                    isActive ? "bg-primary/10" : ""
-                  )}>
-                    <item.icon className="w-6 h-6" strokeWidth={isActive ? 2.5 : 2} />
-                  </div>
-                  <span className="text-[10px] font-medium">{item.label}</span>
-                </a>
+                  <item.icon className="w-6 h-6" strokeWidth={isActive ? 2.5 : 2} />
+                </div>
+                <span className="text-[10px] font-medium">{item.label}</span>
               </Link>
             )
           })}
