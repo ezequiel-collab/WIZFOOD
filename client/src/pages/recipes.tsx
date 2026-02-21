@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter } from 'lucide-react';
+import { Plus, Search, Filter, Edit2 } from 'lucide-react';
 import { MOCK_RECIPES, MOCK_FOOD_GROUPS, MOCK_CONDITIONS, Recipe } from '@/lib/mock-data';
 
 export default function RecipesPage() {
@@ -83,7 +83,22 @@ export default function RecipesPage() {
                   </Badge>
                 </div>
               )}
-              <h3 className="font-bold text-lg leading-tight mb-1">{recipe.name}</h3>
+              <div className="flex justify-between items-start">
+                <h3 className="font-bold text-lg leading-tight mb-1">{recipe.name}</h3>
+                {user?.role === 'B2B' && (
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
+                    className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 -mt-1 -mr-2"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLocation(`/recipes/${recipe.id}/edit`);
+                    }}
+                  >
+                    <Edit2 size={16} />
+                  </Button>
+                )}
+              </div>
               <p className="text-sm text-muted-foreground mb-3 line-clamp-1">{recipe.description}</p>
               
               <div className="flex gap-4 text-xs font-medium">
