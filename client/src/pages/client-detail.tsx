@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2 } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -48,6 +48,8 @@ export default function ClientDetail() {
     restrictions: '' as string,
     allergies: '' as string,
     conditions: [] as string[],
+    lastMenstruationDate: '',
+    noMenstruo: false,
   });
 
   useEffect(() => {
@@ -99,6 +101,8 @@ export default function ClientDetail() {
             restrictions: Array.isArray(profileInfo.restrictions) ? profileInfo.restrictions.join(', ') : '',
             allergies: Array.isArray(profileInfo.allergies) ? profileInfo.allergies.join(', ') : '',
             conditions: profileInfo.conditions || [],
+            lastMenstruationDate: profileInfo.lastMenstruationDate || '',
+            noMenstruo: !!profileInfo.noMenstruo,
           });
         }
       } catch (err: any) {
@@ -152,6 +156,8 @@ export default function ClientDetail() {
         restrictions: profileData.restrictions ? profileData.restrictions.split(',').map(s => s.trim()).filter(Boolean) : [],
         allergies: profileData.allergies ? profileData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
         conditions: Array.isArray(profileData.conditions) ? profileData.conditions : [],
+        lastMenstruationDate: profileData.noMenstruo ? null : (profileData.lastMenstruationDate || null),
+        noMenstruo: profileData.noMenstruo,
       });
 
       const reloadRes = await apiRequest('GET', `/api/b2b/clients/${id}/profile`);
@@ -175,6 +181,8 @@ export default function ClientDetail() {
           restrictions: Array.isArray(reloaded.restrictions) ? reloaded.restrictions.join(', ') : '',
           allergies: Array.isArray(reloaded.allergies) ? reloaded.allergies.join(', ') : '',
           conditions: reloaded.conditions || [],
+          lastMenstruationDate: reloaded.lastMenstruationDate || '',
+          noMenstruo: !!reloaded.noMenstruo,
         });
       }
 
@@ -333,6 +341,58 @@ export default function ClientDetail() {
               </div>
             </CardContent>
           </Card>
+
+          {profileData.sex === 'F' && (
+            <Card className="glass-card border-none">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2"><CalendarHeart size={20} className="text-pink-400" /> Ciclo Menstrual</CardTitle>
+                <CardDescription>Esta información ayuda a guiar y predecir el ciclo de la paciente. Es opcional.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="client-noMenstruo"
+                    checked={profileData.noMenstruo}
+                    onCheckedChange={(checked) => setProfileData({ ...profileData, noMenstruo: !!checked })}
+                    className="border-white/20 data-[state=checked]:bg-pink-500 data-[state=checked]:border-pink-500"
+                    data-testid="checkbox-client-no-menstruo"
+                  />
+                  <Label htmlFor="client-noMenstruo" className="font-normal cursor-pointer text-sm">No menstrúa</Label>
+                </div>
+                {!profileData.noMenstruo && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Última fecha de menstruación</Label>
+                      <Input
+                        type="date"
+                        value={profileData.lastMenstruationDate}
+                        onChange={e => setProfileData({ ...profileData, lastMenstruationDate: e.target.value })}
+                        className="bg-background/50 border-white/10"
+                        data-testid="input-client-last-menstruation"
+                      />
+                    </div>
+                    {profileData.lastMenstruationDate && (() => {
+                      const last = new Date(profileData.lastMenstruationDate);
+                      const next = new Date(last.getTime() + 28 * 24 * 60 * 60 * 1000);
+                      const today = new Date();
+                      const diffDays = Math.ceil((next.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                      return (
+                        <div className="p-3 rounded-xl bg-pink-500/10 border border-pink-500/20">
+                          <p className="text-sm font-medium text-pink-300">
+                            Próxima menstruación estimada: {next.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}
+                          </p>
+                          <p className="text-xs text-pink-300/70 mt-1">
+                            {diffDays > 0 ? `En ${diffDays} día${diffDays !== 1 ? 's' : ''}` : diffDays === 0 ? 'Hoy' : `Hace ${Math.abs(diffDays)} día${Math.abs(diffDays) !== 1 ? 's' : ''}`}
+                            {' '}(ciclo de 28 días)
+                          </p>
+                        </div>
+                      );
+                    })()}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card className="glass-card border-none">
             <CardHeader>

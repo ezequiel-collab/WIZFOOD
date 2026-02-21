@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2, LogOut, CalendarHeart } from 'lucide-react';
 
 interface Condition {
   id: string;
@@ -49,7 +49,9 @@ export default function Profile() {
     proteinPct: '',
     carbsPct: '',
     fatPct: '',
-    conditions: [] as string[]
+    conditions: [] as string[],
+    lastMenstruationDate: '',
+    noMenstruo: false,
   });
 
   useEffect(() => {
@@ -80,6 +82,8 @@ export default function Profile() {
             carbsPct: profileData.carbsPct != null ? String(profileData.carbsPct) : '',
             fatPct: profileData.fatPct != null ? String(profileData.fatPct) : '',
             conditions: profileData.conditions || [],
+            lastMenstruationDate: profileData.lastMenstruationDate || '',
+            noMenstruo: !!profileData.noMenstruo,
           });
         }
       } catch (err: any) {
@@ -127,6 +131,8 @@ export default function Profile() {
         carbsPct: formData.carbsPct ? Number(formData.carbsPct) : null,
         fatPct: formData.fatPct ? Number(formData.fatPct) : null,
         conditions: formData.conditions,
+        lastMenstruationDate: formData.noMenstruo ? null : (formData.lastMenstruationDate || null),
+        noMenstruo: formData.noMenstruo,
       });
       updateProfile({ profileComplete: true });
       
@@ -239,6 +245,58 @@ export default function Profile() {
           </div>
         </CardContent>
       </Card>
+
+      {formData.sex === 'F' && (
+        <Card className="glass-card border-none">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><CalendarHeart size={20} className="text-pink-400" /> Ciclo Menstrual</CardTitle>
+            <CardDescription>Esta información ayuda a guiar y predecir tu ciclo. Es opcional.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="noMenstruo"
+                checked={formData.noMenstruo}
+                onCheckedChange={(checked) => setFormData({ ...formData, noMenstruo: !!checked })}
+                className="border-white/20 data-[state=checked]:bg-pink-500 data-[state=checked]:border-pink-500"
+                data-testid="checkbox-no-menstruo"
+              />
+              <Label htmlFor="noMenstruo" className="font-normal cursor-pointer text-sm">No menstrúo</Label>
+            </div>
+            {!formData.noMenstruo && (
+              <>
+                <div className="space-y-2">
+                  <Label>Última fecha de menstruación</Label>
+                  <Input
+                    type="date"
+                    value={formData.lastMenstruationDate}
+                    onChange={e => setFormData({ ...formData, lastMenstruationDate: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-last-menstruation"
+                  />
+                </div>
+                {formData.lastMenstruationDate && (() => {
+                  const last = new Date(formData.lastMenstruationDate);
+                  const next = new Date(last.getTime() + 28 * 24 * 60 * 60 * 1000);
+                  const today = new Date();
+                  const diffDays = Math.ceil((next.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                  return (
+                    <div className="p-3 rounded-xl bg-pink-500/10 border border-pink-500/20">
+                      <p className="text-sm font-medium text-pink-300">
+                        Próxima menstruación estimada: {next.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}
+                      </p>
+                      <p className="text-xs text-pink-300/70 mt-1">
+                        {diffDays > 0 ? `En ${diffDays} día${diffDays !== 1 ? 's' : ''}` : diffDays === 0 ? 'Hoy' : `Hace ${Math.abs(diffDays)} día${Math.abs(diffDays) !== 1 ? 's' : ''}`}
+                        {' '}(ciclo de 28 días)
+                      </p>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="glass-card border-none">
         <CardHeader>

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, jsonb, timestamp, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -38,6 +38,8 @@ export const profiles = pgTable("profiles", {
   restrictions: jsonb("restrictions").$type<string[]>().default([]),
   allergies: jsonb("allergies").$type<string[]>().default([]),
   conditions: jsonb("conditions").$type<string[]>().default([]),
+  lastMenstruationDate: text("last_menstruation_date"),
+  noMenstruo: boolean("no_menstruo").default(false),
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });

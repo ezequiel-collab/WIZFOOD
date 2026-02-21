@@ -121,6 +121,8 @@ export async function registerRoutes(
         restrictions: Array.isArray(body.restrictions) ? body.restrictions : [],
         allergies: Array.isArray(body.allergies) ? body.allergies : [],
         conditions: Array.isArray(body.conditions) ? body.conditions : [],
+        lastMenstruationDate: body.noMenstruo ? null : (body.lastMenstruationDate || null),
+        noMenstruo: !!body.noMenstruo,
       },
     };
   }
