@@ -82,7 +82,24 @@ export async function registerRoutes(
 
   app.post("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const profile = await store.upsertProfile({ userId: req.userId!, ...req.body });
+      const { proteinPct, carbsPct, fatPct } = req.body;
+      if (proteinPct != null && carbsPct != null && fatPct != null) {
+        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
+        if (sum !== 100) {
+          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
+        }
+      }
+      const data = {
+        userId: req.userId!,
+        ...req.body,
+        mealsPerDay: req.body.mealsPerDay ? Number(req.body.mealsPerDay) : 3,
+        bmrKcal: req.body.bmrKcal ? Number(req.body.bmrKcal) : null,
+        calorieTargetKcal: req.body.calorieTargetKcal ? Number(req.body.calorieTargetKcal) : null,
+        proteinPct: req.body.proteinPct != null ? Number(req.body.proteinPct) : null,
+        carbsPct: req.body.carbsPct != null ? Number(req.body.carbsPct) : null,
+        fatPct: req.body.fatPct != null ? Number(req.body.fatPct) : null,
+      };
+      const profile = await store.upsertProfile(data);
       res.json(profile);
     } catch (err: any) {
       res.status(500).json({ message: "Error al guardar perfil" });
@@ -91,7 +108,24 @@ export async function registerRoutes(
 
   app.put("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const profile = await store.upsertProfile({ userId: req.userId!, ...req.body });
+      const { proteinPct, carbsPct, fatPct } = req.body;
+      if (proteinPct != null && carbsPct != null && fatPct != null) {
+        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
+        if (sum !== 100) {
+          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
+        }
+      }
+      const data = {
+        userId: req.userId!,
+        ...req.body,
+        mealsPerDay: req.body.mealsPerDay ? Number(req.body.mealsPerDay) : 3,
+        bmrKcal: req.body.bmrKcal ? Number(req.body.bmrKcal) : null,
+        calorieTargetKcal: req.body.calorieTargetKcal ? Number(req.body.calorieTargetKcal) : null,
+        proteinPct: req.body.proteinPct != null ? Number(req.body.proteinPct) : null,
+        carbsPct: req.body.carbsPct != null ? Number(req.body.carbsPct) : null,
+        fatPct: req.body.fatPct != null ? Number(req.body.fatPct) : null,
+      };
+      const profile = await store.upsertProfile(data);
       res.json(profile);
     } catch (err: any) {
       res.status(500).json({ message: "Error al actualizar perfil" });
@@ -159,93 +193,153 @@ export async function registerRoutes(
   });
 
   // ════════════════════════════════════════════
-  // PLAN GENERATOR
+  // PLAN GENERATOR HELPERS
   // ════════════════════════════════════════════
-  app.post("/api/plans/generate", authMiddleware, async (req: AuthRequest, res) => {
+  function getMealTypesForCount(count: number): string[] {
+    const base = ["Desayuno", "Almuerzo", "Cena"];
+    if (count <= 3) return base;
+    if (count === 4) return [...base, "Merienda"];
+    if (count === 5) return [...base, "Merienda", "Snack"];
+    return [...base, "Merienda", "Snack", "Colación"];
+  }
+
+  function calculateDailyCalories(profile: any, warnings: string[]): number {
+    if (profile.calorieTargetKcal) return profile.calorieTargetKcal;
+
+    let bmr = profile.bmrKcal;
+    if (!bmr && profile.weight && profile.height && profile.age && profile.sex) {
+      if (profile.sex === "M") {
+        bmr = Math.round(10 * profile.weight + 6.25 * profile.height - 5 * profile.age + 5);
+      } else {
+        bmr = Math.round(10 * profile.weight + 6.25 * profile.height - 5 * profile.age - 161);
+      }
+      warnings.push(`BMR calculado automáticamente: ${bmr} kcal (Mifflin-St Jeor).`);
+    }
+
+    if (!bmr) return 0;
+
+    const activityMultipliers: Record<string, number> = {
+      SEDENTARY: 1.2, LIGHT: 1.375, MODERATE: 1.55, ACTIVE: 1.725, VERY_ACTIVE: 1.9,
+    };
+    const multiplier = activityMultipliers[profile.activityLevel || "MODERATE"] || 1.55;
+    let tdee = Math.round(bmr * multiplier);
+
+    const goalAdjustments: Record<string, number> = {
+      LOSE_WEIGHT: -500, MAINTAIN: 0, GAIN_MUSCLE: 300,
+    };
+    tdee += goalAdjustments[profile.goal || "MAINTAIN"] || 0;
+
+    return tdee;
+  }
+
+  function calculateMacroGrams(calories: number, profile: any): { proteinG: number; carbsG: number; fatG: number } | null {
+    if (profile.proteinPct == null || profile.carbsPct == null || profile.fatPct == null) return null;
+    return {
+      proteinG: Math.round((calories * profile.proteinPct / 100) / 4),
+      carbsG: Math.round((calories * profile.carbsPct / 100) / 4),
+      fatG: Math.round((calories * profile.fatPct / 100) / 9),
+    };
+  }
+
+  async function generatePlanForProfile(profile: any, userId: string, planNameSuffix: string, warnings: string[]) {
     const startTime = Date.now();
     const MAX_TIME_MS = 10000;
-    const warnings: string[] = [];
 
+    let allRecipes = await store.getAllRecipes();
+    if (allRecipes.length === 0) {
+      return { error: "No hay recetas en la base de datos", warnings: ["No hay recetas disponibles."] };
+    }
+
+    const userConditions = (profile.conditions as string[]) || [];
+    if (userConditions.length > 0) {
+      const before = allRecipes.length;
+      allRecipes = allRecipes.filter(r =>
+        !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
+      );
+      if (allRecipes.length < before) {
+        warnings.push(`Se excluyeron ${before - allRecipes.length} receta(s) contraindicada(s) por patologías.`);
+      }
+    }
+
+    if (allRecipes.length === 0) {
+      return { error: null, plan: null, warnings: ["Todas las recetas están contraindicadas."] };
+    }
+
+    if (allRecipes.length < 3) {
+      warnings.push(`Solo hay ${allRecipes.length} receta(s) compatibles. El plan tendrá poca variedad.`);
+    }
+
+    const macroType = profile.macroType || "BALANCED";
+    const matching = allRecipes.filter(r => r.macroType === macroType);
+    const weighted = matching.length > 0
+      ? [...allRecipes, ...matching, ...matching]
+      : allRecipes;
+
+    if (matching.length === 0) {
+      warnings.push(`No hay recetas del tipo ${macroType}. Se usaron recetas mixtas.`);
+    }
+
+    const mealsPerDay = Math.min(6, Math.max(3, profile.mealsPerDay || 3));
+    const mealTypes = getMealTypesForCount(mealsPerDay);
+    const meals: { day: number; type: string; recipeId: string }[] = [];
+    const MAX_ATTEMPTS = 5;
+
+    for (let day = 1; day <= 7; day++) {
+      if (Date.now() - startTime > MAX_TIME_MS) {
+        warnings.push(`Timeout: se generaron solo ${day - 1} días.`);
+        break;
+      }
+      for (const type of mealTypes) {
+        let selected: typeof weighted[0] | undefined;
+        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+          selected = weighted[Math.floor(Math.random() * weighted.length)];
+          if (selected) break;
+        }
+        if (selected) {
+          meals.push({ day, type, recipeId: selected.id });
+        }
+      }
+    }
+
+    const dailyCalories = calculateDailyCalories(profile, warnings);
+    const macros = calculateMacroGrams(dailyCalories, profile);
+
+    const macrosApprox = dailyCalories > 0 ? {
+      dailyCalories,
+      ...(macros || {}),
+    } : undefined;
+
+    const planName = `Plan Semanal - ${macroType}${planNameSuffix}`;
+    const plan = await store.createPlan({
+      userId, name: planName,
+      macroType, meals,
+    });
+
+    return { error: null, plan, warnings, macrosApprox };
+  }
+
+  // ════════════════════════════════════════════
+  // PLAN GENERATOR (B2C)
+  // ════════════════════════════════════════════
+  app.post("/api/plans/generate", authMiddleware, async (req: AuthRequest, res) => {
+    const warnings: string[] = [];
     try {
       log(`Plan generation started for user ${req.userId}`, "plans");
-      
       const profile = await store.getProfileByUserId(req.userId!);
       if (!profile) {
         return res.status(400).json({ message: "Debes completar tu perfil antes de generar un plan" });
       }
 
-      let allRecipes = await store.getAllRecipes();
-      if (allRecipes.length === 0) {
-        return res.status(400).json({ message: "No hay recetas en la base de datos", warnings: ["La base de datos no tiene recetas. Contacte al nutricionista."] });
+      const result = await generatePlanForProfile(profile, req.userId!, "", warnings);
+      if (result.error) {
+        return res.status(400).json({ message: result.error, warnings: result.warnings });
+      }
+      if (!result.plan) {
+        return res.status(200).json({ plan: null, warnings: result.warnings });
       }
 
-      // Filter contraindicated recipes
-      const userConditions = (profile.conditions as string[]) || [];
-      if (userConditions.length > 0) {
-        const before = allRecipes.length;
-        allRecipes = allRecipes.filter(r =>
-          !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
-        );
-        if (allRecipes.length < before) {
-          warnings.push(`Se excluyeron ${before - allRecipes.length} receta(s) contraindicada(s) por tus patologías.`);
-        }
-      }
-
-      if (allRecipes.length === 0) {
-        return res.status(200).json({
-          message: "No hay recetas compatibles con tus patologías",
-          warnings: ["Todas las recetas están contraindicadas para tus condiciones. Contacte al nutricionista."],
-          plan: null,
-        });
-      }
-
-      if (allRecipes.length < 3) {
-        warnings.push(`Solo hay ${allRecipes.length} receta(s) compatibles. El plan tendrá poca variedad.`);
-      }
-
-      // Prioritize by macroType
-      const macroType = profile.macroType || "BALANCED";
-      const matching = allRecipes.filter(r => r.macroType === macroType);
-      const weighted = matching.length > 0
-        ? [...allRecipes, ...matching, ...matching]
-        : allRecipes;
-
-      if (matching.length === 0) {
-        warnings.push(`No hay recetas del tipo ${macroType}. Se usaron recetas mixtas.`);
-      }
-
-      // Build 7-day plan
-      const mealTypes = ["Desayuno", "Almuerzo", "Cena"];
-      const meals: { day: number; type: string; recipeId: string }[] = [];
-      const MAX_ATTEMPTS = 5;
-
-      for (let day = 1; day <= 7; day++) {
-        if (Date.now() - startTime > MAX_TIME_MS) {
-          warnings.push(`Timeout: se generaron solo ${day - 1} días.`);
-          break;
-        }
-        for (const type of mealTypes) {
-          let selected: typeof weighted[0] | undefined;
-          for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            selected = weighted[Math.floor(Math.random() * weighted.length)];
-            if (selected) break;
-          }
-          if (selected) {
-            meals.push({ day, type, recipeId: selected.id });
-          }
-        }
-      }
-
-      const planName = `Plan Semanal - ${macroType}`;
-      const plan = await store.createPlan({
-        userId: req.userId!, name: planName,
-        macroType, meals,
-      });
-
-      const elapsed = Date.now() - startTime;
-      log(`Plan generated in ${elapsed}ms with ${warnings.length} warning(s)`, "plans");
-
-      res.status(201).json({ plan, warnings });
+      log(`Plan generated with ${warnings.length} warning(s)`, "plans");
+      res.status(201).json({ plan: result.plan, warnings: result.warnings, macrosApprox: result.macrosApprox });
     } catch (err: any) {
       log(`Plan generation error: ${err.message}`, "plans");
       res.status(500).json({ message: "Error al generar plan", warnings });
@@ -380,7 +474,15 @@ export async function registerRoutes(
       if (!client || client.coachId !== req.userId) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
-      const { age, sex, height, weight, activityLevel, goal, dietStyle, macroType, restrictions, allergies, conditions } = req.body;
+      const { age, sex, height, weight, activityLevel, goal, dietStyle, macroType,
+        mealsPerDay, bmrKcal, calorieTargetKcal, proteinPct, carbsPct, fatPct,
+        restrictions, allergies, conditions } = req.body;
+      if (proteinPct != null && carbsPct != null && fatPct != null) {
+        const sum = Number(proteinPct) + Number(carbsPct) + Number(fatPct);
+        if (sum !== 100) {
+          return res.status(400).json({ message: `Los porcentajes de macros deben sumar 100% (actual: ${sum}%)` });
+        }
+      }
       const profile = await store.upsertProfile({
         userId: clientId,
         age: age ? Number(age) : null,
@@ -391,6 +493,12 @@ export async function registerRoutes(
         goal: goal || null,
         dietStyle: dietStyle || null,
         macroType: macroType || null,
+        mealsPerDay: mealsPerDay ? Number(mealsPerDay) : 3,
+        bmrKcal: bmrKcal ? Number(bmrKcal) : null,
+        calorieTargetKcal: calorieTargetKcal ? Number(calorieTargetKcal) : null,
+        proteinPct: proteinPct != null ? Number(proteinPct) : null,
+        carbsPct: carbsPct != null ? Number(carbsPct) : null,
+        fatPct: fatPct != null ? Number(fatPct) : null,
         restrictions: restrictions || [],
         allergies: allergies || [],
         conditions: conditions || [],
@@ -412,10 +520,7 @@ export async function registerRoutes(
   });
 
   app.post("/api/b2b/clients/:clientId/plans/generate", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
-    const startTime = Date.now();
-    const MAX_TIME_MS = 10000;
     const warnings: string[] = [];
-
     try {
       const clientId = req.params.clientId as string;
       const client = await store.getUserById(clientId);
@@ -428,75 +533,16 @@ export async function registerRoutes(
         return res.status(400).json({ message: "El paciente no tiene perfil nutricional completo. Complételo antes de generar un plan." });
       }
 
-      let allRecipes = await store.getAllRecipes();
-      if (allRecipes.length === 0) {
-        return res.status(400).json({ message: "No hay recetas en la base de datos", warnings: ["La base de datos no tiene recetas."] });
+      const result = await generatePlanForProfile(profile, clientId, ` (${client.name})`, warnings);
+      if (result.error) {
+        return res.status(400).json({ message: result.error, warnings: result.warnings });
+      }
+      if (!result.plan) {
+        return res.status(200).json({ plan: null, warnings: result.warnings });
       }
 
-      const userConditions = (profile.conditions as string[]) || [];
-      if (userConditions.length > 0) {
-        const before = allRecipes.length;
-        allRecipes = allRecipes.filter(r =>
-          !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
-        );
-        if (allRecipes.length < before) {
-          warnings.push(`Se excluyeron ${before - allRecipes.length} receta(s) contraindicada(s) por las patologías del paciente.`);
-        }
-      }
-
-      if (allRecipes.length === 0) {
-        return res.status(200).json({
-          message: "No hay recetas compatibles con las patologías del paciente",
-          warnings: ["Todas las recetas están contraindicadas para las condiciones del paciente."],
-          plan: null,
-        });
-      }
-
-      if (allRecipes.length < 3) {
-        warnings.push(`Solo hay ${allRecipes.length} receta(s) compatibles. El plan tendrá poca variedad.`);
-      }
-
-      const macroType = profile.macroType || "BALANCED";
-      const matching = allRecipes.filter(r => r.macroType === macroType);
-      const weighted = matching.length > 0
-        ? [...allRecipes, ...matching, ...matching]
-        : allRecipes;
-
-      if (matching.length === 0) {
-        warnings.push(`No hay recetas del tipo ${macroType}. Se usaron recetas mixtas.`);
-      }
-
-      const mealTypes = ["Desayuno", "Almuerzo", "Cena"];
-      const meals: { day: number; type: string; recipeId: string }[] = [];
-      const MAX_ATTEMPTS = 5;
-
-      for (let day = 1; day <= 7; day++) {
-        if (Date.now() - startTime > MAX_TIME_MS) {
-          warnings.push(`Timeout: se generaron solo ${day - 1} días.`);
-          break;
-        }
-        for (const type of mealTypes) {
-          let selected: typeof weighted[0] | undefined;
-          for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-            selected = weighted[Math.floor(Math.random() * weighted.length)];
-            if (selected) break;
-          }
-          if (selected) {
-            meals.push({ day, type, recipeId: selected.id });
-          }
-        }
-      }
-
-      const planName = `Plan Semanal - ${macroType} (${client.name})`;
-      const plan = await store.createPlan({
-        userId: clientId, name: planName,
-        macroType, meals,
-      });
-
-      const elapsed = Date.now() - startTime;
-      log(`B2B plan generated for client ${clientId} in ${elapsed}ms`, "plans");
-
-      res.status(201).json({ plan, warnings });
+      log(`B2B plan generated for client ${clientId}`, "plans");
+      res.status(201).json({ plan: result.plan, warnings: result.warnings, macrosApprox: result.macrosApprox });
     } catch (err: any) {
       log(`B2B plan generation error: ${err.message}`, "plans");
       res.status(500).json({ message: "Error al generar plan", warnings });
