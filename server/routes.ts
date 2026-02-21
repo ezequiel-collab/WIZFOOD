@@ -42,8 +42,8 @@ export async function registerRoutes(
       if (!email || !password) return res.status(400).json({ message: "Email y contraseña son requeridos" });
 
       const user = await store.getUserByEmail(email);
-      if (!user) return res.status(401).json({ message: "Credenciales inválidas" });
-      if (!comparePassword(password, user.password)) return res.status(401).json({ message: "Credenciales inválidas" });
+      if (!user) return res.status(401).json({ message: "No existe una cuenta con ese email. ¿Quieres registrarte?" });
+      if (!comparePassword(password, user.password)) return res.status(401).json({ message: "Contraseña incorrecta" });
 
       const token = generateToken(user.id, user.role);
       res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
@@ -137,7 +137,7 @@ export async function registerRoutes(
   app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds } = req.body;
-      const recipe = await store.updateRecipe(req.params.id, {
+      const recipe = await store.updateRecipe(req.params.id as string, {
         name, description: description || "", calories: calories || 0,
         protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
         macroType: macroType || "BALANCED", image,
@@ -151,7 +151,7 @@ export async function registerRoutes(
 
   app.delete("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      await store.deleteRecipe(req.params.id);
+      await store.deleteRecipe(req.params.id as string);
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: "Error al eliminar receta" });
@@ -267,7 +267,7 @@ export async function registerRoutes(
 
   app.get("/api/plans/:id", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const plan = await store.getPlanById(req.params.id);
+      const plan = await store.getPlanById(req.params.id as string);
       if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
       // B2C can only see published plans of others, but always their own
       if (req.userRole === "B2C" && plan.userId !== req.userId && plan.status !== "PUBLISHED") {
@@ -342,7 +342,7 @@ export async function registerRoutes(
 
   app.get("/api/b2b/clients/:clientId/plans", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const clientPlans = await store.getPlansByUser(req.params.clientId);
+      const clientPlans = await store.getPlansByUser(req.params.clientId as string);
       res.json(clientPlans);
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
@@ -351,7 +351,7 @@ export async function registerRoutes(
 
   app.get("/api/b2b/plans/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const plan = await store.getPlanById(req.params.id);
+      const plan = await store.getPlanById(req.params.id as string);
       if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
       
       const allRecipes = await store.getAllRecipes();
@@ -372,7 +372,7 @@ export async function registerRoutes(
 
   app.get("/api/b2b/plans/:id/versions", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const versions = await store.getPlanVersions(req.params.id);
+      const versions = await store.getPlanVersions(req.params.id as string);
       res.json(versions);
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
@@ -386,7 +386,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "day, type y newRecipeId son requeridos" });
       }
 
-      const latestVersion = await store.getLatestPlanVersion(req.params.id);
+      const latestVersion = await store.getLatestPlanVersion(req.params.id as string);
       if (!latestVersion) return res.status(404).json({ message: "Plan sin versiones" });
 
       const currentMeals = latestVersion.meals as any[];
@@ -397,7 +397,7 @@ export async function registerRoutes(
         return m;
       });
 
-      const newVersion = await store.createPlanVersion(req.params.id, updatedMeals);
+      const newVersion = await store.createPlanVersion(req.params.id as string, updatedMeals);
       res.json(newVersion);
     } catch (err: any) {
       res.status(500).json({ message: "Error al editar plan" });
@@ -406,7 +406,7 @@ export async function registerRoutes(
 
   app.post("/api/b2b/plans/:id/publish", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const plan = await store.publishPlan(req.params.id);
+      const plan = await store.publishPlan(req.params.id as string);
       res.json(plan);
     } catch (err: any) {
       res.status(500).json({ message: "Error al publicar plan" });

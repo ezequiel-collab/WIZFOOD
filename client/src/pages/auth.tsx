@@ -59,26 +59,28 @@ export default function AuthPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               
-              <div className="flex gap-2 p-1 bg-muted/50 rounded-xl">
-                <Button 
-                  type="button" 
-                  variant={role === 'B2C' ? 'default' : 'ghost'} 
-                  className={`w-full rounded-lg ${role === 'B2C' ? 'bg-primary text-primary-foreground neon-glow' : ''}`}
-                  onClick={() => setRole('B2C')}
-                  data-testid="button-role-b2c"
-                >
-                  Usuario
-                </Button>
-                <Button 
-                  type="button" 
-                  variant={role === 'B2B' ? 'default' : 'ghost'} 
-                  className={`w-full rounded-lg ${role === 'B2B' ? 'bg-secondary text-secondary-foreground violet-glow' : ''}`}
-                  onClick={() => setRole('B2B')}
-                  data-testid="button-role-b2b"
-                >
-                  Nutricionista
-                </Button>
-              </div>
+              {!isLogin && (
+                <div className="flex gap-2 p-1 bg-muted/50 rounded-xl">
+                  <Button 
+                    type="button" 
+                    variant={role === 'B2C' ? 'default' : 'ghost'} 
+                    className={`w-full rounded-lg ${role === 'B2C' ? 'bg-primary text-primary-foreground neon-glow' : ''}`}
+                    onClick={() => setRole('B2C')}
+                    data-testid="button-role-b2c"
+                  >
+                    Usuario
+                  </Button>
+                  <Button 
+                    type="button" 
+                    variant={role === 'B2B' ? 'default' : 'ghost'} 
+                    className={`w-full rounded-lg ${role === 'B2B' ? 'bg-secondary text-secondary-foreground violet-glow' : ''}`}
+                    onClick={() => setRole('B2B')}
+                    data-testid="button-role-b2b"
+                  >
+                    Nutricionista
+                  </Button>
+                </div>
+              )}
 
               <div className="space-y-4">
                 <Input
