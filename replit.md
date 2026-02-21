@@ -37,6 +37,7 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - PUT /api/b2b/clients/:clientId (update name/email)
 - GET/PUT /api/b2b/clients/:clientId/profile (read/update nutritional profile)
 - GET /api/b2b/clients/:clientId/plans
+- POST /api/b2b/clients/:clientId/plans/generate (generate plan using client's profile)
 - GET/PATCH /api/b2b/plans/:id, POST /api/b2b/plans/:id/publish
 
 ## User Preferences

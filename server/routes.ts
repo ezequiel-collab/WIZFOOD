@@ -411,6 +411,98 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/b2b/clients/:clientId/plans/generate", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    const startTime = Date.now();
+    const MAX_TIME_MS = 10000;
+    const warnings: string[] = [];
+
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+
+      const profile = await store.getProfileByUserId(clientId);
+      if (!profile || !profile.age) {
+        return res.status(400).json({ message: "El paciente no tiene perfil nutricional completo. Complételo antes de generar un plan." });
+      }
+
+      let allRecipes = await store.getAllRecipes();
+      if (allRecipes.length === 0) {
+        return res.status(400).json({ message: "No hay recetas en la base de datos", warnings: ["La base de datos no tiene recetas."] });
+      }
+
+      const userConditions = (profile.conditions as string[]) || [];
+      if (userConditions.length > 0) {
+        const before = allRecipes.length;
+        allRecipes = allRecipes.filter(r =>
+          !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
+        );
+        if (allRecipes.length < before) {
+          warnings.push(`Se excluyeron ${before - allRecipes.length} receta(s) contraindicada(s) por las patologías del paciente.`);
+        }
+      }
+
+      if (allRecipes.length === 0) {
+        return res.status(200).json({
+          message: "No hay recetas compatibles con las patologías del paciente",
+          warnings: ["Todas las recetas están contraindicadas para las condiciones del paciente."],
+          plan: null,
+        });
+      }
+
+      if (allRecipes.length < 3) {
+        warnings.push(`Solo hay ${allRecipes.length} receta(s) compatibles. El plan tendrá poca variedad.`);
+      }
+
+      const macroType = profile.macroType || "BALANCED";
+      const matching = allRecipes.filter(r => r.macroType === macroType);
+      const weighted = matching.length > 0
+        ? [...allRecipes, ...matching, ...matching]
+        : allRecipes;
+
+      if (matching.length === 0) {
+        warnings.push(`No hay recetas del tipo ${macroType}. Se usaron recetas mixtas.`);
+      }
+
+      const mealTypes = ["Desayuno", "Almuerzo", "Cena"];
+      const meals: { day: number; type: string; recipeId: string }[] = [];
+      const MAX_ATTEMPTS = 5;
+
+      for (let day = 1; day <= 7; day++) {
+        if (Date.now() - startTime > MAX_TIME_MS) {
+          warnings.push(`Timeout: se generaron solo ${day - 1} días.`);
+          break;
+        }
+        for (const type of mealTypes) {
+          let selected: typeof weighted[0] | undefined;
+          for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            selected = weighted[Math.floor(Math.random() * weighted.length)];
+            if (selected) break;
+          }
+          if (selected) {
+            meals.push({ day, type, recipeId: selected.id });
+          }
+        }
+      }
+
+      const planName = `Plan Semanal - ${macroType} (${client.name})`;
+      const plan = await store.createPlan({
+        userId: clientId, name: planName,
+        macroType, meals,
+      });
+
+      const elapsed = Date.now() - startTime;
+      log(`B2B plan generated for client ${clientId} in ${elapsed}ms`, "plans");
+
+      res.status(201).json({ plan, warnings });
+    } catch (err: any) {
+      log(`B2B plan generation error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al generar plan", warnings });
+    }
+  });
+
   app.get("/api/b2b/plans/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const plan = await store.getPlanById(req.params.id as string);

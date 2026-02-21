@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -30,6 +30,8 @@ export default function ClientDetail() {
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [clientProfileComplete, setClientProfileComplete] = useState(false);
   const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
 
   const [basicData, setBasicData] = useState({ name: '', email: '' });
@@ -67,6 +69,9 @@ export default function ClientDetail() {
         setClient(found);
         setPlans(plansData);
         setConditionsList(conditionsData);
+
+        const hasProfile = !!(profileInfo && profileInfo.age);
+        setClientProfileComplete(hasProfile);
 
         setBasicData({ name: found.name || '', email: found.email || '' });
         if (profileInfo && profileInfo.age) {
@@ -133,6 +138,7 @@ export default function ClientDetail() {
       ]);
 
       setClient((prev: any) => ({ ...prev, name: basicData.name, email: basicData.email, profileComplete: true }));
+      setClientProfileComplete(true);
       setEditing(false);
       toast({
         title: 'Cliente actualizado',
@@ -424,8 +430,53 @@ export default function ClientDetail() {
           ))
         )}
 
-        <Button className="w-full mt-4 bg-background border border-white/10 hover:bg-white/5" variant="outline" onClick={() => setLocation(`/plans?clientId=${id}`)}>
-          Generar Plan para Cliente
+        <Button
+          className="w-full mt-4 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+          disabled={generating}
+          onClick={async () => {
+            if (!clientProfileComplete) {
+              toast({
+                variant: 'destructive',
+                title: 'Perfil del paciente incompleto',
+                description: 'Completa el perfil nutricional del paciente antes de generar su plan.',
+              });
+              setEditing(true);
+              return;
+            }
+            setGenerating(true);
+            try {
+              const res = await apiRequest('POST', `/api/b2b/clients/${id}/plans/generate`);
+              const data = await res.json();
+
+              if (data.warnings && data.warnings.length > 0) {
+                data.warnings.forEach((w: string) => {
+                  toast({ variant: 'destructive', title: 'Aviso', description: w });
+                });
+              }
+
+              if (data.plan) {
+                setPlans(prev => [data.plan, ...prev]);
+              }
+
+              toast({
+                title: 'Plan Generado',
+                description: `El plan para ${client.name} ha sido creado como borrador.`,
+                className: 'bg-primary border-primary text-primary-foreground',
+              });
+            } catch (err: any) {
+              const msg = err?.message || 'Error al generar el plan.';
+              toast({ variant: 'destructive', title: 'Error', description: msg });
+            } finally {
+              setGenerating(false);
+            }
+          }}
+          data-testid="button-generate-client-plan"
+        >
+          {generating ? (
+            <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generando Plan...</>
+          ) : (
+            <><Wand2 className="mr-2 h-5 w-5" /> Generar Plan para Cliente</>
+          )}
         </Button>
       </div>
     </div>
