@@ -21,6 +21,7 @@ import ClientDetail from "@/pages/client-detail";
 import CoachPlanDetail from "@/pages/coach-plan-detail";
 import PlanDetail from "@/pages/plan-detail";
 import CheckInsPage from "@/pages/check-ins";
+import ShoppingListPage from "@/pages/shopping-list";
 
 // Protected Route Component
 function ProtectedRoute({ component: Component, ...rest }: any) {
@@ -67,6 +68,9 @@ function Router() {
         </Route>
         <Route path="/b2b/plans/:id">
           <ProtectedRoute component={CoachPlanDetail} />
+        </Route>
+        <Route path="/plans/:planId/shopping-list">
+          <ProtectedRoute component={ShoppingListPage} />
         </Route>
         <Route path="/plans/:id">
           <ProtectedRoute component={PlanDetail} />

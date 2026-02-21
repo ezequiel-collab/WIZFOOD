@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
@@ -201,6 +201,23 @@ export default function PlanDetailPage() {
               <div className="text-[10px] text-muted-foreground mt-1">tipo</div>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card
+        className="glass-card border-none cursor-pointer transition-all active:scale-[0.98] hover:ring-1 hover:ring-primary/20"
+        onClick={() => setLocation(`/plans/${plan.id}/shopping-list`)}
+        data-testid="card-shopping-list"
+      >
+        <CardContent className="p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center">
+            <ShoppingCart className="w-5 h-5 text-primary" />
+          </div>
+          <div className="flex-1">
+            <div className="font-medium text-foreground">Lista de Compras</div>
+            <div className="text-[11px] text-muted-foreground">Ver ingredientes necesarios para el plan</div>
+          </div>
+          <ArrowLeft className="w-4 h-4 text-muted-foreground rotate-180" />
         </CardContent>
       </Card>
 

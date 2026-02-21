@@ -17,6 +17,7 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Added check-ins page with form, list, edit/delete, and Recharts line charts (peso/composición/medidas views)
 - 2026-02-21: Added daily micronutrient totals in plan detail pages (collapsible per-day summaries)
 - 2026-02-21: Added meal bottom sheet (Wizfit-style): tap meal → bottom sheet with recipe photo, completion toggle, grams stepper, like/dislike feedback, meal substitution with smart alternatives
+- 2026-02-21: Added shopping list feature: aggregated ingredients from plan meals, checkbox persistence, copy-to-clipboard, substitution-aware, generic fallback for recipes without ingredients
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui

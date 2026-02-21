@@ -668,6 +668,94 @@ export async function registerRoutes(
   });
 
   // ════════════════════════════════════════════
+  // SHOPPING LIST (B2C)
+  // ════════════════════════════════════════════
+  app.get("/api/plans/:planId/shopping-list", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const allRecipes = await store.getAllRecipes();
+      const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+      const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      if (!latestVersion) return res.json({ items: [], checkedItems: [] });
+
+      const meals = latestVersion.meals as any[];
+      const aggregated = new Map<string, { name: string; quantity: number; unit: string; recipes: string[] }>();
+
+      for (const meal of meals) {
+        const recipe = recipeMap.get(meal.recipeId);
+        if (!recipe) {
+          const key = `generic:${meal.recipeId}`;
+          if (!aggregated.has(key)) {
+            aggregated.set(key, { name: `Ingredientes de receta desconocida`, quantity: 1, unit: "porción", recipes: [] });
+          }
+          continue;
+        }
+
+        const ingredients = (recipe as any).ingredients as any[] | undefined;
+        if (!ingredients || ingredients.length === 0) {
+          const key = `generic:${recipe.id}`;
+          if (!aggregated.has(key)) {
+            aggregated.set(key, { name: `Ingredientes de ${recipe.name}`, quantity: 0, unit: "porción", recipes: [] });
+          }
+          const entry = aggregated.get(key)!;
+          entry.quantity += 1;
+          if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
+          continue;
+        }
+
+        for (const ing of ingredients) {
+          const key = `${ing.name.toLowerCase().trim()}:${ing.unit.toLowerCase().trim()}`;
+          if (!aggregated.has(key)) {
+            aggregated.set(key, { name: ing.name, quantity: 0, unit: ing.unit, recipes: [] });
+          }
+          const entry = aggregated.get(key)!;
+          entry.quantity += ing.quantity;
+          if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
+        }
+      }
+
+      const items = Array.from(aggregated.entries()).map(([key, val]) => ({
+        key,
+        name: val.name,
+        quantity: Math.round(val.quantity * 100) / 100,
+        unit: val.unit,
+        recipes: val.recipes,
+      })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+      const checkedItems = await store.getShoppingListChecked(plan.id, req.userId!);
+      const checkedKeys = new Set(checkedItems.filter(i => i.checked).map(i => i.itemKey));
+
+      res.json({
+        items: items.map(i => ({ ...i, checked: checkedKeys.has(i.key) })),
+        planName: plan.name,
+      });
+    } catch (err: any) {
+      log(`Shopping list error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al generar lista de compras" });
+    }
+  });
+
+  app.put("/api/plans/:planId/shopping-list/toggle", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { itemKey, checked } = req.body;
+      if (!itemKey || checked === undefined) return res.status(400).json({ message: "itemKey y checked son requeridos" });
+
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const result = await store.toggleShoppingListItem(plan.id, req.userId!, itemKey, !!checked);
+      res.json(result);
+    } catch (err: any) {
+      log(`Shopping list toggle error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al actualizar item" });
+    }
+  });
+
+  // ════════════════════════════════════════════
   // B2B PANEL
   // ════════════════════════════════════════════
   app.get("/api/b2b/clients", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {

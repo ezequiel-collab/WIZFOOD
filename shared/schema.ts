@@ -111,6 +111,12 @@ export const MICRONUTRIENT_LABELS: Record<keyof RecipeMicronutrients, { label: s
 
 export const MICRONUTRIENT_KEYS = Object.keys(MICRONUTRIENT_LABELS) as Array<keyof RecipeMicronutrients>;
 
+export interface RecipeIngredient {
+  name: string;
+  quantity: number;
+  unit: string;
+}
+
 export const recipes = pgTable("recipes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -124,6 +130,7 @@ export const recipes = pgTable("recipes", {
   createdBy: varchar("created_by"),
   tags: jsonb("tags").$type<RecipeTags>().default({}),
   micronutrients: jsonb("micronutrients").$type<RecipeMicronutrients>().default({}),
+  ingredients: jsonb("ingredients").$type<RecipeIngredient[]>().default([]),
 });
 export type Recipe = typeof recipes.$inferSelect;
 
@@ -215,3 +222,13 @@ export const passwordResetTokens = pgTable("password_reset_tokens", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+
+// ─── SHOPPING LIST ITEMS (checked state per user+plan) ───
+export const shoppingListItems = pgTable("shopping_list_items", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  planId: varchar("plan_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  itemKey: text("item_key").notNull(),
+  checked: boolean("checked").default(false),
+});
+export type ShoppingListItem = typeof shoppingListItems.$inferSelect;

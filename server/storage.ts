@@ -4,12 +4,13 @@ import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
-  mealTracking,
+  mealTracking, shoppingListItems,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
   type MealTracking, type InsertMealTracking,
   type PasswordResetToken, type RecipeMicronutrients,
+  type ShoppingListItem,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -321,4 +322,37 @@ export async function getPasswordResetToken(tokenHash: string): Promise<Password
 
 export async function invalidateResetToken(id: string): Promise<void> {
   await db.update(passwordResetTokens).set({ used: true }).where(eq(passwordResetTokens.id, id));
+}
+
+// ─── SHOPPING LIST ───
+export async function getShoppingListChecked(planId: string, userId: string): Promise<ShoppingListItem[]> {
+  return db.select().from(shoppingListItems)
+    .where(and(eq(shoppingListItems.planId, planId), eq(shoppingListItems.userId, userId)));
+}
+
+export async function toggleShoppingListItem(planId: string, userId: string, itemKey: string, checked: boolean): Promise<ShoppingListItem> {
+  const existing = await db.select().from(shoppingListItems)
+    .where(and(
+      eq(shoppingListItems.planId, planId),
+      eq(shoppingListItems.userId, userId),
+      eq(shoppingListItems.itemKey, itemKey),
+    ));
+
+  if (existing.length > 0) {
+    const [updated] = await db.update(shoppingListItems)
+      .set({ checked })
+      .where(eq(shoppingListItems.id, existing[0].id))
+      .returning();
+    return updated;
+  }
+
+  const [created] = await db.insert(shoppingListItems).values({
+    planId, userId, itemKey, checked,
+  }).returning();
+  return created;
+}
+
+export async function clearShoppingList(planId: string, userId: string): Promise<void> {
+  await db.delete(shoppingListItems)
+    .where(and(eq(shoppingListItems.planId, planId), eq(shoppingListItems.userId, userId)));
 }
