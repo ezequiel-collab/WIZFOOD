@@ -1,8 +1,25 @@
 import type { Express } from "express";
 import { type Server } from "http";
+import crypto from "crypto";
 import { authMiddleware, requireRole, hashPassword, comparePassword, generateToken, type AuthRequest } from "./auth";
 import * as store from "./storage";
 import { log } from "./index";
+
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX = 5;
+
+function checkRateLimit(key: string): boolean {
+  const now = Date.now();
+  const entry = rateLimitMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_LIMIT_MAX) return false;
+  entry.count++;
+  return true;
+}
 
 export async function registerRoutes(
   httpServer: Server,
@@ -65,6 +82,71 @@ export async function registerRoutes(
       });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // PASSWORD RESET
+  // ════════════════════════════════════════════
+  app.post("/api/auth/forgot-password", async (req, res) => {
+    try {
+      const { email } = req.body;
+      if (!email) return res.status(400).json({ message: "Email es requerido" });
+
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      if (!checkRateLimit(`forgot:${ip}`) || !checkRateLimit(`forgot:${email.toLowerCase()}`)) {
+        return res.status(429).json({ message: "Demasiados intentos. Intenta de nuevo en 15 minutos." });
+      }
+
+      const genericMsg = "Si existe una cuenta con ese email, recibirás un enlace para restablecer tu contraseña.";
+
+      const user = await store.getUserByEmail(email.toLowerCase().trim());
+      if (!user) {
+        return res.json({ message: genericMsg });
+      }
+
+      const rawToken = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+      await store.createPasswordResetToken(user.id, tokenHash, expiresAt);
+
+      const resetUrl = `${req.protocol}://${req.get("host")}/auth/reset?token=${rawToken}`;
+      log(`[RESET LINK] ${resetUrl}`, "auth");
+
+      res.json({ message: genericMsg, resetLink: resetUrl });
+    } catch (err: any) {
+      log(`Forgot password error: ${err.message}`, "auth");
+      res.status(500).json({ message: "Error al procesar la solicitud" });
+    }
+  });
+
+  app.post("/api/auth/reset-password", async (req, res) => {
+    try {
+      const { token, password } = req.body;
+      if (!token || !password) return res.status(400).json({ message: "Token y nueva contraseña son requeridos" });
+      if (password.length < 6) return res.status(400).json({ message: "La contraseña debe tener al menos 6 caracteres" });
+
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      const resetToken = await store.getPasswordResetToken(tokenHash);
+
+      if (!resetToken) {
+        return res.status(400).json({ message: "Enlace inválido o ya utilizado" });
+      }
+
+      if (new Date() > resetToken.expiresAt) {
+        await store.invalidateResetToken(resetToken.id);
+        return res.status(400).json({ message: "El enlace ha expirado. Solicita uno nuevo." });
+      }
+
+      await store.updateUser(resetToken.userId, { password: hashPassword(password) });
+      await store.invalidateResetToken(resetToken.id);
+
+      log(`Password reset completed for user ${resetToken.userId}`, "auth");
+      res.json({ message: "Contraseña actualizada correctamente" });
+    } catch (err: any) {
+      log(`Reset password error: ${err.message}`, "auth");
+      res.status(500).json({ message: "Error al restablecer la contraseña" });
     }
   });
 

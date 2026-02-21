@@ -136,7 +136,19 @@ export default function AuthPage() {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
+            {isLogin && (
+              <div className="mt-4 text-center">
+                <button
+                  onClick={() => setLocation('/auth/forgot')}
+                  className="text-sm text-secondary hover:text-secondary/80 transition-colors"
+                  data-testid="button-forgot-password"
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 text-center">
               <button 
                 onClick={() => { setIsLogin(!isLogin); setError(null); }}
                 className="text-sm text-muted-foreground hover:text-primary transition-colors"

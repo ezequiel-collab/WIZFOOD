@@ -9,6 +9,8 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Implemented JWT auth (register/login/me endpoints)
 - 2026-02-21: Seed data: 6 food groups, 5 conditions, 17 recipes
 - 2026-02-21: Integrated all frontend pages with real API calls
+- 2026-02-21: Added password reset flow (forgot/reset password with token, rate limiting, MVP shows link on screen)
+- 2026-02-21: Added menstrual cycle phase card on B2C Dashboard (cycle day, phase, days remaining, nutritional tips)
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -29,6 +31,8 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 
 ### API Endpoints
 - POST /api/auth/register, POST /api/auth/login, GET /api/me
+- POST /api/auth/forgot-password (rate-limited, returns reset link for MVP)
+- POST /api/auth/reset-password (validates token, updates password)
 - GET/POST/PUT /api/profile
 - GET /api/food-groups, GET /api/conditions
 - GET/POST/PUT/DELETE /api/recipes
@@ -51,7 +55,7 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 ## Project Structure
 ```
 client/src/
-  pages/ - All page components
+  pages/ - All page components (incl. forgot-password.tsx, reset-password.tsx)
   hooks/use-auth.tsx - Auth context
   components/ - Layout + shadcn/ui components
   lib/ - queryClient, utils

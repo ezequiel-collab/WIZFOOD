@@ -8,6 +8,8 @@ import { Layout } from "@/components/layout";
 
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth";
+import ForgotPassword from "@/pages/forgot-password";
+import ResetPassword from "@/pages/reset-password";
 import Dashboard from "@/pages/dashboard";
 import Profile from "@/pages/profile";
 import PlansPage from "@/pages/plans";
@@ -37,6 +39,12 @@ function Router() {
   return (
     <Layout>
       <Switch>
+        <Route path="/auth/forgot">
+          {user ? <Redirect to="/" /> : <ForgotPassword />}
+        </Route>
+        <Route path="/auth/reset">
+          {user ? <Redirect to="/" /> : <ResetPassword />}
+        </Route>
         <Route path="/auth">
           {user ? <Redirect to="/" /> : <AuthPage />}
         </Route>

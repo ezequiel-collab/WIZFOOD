@@ -3,9 +3,10 @@ import { eq, and, inArray, not } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
-  plans, planVersions,
+  plans, planVersions, passwordResetTokens,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
+  type PasswordResetToken,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -28,7 +29,7 @@ export async function getUsersByCoach(coachId: string): Promise<User[]> {
   return db.select().from(users).where(eq(users.coachId, coachId));
 }
 
-export async function updateUser(id: string, data: { name?: string; email?: string }): Promise<User | undefined> {
+export async function updateUser(id: string, data: { name?: string; email?: string; password?: string }): Promise<User | undefined> {
   const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
   return updated;
 }
@@ -209,4 +210,26 @@ export async function getLatestPlanVersion(planId: string): Promise<PlanVersion 
 
 export async function getPlanVersions(planId: string) {
   return db.select().from(planVersions).where(eq(planVersions.planId, planId));
+}
+
+// ─── PASSWORD RESET TOKENS ───
+export async function createPasswordResetToken(userId: string, tokenHash: string, expiresAt: Date): Promise<PasswordResetToken> {
+  await db.update(passwordResetTokens)
+    .set({ used: true })
+    .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
+
+  const [token] = await db.insert(passwordResetTokens).values({
+    userId, tokenHash, expiresAt,
+  }).returning();
+  return token;
+}
+
+export async function getPasswordResetToken(tokenHash: string): Promise<PasswordResetToken | undefined> {
+  const [token] = await db.select().from(passwordResetTokens)
+    .where(and(eq(passwordResetTokens.tokenHash, tokenHash), eq(passwordResetTokens.used, false)));
+  return token;
+}
+
+export async function invalidateResetToken(id: string): Promise<void> {
+  await db.update(passwordResetTokens).set({ used: true }).where(eq(passwordResetTokens.id, id));
 }
