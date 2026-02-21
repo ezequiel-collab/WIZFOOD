@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext, useCallback } from 'react';
+import { queryClient } from '@/lib/queryClient';
 
 export type Role = 'B2C' | 'B2B';
 
@@ -112,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem('wizfood_token');
+    queryClient.clear();
   }, []);
 
   const updateProfile = useCallback((data: Partial<User>) => {

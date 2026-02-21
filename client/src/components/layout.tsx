@@ -1,11 +1,26 @@
+import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useToast } from '@/hooks/use-toast';
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-  const [location] = useLocation();
+  const { user, logout } = useAuth();
+  const [location, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [showMenu, setShowMenu] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    setShowMenu(false);
+    toast({
+      title: 'Sesión cerrada',
+      description: 'Has cerrado sesión correctamente.',
+      className: 'bg-secondary/20 border-secondary/30 text-foreground',
+    });
+    setLocation('/auth');
+  };
 
   if (!user) return <>{children}</>;
 
@@ -34,12 +49,34 @@ export function Layout({ children }: { children: React.ReactNode }) {
           Wizfood
           {isB2B && <span className="text-xs bg-secondary text-secondary-foreground px-2 py-1 rounded-full ml-2">PRO</span>}
         </div>
-        <button
-          onClick={() => {}}
-          className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold border-2 border-secondary/30"
-        >
-          {user.name?.charAt(0).toUpperCase() || 'U'}
-        </button>
+        <div className="relative">
+          <button
+            onClick={() => setShowMenu(!showMenu)}
+            className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold border-2 border-secondary/30 transition-all hover:border-secondary/60"
+            data-testid="button-avatar-menu"
+          >
+            {user.name?.charAt(0).toUpperCase() || 'U'}
+          </button>
+          {showMenu && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
+              <div className="absolute right-0 top-12 z-50 w-48 glass-card rounded-xl border border-white/10 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200 overflow-hidden">
+                <div className="px-4 py-3 border-b border-white/5">
+                  <p className="text-sm font-semibold truncate">{user.name}</p>
+                  <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full px-4 py-3 flex items-center gap-2 text-sm text-red-400 hover:bg-red-500/10 transition-colors"
+                  data-testid="button-logout-header"
+                >
+                  <LogOut size={16} />
+                  Cerrar sesión
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </header>
 
       {/* Main Content */}

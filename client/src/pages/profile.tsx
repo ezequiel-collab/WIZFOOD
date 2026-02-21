@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { Loader2 } from 'lucide-react';
+import { Loader2, LogOut } from 'lucide-react';
 
 interface Condition {
   id: string;
@@ -16,8 +17,19 @@ interface Condition {
 }
 
 export default function Profile() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, logout } = useAuth();
+  const [, setLocation] = useLocation();
   const { toast } = useToast();
+
+  const handleLogout = () => {
+    logout();
+    toast({
+      title: 'Sesión cerrada',
+      description: 'Has cerrado sesión correctamente.',
+      className: 'bg-secondary/20 border-secondary/30 text-foreground',
+    });
+    setLocation('/auth');
+  };
   
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [loading, setLoading] = useState(true);
@@ -122,6 +134,14 @@ export default function Profile() {
             <p className="text-muted-foreground">Configuración de perfil para nutricionistas (próximamente).</p>
           </CardContent>
         </Card>
+        <Button
+          onClick={handleLogout}
+          variant="outline"
+          className="w-full h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          data-testid="button-logout-profile"
+        >
+          <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
+        </Button>
       </div>
     );
   }
@@ -262,6 +282,15 @@ export default function Profile() {
           </Button>
         </CardContent>
       </Card>
+
+      <Button
+        onClick={handleLogout}
+        variant="outline"
+        className="w-full h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+        data-testid="button-logout-profile"
+      >
+        <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
+      </Button>
     </div>
   );
 }
