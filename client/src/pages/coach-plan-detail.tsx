@@ -3,10 +3,11 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, Edit3, Send } from 'lucide-react';
+import { ArrowLeft, Loader2, Edit3, Send, ChevronDown, ChevronUp } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
 
 export default function CoachPlanDetail() {
   const { user } = useAuth();
@@ -19,6 +20,7 @@ export default function CoachPlanDetail() {
   const [loading, setLoading] = useState(true);
   const [publishing, setPublishing] = useState(false);
 
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
   const [swapDialogOpen, setSwapDialogOpen] = useState(false);
   const [swapTarget, setSwapTarget] = useState<{ day: number; type: string } | null>(null);
   const [recipes, setRecipes] = useState<any[]>([]);
@@ -126,6 +128,26 @@ export default function CoachPlanDetail() {
 
   const sortedDays = Object.keys(mealsByDay).map(Number).sort((a, b) => a - b);
 
+  const toggleDay = (day: number) => {
+    setExpandedDays(prev => {
+      const next = new Set(prev);
+      if (next.has(day)) next.delete(day);
+      else next.add(day);
+      return next;
+    });
+  };
+
+  const getDayMicroTotals = (meals: any[]) => {
+    const totals: Partial<RecipeMicronutrients> = {};
+    for (const meal of meals) {
+      for (const key of MICRONUTRIENT_KEYS) {
+        const val = meal.recipe?.micronutrients?.[key];
+        if (val) totals[key] = (totals[key] || 0) + val;
+      }
+    }
+    return totals;
+  };
+
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
       <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation(`/clients/${plan?.userId}`)}>
@@ -170,6 +192,35 @@ export default function CoachPlanDetail() {
                   </CardContent>
                 </Card>
               ))}
+              {(() => {
+                const microTotals = getDayMicroTotals(mealsByDay[day]);
+                const nonZeroKeys = MICRONUTRIENT_KEYS.filter(k => microTotals[k]);
+                if (nonZeroKeys.length === 0) return null;
+                const isExpanded = expandedDays.has(day);
+                return (
+                  <div className="bg-white/5 rounded-lg px-3 py-2 mt-1">
+                    <button
+                      type="button"
+                      className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={() => toggleDay(day)}
+                      data-testid={`toggle-micro-day-${day}`}
+                    >
+                      <span>Micronutrientes del día</span>
+                      {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                    {isExpanded && (
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2" data-testid={`micro-summary-day-${day}`}>
+                        {nonZeroKeys.map(key => (
+                          <div key={key} className="flex justify-between text-xs text-muted-foreground">
+                            <span>{MICRONUTRIENT_LABELS[key].label}</span>
+                            <span className="font-medium">{Math.round((microTotals[key] || 0) * 10) / 10} {MICRONUTRIENT_LABELS[key].unit}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           ))
         )}

@@ -52,6 +52,10 @@ export default function Profile() {
     conditions: [] as string[],
     lastMenstruationDate: '',
     noMenstruo: false,
+    fatMassKg: '',
+    muscleMassKg: '',
+    waistCm: '',
+    hipCm: '',
   });
 
   useEffect(() => {
@@ -84,6 +88,10 @@ export default function Profile() {
             conditions: profileData.conditions || [],
             lastMenstruationDate: profileData.lastMenstruationDate || '',
             noMenstruo: !!profileData.noMenstruo,
+            fatMassKg: profileData.fatMassKg != null ? String(profileData.fatMassKg) : '',
+            muscleMassKg: profileData.muscleMassKg != null ? String(profileData.muscleMassKg) : '',
+            waistCm: profileData.waistCm != null ? String(profileData.waistCm) : '',
+            hipCm: profileData.hipCm != null ? String(profileData.hipCm) : '',
           });
         }
       } catch (err: any) {
@@ -133,6 +141,10 @@ export default function Profile() {
         conditions: formData.conditions,
         lastMenstruationDate: formData.noMenstruo ? null : (formData.lastMenstruationDate || null),
         noMenstruo: formData.noMenstruo,
+        fatMassKg: formData.fatMassKg ? Number(formData.fatMassKg) : null,
+        muscleMassKg: formData.muscleMassKg ? Number(formData.muscleMassKg) : null,
+        waistCm: formData.waistCm ? Number(formData.waistCm) : null,
+        hipCm: formData.hipCm ? Number(formData.hipCm) : null,
       });
       updateProfile({ profileComplete: true });
       
@@ -240,6 +252,61 @@ export default function Profile() {
                 value={formData.weight}
                 onChange={e => setFormData({...formData, weight: e.target.value})}
                 className="bg-background/50 border-white/10"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="glass-card border-none">
+        <CardHeader>
+          <CardTitle>Composición Corporal</CardTitle>
+          <CardDescription>Medidas actuales para seguimiento</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>Masa Grasa (kg)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={formData.fatMassKg}
+                onChange={e => setFormData({...formData, fatMassKg: e.target.value})}
+                className="bg-background/50 border-white/10"
+                data-testid="input-fat-mass"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Masa Muscular (kg)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={formData.muscleMassKg}
+                onChange={e => setFormData({...formData, muscleMassKg: e.target.value})}
+                className="bg-background/50 border-white/10"
+                data-testid="input-muscle-mass"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Cintura (cm)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={formData.waistCm}
+                onChange={e => setFormData({...formData, waistCm: e.target.value})}
+                className="bg-background/50 border-white/10"
+                data-testid="input-waist"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Cadera (cm)</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={formData.hipCm}
+                onChange={e => setFormData({...formData, hipCm: e.target.value})}
+                className="bg-background/50 border-white/10"
+                data-testid="input-hip"
               />
             </div>
           </div>

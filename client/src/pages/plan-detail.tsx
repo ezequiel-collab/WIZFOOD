@@ -3,9 +3,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
 
 interface MealRecipe {
   id: string;
@@ -40,6 +41,7 @@ export default function PlanDetailPage() {
   const id = params?.id;
   const { toast } = useToast();
 
+  const [expandedDays, setExpandedDays] = useState<Set<number>>(new Set());
   const [plan, setPlan] = useState<PlanDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +103,26 @@ export default function PlanDetailPage() {
 
   const days = Object.keys(mealsByDay).map(Number).sort((a, b) => a - b);
   const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
+  const toggleDay = (day: number) => {
+    setExpandedDays(prev => {
+      const next = new Set(prev);
+      if (next.has(day)) next.delete(day);
+      else next.add(day);
+      return next;
+    });
+  };
+
+  const getDayMicroTotals = (meals: EnrichedMeal[]) => {
+    const totals: Partial<RecipeMicronutrients> = {};
+    for (const meal of meals) {
+      for (const key of MICRONUTRIENT_KEYS) {
+        const val = (meal.recipe as any)?.micronutrients?.[key];
+        if (val) totals[key] = (totals[key] || 0) + val;
+      }
+    }
+    return totals;
+  };
 
   const totalCalories = plan.enrichedMeals.reduce((sum, m) => sum + (m.recipe?.calories || 0), 0);
   const avgCalories = days.length > 0 ? Math.round(totalCalories / days.length) : 0;
@@ -178,6 +200,35 @@ export default function PlanDetailPage() {
                 </CardContent>
               </Card>
             ))}
+            {(() => {
+              const microTotals = getDayMicroTotals(mealsByDay[day]);
+              const nonZeroKeys = MICRONUTRIENT_KEYS.filter(k => microTotals[k]);
+              if (nonZeroKeys.length === 0) return null;
+              const isExpanded = expandedDays.has(day);
+              return (
+                <div className="bg-white/5 rounded-lg px-3 py-2 mt-1">
+                  <button
+                    type="button"
+                    className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => toggleDay(day)}
+                    data-testid={`toggle-micro-day-${day}`}
+                  >
+                    <span>Micronutrientes del día</span>
+                    {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                  {isExpanded && (
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2" data-testid={`micro-summary-day-${day}`}>
+                      {nonZeroKeys.map(key => (
+                        <div key={key} className="flex justify-between text-xs text-muted-foreground">
+                          <span>{MICRONUTRIENT_LABELS[key].label}</span>
+                          <span className="font-medium">{Math.round((microTotals[key] || 0) * 10) / 10} {MICRONUTRIENT_LABELS[key].unit}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         ))}
       </div>

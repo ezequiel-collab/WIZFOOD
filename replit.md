@@ -11,6 +11,11 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Integrated all frontend pages with real API calls
 - 2026-02-21: Added password reset flow (forgot/reset password with token, rate limiting, MVP shows link on screen)
 - 2026-02-21: Added menstrual cycle phase card on B2C Dashboard (cycle day, phase, days remaining, nutritional tips)
+- 2026-02-21: Added micronutrients system (JSONB in recipes: fiber, iron, calcium, vitD, vitB12, zinc, magnesium, potassium, sodium, omega3) with form fields and seed data
+- 2026-02-21: Added body composition tracking (fatMassKg, muscleMassKg, waistCm, hipCm) in profiles and profile UIs
+- 2026-02-21: Created check-ins system for body evolution tracking (full CRUD, B2C + B2B endpoints, user-scoped authorization)
+- 2026-02-21: Added check-ins page with form, list, edit/delete, and Recharts line charts (peso/composición/medidas views)
+- 2026-02-21: Added daily micronutrient totals in plan detail pages (collapsible per-day summaries)
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -37,11 +42,13 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - GET /api/food-groups, GET /api/conditions
 - GET/POST/PUT/DELETE /api/recipes
 - POST /api/plans/generate, GET /api/plans, GET /api/plans/:id
+- GET/POST/PUT/DELETE /api/check-ins (user-scoped body evolution tracking)
 - GET /api/b2b/clients, POST /api/b2b/clients
 - PUT /api/b2b/clients/:clientId (update name/email)
 - GET/PUT /api/b2b/clients/:clientId/profile (read/update nutritional profile)
 - GET /api/b2b/clients/:clientId/plans
 - POST /api/b2b/clients/:clientId/plans/generate (generate plan using client's profile)
+- GET /api/b2b/clients/:clientId/check-ins (read client's check-ins)
 - GET/PATCH /api/b2b/plans/:id, POST /api/b2b/plans/:id/publish
 
 ## User Preferences

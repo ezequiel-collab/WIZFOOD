@@ -183,6 +183,12 @@ export async function registerRoutes(
       }
     }
 
+    const toReal = (v: any): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = parseFloat(v);
+      return isNaN(n) ? null : n;
+    };
+
     return {
       data: {
         userId,
@@ -205,6 +211,10 @@ export async function registerRoutes(
         conditions: Array.isArray(body.conditions) ? body.conditions : [],
         lastMenstruationDate: body.noMenstruo ? null : (body.lastMenstruationDate || null),
         noMenstruo: !!body.noMenstruo,
+        fatMassKg: toReal(body.fatMassKg),
+        muscleMassKg: toReal(body.muscleMassKg),
+        waistCm: toReal(body.waistCm),
+        hipCm: toReal(body.hipCm),
       },
     };
   }
@@ -251,7 +261,7 @@ export async function registerRoutes(
 
   app.post("/api/recipes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients } = req.body;
       if (!name) return res.status(400).json({ message: "Nombre es requerido" });
       const recipe = await store.createRecipe({
         name, description: description || "", calories: calories || 0,
@@ -260,6 +270,7 @@ export async function registerRoutes(
         foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
         createdBy: req.userId,
         tags: tags || {},
+        micronutrients: micronutrients || {},
       });
       res.status(201).json(recipe);
     } catch (err: any) {
@@ -270,13 +281,14 @@ export async function registerRoutes(
 
   app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients } = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
         name, description: description || "", calories: calories || 0,
         protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
         macroType: macroType || "BALANCED", image,
         foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
         tags: tags || {},
+        micronutrients: micronutrients || {},
       });
       res.json(recipe);
     } catch (err: any) {
@@ -290,6 +302,69 @@ export async function registerRoutes(
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: "Error al eliminar receta" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // CHECK-INS (B2C)
+  // ════════════════════════════════════════════
+  app.get("/api/check-ins", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const checkIns = await store.getCheckInsByUser(req.userId!);
+      res.json(checkIns);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener check-ins" });
+    }
+  });
+
+  app.post("/api/check-ins", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { date, weight, fatMassKg, muscleMassKg, waistCm, hipCm, notes } = req.body;
+      if (!date) return res.status(400).json({ message: "La fecha es requerida" });
+      const toReal = (v: any) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+      const checkIn = await store.createCheckIn({
+        userId: req.userId!,
+        date,
+        weight: toReal(weight),
+        fatMassKg: toReal(fatMassKg),
+        muscleMassKg: toReal(muscleMassKg),
+        waistCm: toReal(waistCm),
+        hipCm: toReal(hipCm),
+        notes: notes || null,
+      });
+      res.status(201).json(checkIn);
+    } catch (err: any) {
+      log(`Create check-in error: ${err.message}`, "check-ins");
+      res.status(500).json({ message: "Error al crear check-in" });
+    }
+  });
+
+  app.put("/api/check-ins/:id", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { date, weight, fatMassKg, muscleMassKg, waistCm, hipCm, notes } = req.body;
+      const toReal = (v: any) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
+      const updated = await store.updateCheckIn(req.params.id as string, req.userId!, {
+        date: date || undefined,
+        weight: toReal(weight),
+        fatMassKg: toReal(fatMassKg),
+        muscleMassKg: toReal(muscleMassKg),
+        waistCm: toReal(waistCm),
+        hipCm: toReal(hipCm),
+        notes: notes || null,
+      });
+      if (!updated) return res.status(404).json({ message: "Check-in no encontrado" });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar check-in" });
+    }
+  });
+
+  app.delete("/api/check-ins/:id", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      await store.deleteCheckIn(req.params.id as string, req.userId!);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al eliminar check-in" });
     }
   });
 
@@ -582,6 +657,20 @@ export async function registerRoutes(
     } catch (err: any) {
       log(`Update client profile error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al actualizar perfil del cliente" });
+    }
+  });
+
+  app.get("/api/b2b/clients/:clientId/check-ins", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const checkIns = await store.getCheckInsByUser(clientId);
+      res.json(checkIns);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener check-ins del cliente" });
     }
   });
 

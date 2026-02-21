@@ -50,6 +50,10 @@ export default function ClientDetail() {
     conditions: [] as string[],
     lastMenstruationDate: '',
     noMenstruo: false,
+    fatMassKg: '',
+    muscleMassKg: '',
+    waistCm: '',
+    hipCm: '',
   });
 
   useEffect(() => {
@@ -103,6 +107,10 @@ export default function ClientDetail() {
             conditions: profileInfo.conditions || [],
             lastMenstruationDate: profileInfo.lastMenstruationDate || '',
             noMenstruo: !!profileInfo.noMenstruo,
+            fatMassKg: profileInfo.fatMassKg != null ? String(profileInfo.fatMassKg) : '',
+            muscleMassKg: profileInfo.muscleMassKg != null ? String(profileInfo.muscleMassKg) : '',
+            waistCm: profileInfo.waistCm != null ? String(profileInfo.waistCm) : '',
+            hipCm: profileInfo.hipCm != null ? String(profileInfo.hipCm) : '',
           });
         }
       } catch (err: any) {
@@ -158,6 +166,10 @@ export default function ClientDetail() {
         conditions: Array.isArray(profileData.conditions) ? profileData.conditions : [],
         lastMenstruationDate: profileData.noMenstruo ? null : (profileData.lastMenstruationDate || null),
         noMenstruo: profileData.noMenstruo,
+        fatMassKg: profileData.fatMassKg ? Number(profileData.fatMassKg) : null,
+        muscleMassKg: profileData.muscleMassKg ? Number(profileData.muscleMassKg) : null,
+        waistCm: profileData.waistCm ? Number(profileData.waistCm) : null,
+        hipCm: profileData.hipCm ? Number(profileData.hipCm) : null,
       });
 
       const reloadRes = await apiRequest('GET', `/api/b2b/clients/${id}/profile`);
@@ -183,6 +195,10 @@ export default function ClientDetail() {
           conditions: reloaded.conditions || [],
           lastMenstruationDate: reloaded.lastMenstruationDate || '',
           noMenstruo: !!reloaded.noMenstruo,
+          fatMassKg: reloaded.fatMassKg != null ? String(reloaded.fatMassKg) : '',
+          muscleMassKg: reloaded.muscleMassKg != null ? String(reloaded.muscleMassKg) : '',
+          waistCm: reloaded.waistCm != null ? String(reloaded.waistCm) : '',
+          hipCm: reloaded.hipCm != null ? String(reloaded.hipCm) : '',
         });
       }
 
@@ -336,6 +352,61 @@ export default function ClientDetail() {
                     onChange={e => setProfileData({ ...profileData, weight: e.target.value })}
                     className="bg-background/50 border-white/10"
                     data-testid="input-client-weight"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Composición Corporal</CardTitle>
+              <CardDescription>Medidas actuales para seguimiento</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Masa Grasa (kg)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={profileData.fatMassKg}
+                    onChange={e => setProfileData({ ...profileData, fatMassKg: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-fat-mass"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Masa Muscular (kg)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={profileData.muscleMassKg}
+                    onChange={e => setProfileData({ ...profileData, muscleMassKg: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-muscle-mass"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Cintura (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={profileData.waistCm}
+                    onChange={e => setProfileData({ ...profileData, waistCm: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-waist"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Cadera (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={profileData.hipCm}
+                    onChange={e => setProfileData({ ...profileData, hipCm: e.target.value })}
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-hip"
                   />
                 </div>
               </div>

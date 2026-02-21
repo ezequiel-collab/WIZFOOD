@@ -3,10 +3,11 @@ import { eq, and, inArray, not } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
-  plans, planVersions, passwordResetTokens,
+  plans, planVersions, checkIns, passwordResetTokens,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
-  type PasswordResetToken,
+  type CheckIn, type InsertCheckIn,
+  type PasswordResetToken, type RecipeMicronutrients,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -104,6 +105,7 @@ export async function createRecipe(data: {
   carbs: number; fat: number; macroType: string; image?: string;
   foodGroupIds: string[]; contraindicatedConditionIds: string[]; createdBy?: string;
   tags?: Record<string, boolean>;
+  micronutrients?: RecipeMicronutrients;
 }) {
   const [recipe] = await db.insert(recipes).values({
     name: data.name, description: data.description,
@@ -112,6 +114,7 @@ export async function createRecipe(data: {
     macroType: data.macroType, image: data.image || null,
     createdBy: data.createdBy || null,
     tags: data.tags || {},
+    micronutrients: data.micronutrients || {},
   }).returning();
 
   if (data.foodGroupIds.length > 0) {
@@ -132,6 +135,7 @@ export async function updateRecipe(id: string, data: {
   carbs: number; fat: number; macroType: string; image?: string;
   foodGroupIds: string[]; contraindicatedConditionIds: string[];
   tags?: Record<string, boolean>;
+  micronutrients?: RecipeMicronutrients;
 }) {
   await db.update(recipes).set({
     name: data.name, description: data.description,
@@ -139,6 +143,7 @@ export async function updateRecipe(id: string, data: {
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
     tags: data.tags || {},
+    micronutrients: data.micronutrients || {},
   }).where(eq(recipes.id, id));
 
   await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));
@@ -210,6 +215,29 @@ export async function getLatestPlanVersion(planId: string): Promise<PlanVersion 
 
 export async function getPlanVersions(planId: string) {
   return db.select().from(planVersions).where(eq(planVersions.planId, planId));
+}
+
+// ─── CHECK-INS ───
+export async function getCheckInsByUser(userId: string): Promise<CheckIn[]> {
+  return db.select().from(checkIns).where(eq(checkIns.userId, userId));
+}
+
+export async function createCheckIn(data: InsertCheckIn): Promise<CheckIn> {
+  const [checkIn] = await db.insert(checkIns).values(data).returning();
+  return checkIn;
+}
+
+export async function updateCheckIn(id: string, userId: string, data: Partial<InsertCheckIn>): Promise<CheckIn | undefined> {
+  const [updated] = await db.update(checkIns)
+    .set(data)
+    .where(and(eq(checkIns.id, id), eq(checkIns.userId, userId)))
+    .returning();
+  return updated;
+}
+
+export async function deleteCheckIn(id: string, userId: string): Promise<boolean> {
+  const result = await db.delete(checkIns).where(and(eq(checkIns.id, id), eq(checkIns.userId, userId)));
+  return true;
 }
 
 // ─── PASSWORD RESET TOKENS ───

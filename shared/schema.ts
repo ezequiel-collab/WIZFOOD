@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, jsonb, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, jsonb, timestamp, boolean, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -40,6 +40,10 @@ export const profiles = pgTable("profiles", {
   conditions: jsonb("conditions").$type<string[]>().default([]),
   lastMenstruationDate: text("last_menstruation_date"),
   noMenstruo: boolean("no_menstruo").default(false),
+  fatMassKg: real("fat_mass_kg"),
+  muscleMassKg: real("muscle_mass_kg"),
+  waistCm: real("waist_cm"),
+  hipCm: real("hip_cm"),
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });
@@ -79,6 +83,34 @@ export interface RecipeTags {
   notForDiverticulosis?: boolean;
 }
 
+export interface RecipeMicronutrients {
+  fiber?: number;
+  iron?: number;
+  calcium?: number;
+  vitD?: number;
+  vitB12?: number;
+  zinc?: number;
+  magnesium?: number;
+  potassium?: number;
+  sodium?: number;
+  omega3?: number;
+}
+
+export const MICRONUTRIENT_LABELS: Record<keyof RecipeMicronutrients, { label: string; unit: string }> = {
+  fiber: { label: "Fibra", unit: "g" },
+  iron: { label: "Hierro", unit: "mg" },
+  calcium: { label: "Calcio", unit: "mg" },
+  vitD: { label: "Vitamina D", unit: "µg" },
+  vitB12: { label: "Vitamina B12", unit: "µg" },
+  zinc: { label: "Zinc", unit: "mg" },
+  magnesium: { label: "Magnesio", unit: "mg" },
+  potassium: { label: "Potasio", unit: "mg" },
+  sodium: { label: "Sodio", unit: "mg" },
+  omega3: { label: "Omega-3", unit: "g" },
+};
+
+export const MICRONUTRIENT_KEYS = Object.keys(MICRONUTRIENT_LABELS) as Array<keyof RecipeMicronutrients>;
+
 export const recipes = pgTable("recipes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -91,6 +123,7 @@ export const recipes = pgTable("recipes", {
   image: text("image"),
   createdBy: varchar("created_by"),
   tags: jsonb("tags").$type<RecipeTags>().default({}),
+  micronutrients: jsonb("micronutrients").$type<RecipeMicronutrients>().default({}),
 });
 export type Recipe = typeof recipes.$inferSelect;
 
@@ -134,6 +167,24 @@ export interface PlanMealData {
   type: string; // Desayuno, Almuerzo, Cena
   recipeId: string;
 }
+
+// ─── CHECK-INS (body composition tracking) ───
+export const checkIns = pgTable("check_ins", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  date: text("date").notNull(),
+  weight: real("weight"),
+  fatMassKg: real("fat_mass_kg"),
+  muscleMassKg: real("muscle_mass_kg"),
+  waistCm: real("waist_cm"),
+  hipCm: real("hip_cm"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertCheckInSchema = createInsertSchema(checkIns).omit({ id: true, createdAt: true });
+export type InsertCheckIn = z.infer<typeof insertCheckInSchema>;
+export type CheckIn = typeof checkIns.$inferSelect;
 
 // ─── PASSWORD RESET TOKENS ───
 export const passwordResetTokens = pgTable("password_reset_tokens", {

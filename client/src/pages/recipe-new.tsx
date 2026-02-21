@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags } from '@shared/schema';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
 
 interface FoodGroup {
   id: string;
@@ -43,6 +43,7 @@ export default function RecipeNew() {
     foodGroupIds: [] as string[],
     contraindicatedConditionIds: [] as string[],
     tags: {} as RecipeTags,
+    micronutrients: {} as RecipeMicronutrients,
   });
 
   useEffect(() => {
@@ -99,6 +100,9 @@ export default function RecipeNew() {
         foodGroupIds: formData.foodGroupIds,
         contraindicatedConditionIds: formData.contraindicatedConditionIds,
         tags: formData.tags,
+        micronutrients: Object.fromEntries(
+          Object.entries(formData.micronutrients).filter(([, v]) => v !== undefined && v !== '' && !isNaN(Number(v))).map(([k, v]) => [k, Number(v)])
+        ),
       });
 
       toast({
@@ -217,6 +221,31 @@ export default function RecipeNew() {
                   className="bg-background/50 border-white/10"
                 />
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <h3 className="font-semibold text-lg mb-2">Micronutrientes</h3>
+            <div className="grid grid-cols-2 gap-4">
+              {MICRONUTRIENT_KEYS.map(key => (
+                <div key={key} className="space-y-2">
+                  <Label>{MICRONUTRIENT_LABELS[key].label} ({MICRONUTRIENT_LABELS[key].unit})</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={formData.micronutrients[key] ?? ''}
+                    onChange={e => setFormData(prev => ({
+                      ...prev,
+                      micronutrients: { ...prev.micronutrients, [key]: e.target.value },
+                    }))}
+                    className="bg-background/50 border-white/10"
+                    data-testid={`input-micro-${key}`}
+                  />
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
