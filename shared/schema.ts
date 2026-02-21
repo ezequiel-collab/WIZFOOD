@@ -1,18 +1,109 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+// ─── USERS ───
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
   password: text("password").notNull(),
+  role: text("role").notNull().default("B2C"), // B2C | B2B
+  coachId: varchar("coach_id"),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-});
-
+export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// ─── PROFILES ───
+export const profiles = pgTable("profiles", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique(),
+  age: integer("age"),
+  sex: text("sex"),
+  height: integer("height"),
+  weight: integer("weight"),
+  activityLevel: text("activity_level"),
+  goal: text("goal"),
+  dietStyle: text("diet_style"),
+  macroType: text("macro_type"),
+  restrictions: jsonb("restrictions").$type<string[]>().default([]),
+  allergies: jsonb("allergies").$type<string[]>().default([]),
+  conditions: jsonb("conditions").$type<string[]>().default([]),
+});
+
+export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });
+export type InsertProfile = z.infer<typeof insertProfileSchema>;
+export type Profile = typeof profiles.$inferSelect;
+
+// ─── FOOD GROUPS ───
+export const foodGroups = pgTable("food_groups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(),
+});
+export type FoodGroup = typeof foodGroups.$inferSelect;
+
+// ─── CONDITIONS ───
+export const conditions = pgTable("conditions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull().unique(),
+});
+export type Condition = typeof conditions.$inferSelect;
+
+// ─── RECIPES ───
+export const recipes = pgTable("recipes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  calories: integer("calories").notNull().default(0),
+  protein: integer("protein").notNull().default(0),
+  carbs: integer("carbs").notNull().default(0),
+  fat: integer("fat").notNull().default(0),
+  macroType: text("macro_type").notNull().default("BALANCED"),
+  image: text("image"),
+  createdBy: varchar("created_by"),
+});
+export type Recipe = typeof recipes.$inferSelect;
+
+// ─── RECIPE ↔ FOOD GROUPS (M2M) ───
+export const recipeFoodGroups = pgTable("recipe_food_groups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recipeId: varchar("recipe_id").notNull(),
+  foodGroupId: varchar("food_group_id").notNull(),
+});
+
+// ─── RECIPE ↔ CONDITIONS (M2M, contraindicated) ───
+export const recipeConditions = pgTable("recipe_conditions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  recipeId: varchar("recipe_id").notNull(),
+  conditionId: varchar("condition_id").notNull(),
+});
+
+// ─── PLANS ───
+export const plans = pgTable("plans", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("DRAFT"), // DRAFT | PUBLISHED
+  macroType: text("macro_type"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type Plan = typeof plans.$inferSelect;
+
+// ─── PLAN VERSIONS ───
+export const planVersions = pgTable("plan_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  planId: varchar("plan_id").notNull(),
+  version: integer("version").notNull().default(1),
+  meals: jsonb("meals").$type<PlanMealData[]>().notNull().default([]),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type PlanVersion = typeof planVersions.$inferSelect;
+
+export interface PlanMealData {
+  day: number;
+  type: string; // Desayuno, Almuerzo, Cena
+  recipeId: string;
+}

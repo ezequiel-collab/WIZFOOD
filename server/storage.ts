@@ -1,38 +1,203 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, and, inArray, not } from "drizzle-orm";
+import {
+  users, profiles, foodGroups, conditions,
+  recipes, recipeFoodGroups, recipeConditions,
+  plans, planVersions,
+  type User, type InsertUser, type Profile, type InsertProfile,
+  type Recipe, type Plan, type PlanVersion, type PlanMealData,
+} from "@shared/schema";
 
-// modify the interface with any CRUD methods
-// you might need
-
-export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+// ─── USERS ───
+export async function getUserById(id: string): Promise<User | undefined> {
+  const [user] = await db.select().from(users).where(eq(users.id, id));
+  return user;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+export async function getUserByEmail(email: string): Promise<User | undefined> {
+  const [user] = await db.select().from(users).where(eq(users.email, email));
+  return user;
+}
 
-  constructor() {
-    this.users = new Map();
+export async function createUser(data: InsertUser): Promise<User> {
+  const [user] = await db.insert(users).values(data).returning();
+  return user;
+}
+
+export async function getUsersByCoach(coachId: string): Promise<User[]> {
+  return db.select().from(users).where(eq(users.coachId, coachId));
+}
+
+// ─── PROFILES ───
+export async function getProfileByUserId(userId: string): Promise<Profile | undefined> {
+  const [profile] = await db.select().from(profiles).where(eq(profiles.userId, userId));
+  return profile;
+}
+
+export async function upsertProfile(data: InsertProfile): Promise<Profile> {
+  const existing = await getProfileByUserId(data.userId);
+  if (existing) {
+    const [updated] = await db.update(profiles).set(data).where(eq(profiles.userId, data.userId)).returning();
+    return updated;
   }
+  const [created] = await db.insert(profiles).values(data).returning();
+  return created;
+}
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
-  }
+// ─── FOOD GROUPS ───
+export async function getAllFoodGroups() {
+  return db.select().from(foodGroups);
+}
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
+export async function upsertFoodGroup(name: string) {
+  const existing = await db.select().from(foodGroups).where(eq(foodGroups.name, name));
+  if (existing.length > 0) return existing[0];
+  const [created] = await db.insert(foodGroups).values({ name }).returning();
+  return created;
+}
+
+// ─── CONDITIONS ───
+export async function getAllConditions() {
+  return db.select().from(conditions);
+}
+
+export async function upsertCondition(name: string) {
+  const existing = await db.select().from(conditions).where(eq(conditions.name, name));
+  if (existing.length > 0) return existing[0];
+  const [created] = await db.insert(conditions).values({ name }).returning();
+  return created;
+}
+
+// ─── RECIPES ───
+export async function getAllRecipes() {
+  const allRecipes = await db.select().from(recipes);
+  const allRfg = await db.select().from(recipeFoodGroups);
+  const allRc = await db.select().from(recipeConditions);
+
+  return allRecipes.map(r => ({
+    ...r,
+    foodGroupIds: allRfg.filter(fg => fg.recipeId === r.id).map(fg => fg.foodGroupId),
+    contraindicatedConditionIds: allRc.filter(rc => rc.recipeId === r.id).map(rc => rc.conditionId),
+  }));
+}
+
+export async function getRecipeById(id: string) {
+  const [recipe] = await db.select().from(recipes).where(eq(recipes.id, id));
+  if (!recipe) return undefined;
+  const rfg = await db.select().from(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));
+  const rc = await db.select().from(recipeConditions).where(eq(recipeConditions.recipeId, id));
+  return {
+    ...recipe,
+    foodGroupIds: rfg.map(fg => fg.foodGroupId),
+    contraindicatedConditionIds: rc.map(c => c.conditionId),
+  };
+}
+
+export async function createRecipe(data: {
+  name: string; description: string; calories: number; protein: number;
+  carbs: number; fat: number; macroType: string; image?: string;
+  foodGroupIds: string[]; contraindicatedConditionIds: string[]; createdBy?: string;
+}) {
+  const [recipe] = await db.insert(recipes).values({
+    name: data.name, description: data.description,
+    calories: data.calories, protein: data.protein,
+    carbs: data.carbs, fat: data.fat,
+    macroType: data.macroType, image: data.image || null,
+    createdBy: data.createdBy || null,
+  }).returning();
+
+  if (data.foodGroupIds.length > 0) {
+    await db.insert(recipeFoodGroups).values(
+      data.foodGroupIds.map(fgId => ({ recipeId: recipe.id, foodGroupId: fgId }))
     );
   }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  if (data.contraindicatedConditionIds.length > 0) {
+    await db.insert(recipeConditions).values(
+      data.contraindicatedConditionIds.map(cId => ({ recipeId: recipe.id, conditionId: cId }))
+    );
   }
+  return getRecipeById(recipe.id);
 }
 
-export const storage = new MemStorage();
+export async function updateRecipe(id: string, data: {
+  name: string; description: string; calories: number; protein: number;
+  carbs: number; fat: number; macroType: string; image?: string;
+  foodGroupIds: string[]; contraindicatedConditionIds: string[];
+}) {
+  await db.update(recipes).set({
+    name: data.name, description: data.description,
+    calories: data.calories, protein: data.protein,
+    carbs: data.carbs, fat: data.fat,
+    macroType: data.macroType, image: data.image || null,
+  }).where(eq(recipes.id, id));
+
+  await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));
+  await db.delete(recipeConditions).where(eq(recipeConditions.recipeId, id));
+
+  if (data.foodGroupIds.length > 0) {
+    await db.insert(recipeFoodGroups).values(
+      data.foodGroupIds.map(fgId => ({ recipeId: id, foodGroupId: fgId }))
+    );
+  }
+  if (data.contraindicatedConditionIds.length > 0) {
+    await db.insert(recipeConditions).values(
+      data.contraindicatedConditionIds.map(cId => ({ recipeId: id, conditionId: cId }))
+    );
+  }
+  return getRecipeById(id);
+}
+
+export async function deleteRecipe(id: string) {
+  await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));
+  await db.delete(recipeConditions).where(eq(recipeConditions.recipeId, id));
+  await db.delete(recipes).where(eq(recipes.id, id));
+}
+
+// ─── PLANS ───
+export async function createPlan(data: { userId: string; name: string; macroType?: string; meals: PlanMealData[] }): Promise<Plan> {
+  const [plan] = await db.insert(plans).values({
+    userId: data.userId, name: data.name,
+    macroType: data.macroType || null, status: "DRAFT",
+  }).returning();
+
+  await db.insert(planVersions).values({
+    planId: plan.id, version: 1, meals: data.meals,
+  });
+
+  return plan;
+}
+
+export async function getPlansByUser(userId: string) {
+  return db.select().from(plans).where(eq(plans.userId, userId));
+}
+
+export async function getPlanById(id: string) {
+  const [plan] = await db.select().from(plans).where(eq(plans.id, id));
+  if (!plan) return undefined;
+  const versions = await db.select().from(planVersions).where(eq(planVersions.planId, id));
+  return { ...plan, versions };
+}
+
+export async function publishPlan(id: string) {
+  const [updated] = await db.update(plans).set({ status: "PUBLISHED" }).where(eq(plans.id, id)).returning();
+  return updated;
+}
+
+export async function createPlanVersion(planId: string, meals: PlanMealData[]) {
+  const existing = await db.select().from(planVersions).where(eq(planVersions.planId, planId));
+  const nextVersion = existing.length + 1;
+  const [version] = await db.insert(planVersions).values({
+    planId, version: nextVersion, meals,
+  }).returning();
+  return version;
+}
+
+export async function getLatestPlanVersion(planId: string): Promise<PlanVersion | undefined> {
+  const versions = await db.select().from(planVersions).where(eq(planVersions.planId, planId));
+  if (versions.length === 0) return undefined;
+  return versions.sort((a, b) => b.version - a.version)[0];
+}
+
+export async function getPlanVersions(planId: string) {
+  return db.select().from(planVersions).where(eq(planVersions.planId, planId));
+}
