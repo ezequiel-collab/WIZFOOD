@@ -1,4 +1,5 @@
 import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +14,7 @@ const MOCK_CLIENTS = [
 
 export default function ClientsPage() {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
 
   if (user?.role !== 'B2B') {
     return (
@@ -44,26 +46,26 @@ export default function ClientsPage() {
 
       <div className="space-y-3">
         {MOCK_CLIENTS.map(client => (
-          <Card key={client.id} className="glass-card border-none hover-elevate cursor-pointer">
+          <Card key={client.id} className="glass-card border-none hover-elevate cursor-pointer group" onClick={() => setLocation(`/clients/${client.id}`)}>
             <CardContent className="p-4 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold">
+                <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold group-hover:bg-secondary/30 transition-colors">
                   {client.name.charAt(0)}
                 </div>
                 <div>
-                  <div className="font-semibold text-foreground">{client.name}</div>
+                  <div className="font-semibold text-foreground group-hover:text-secondary transition-colors">{client.name}</div>
                   <div className="text-xs text-muted-foreground line-clamp-1">{client.plan}</div>
                 </div>
               </div>
               <div className="flex items-center gap-3">
-                <div className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                <div className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                   client.status === 'Activo' ? 'bg-primary/20 text-primary' : 
                   client.status === 'Pendiente' ? 'bg-yellow-500/20 text-yellow-500' : 
                   'bg-muted text-muted-foreground'
                 }`}>
                   {client.status}
                 </div>
-                <ChevronRight size={18} className="text-muted-foreground" />
+                <ChevronRight size={18} className="text-muted-foreground group-hover:text-secondary transition-colors" />
               </div>
             </CardContent>
           </Card>
