@@ -4,9 +4,11 @@ import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
+  mealTracking,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
+  type MealTracking, type InsertMealTracking,
   type PasswordResetToken, type RecipeMicronutrients,
 } from "@shared/schema";
 
@@ -215,6 +217,65 @@ export async function getLatestPlanVersion(planId: string): Promise<PlanVersion 
 
 export async function getPlanVersions(planId: string) {
   return db.select().from(planVersions).where(eq(planVersions.planId, planId));
+}
+
+// ─── MEAL TRACKING ───
+export async function getMealTrackingForPlan(planId: string, userId: string): Promise<MealTracking[]> {
+  return db.select().from(mealTracking)
+    .where(and(eq(mealTracking.planId, planId), eq(mealTracking.userId, userId)));
+}
+
+export async function upsertMealTracking(data: {
+  planId: string; userId: string; day: number; mealType: string;
+  completed?: boolean; gramsConsumed?: number | null; feedback?: string | null;
+}): Promise<MealTracking> {
+  const existing = await db.select().from(mealTracking)
+    .where(and(
+      eq(mealTracking.planId, data.planId),
+      eq(mealTracking.userId, data.userId),
+      eq(mealTracking.day, data.day),
+      eq(mealTracking.mealType, data.mealType),
+    ));
+
+  if (existing.length > 0) {
+    const updates: Record<string, any> = { updatedAt: new Date() };
+    if (data.completed !== undefined) updates.completed = data.completed;
+    if (data.gramsConsumed !== undefined) updates.gramsConsumed = data.gramsConsumed;
+    if (data.feedback !== undefined) updates.feedback = data.feedback;
+    const [updated] = await db.update(mealTracking).set(updates)
+      .where(eq(mealTracking.id, existing[0].id)).returning();
+    return updated;
+  }
+
+  const [created] = await db.insert(mealTracking).values({
+    planId: data.planId,
+    userId: data.userId,
+    day: data.day,
+    mealType: data.mealType,
+    completed: data.completed ?? false,
+    gramsConsumed: data.gramsConsumed ?? null,
+    feedback: data.feedback ?? null,
+  }).returning();
+  return created;
+}
+
+export async function substituteMeal(planId: string, day: number, mealType: string, newRecipeId: string, oldRecipeId: string): Promise<PlanVersion | undefined> {
+  const latestVersion = await getLatestPlanVersion(planId);
+  if (!latestVersion) return undefined;
+
+  const meals = (latestVersion.meals as PlanMealData[]).map(m => {
+    if (m.day === day && m.type === mealType && m.recipeId === oldRecipeId) {
+      return {
+        ...m,
+        recipeId: newRecipeId,
+        originalRecipeId: m.originalRecipeId || oldRecipeId,
+        substitutedAt: new Date().toISOString(),
+      };
+    }
+    return m;
+  });
+
+  return createPlanVersion(planId, meals);
 }
 
 // ─── CHECK-INS ───

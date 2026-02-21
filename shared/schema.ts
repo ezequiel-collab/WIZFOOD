@@ -166,7 +166,26 @@ export interface PlanMealData {
   day: number;
   type: string; // Desayuno, Almuerzo, Cena
   recipeId: string;
+  originalRecipeId?: string;
+  substitutedAt?: string;
 }
+
+// ─── MEAL TRACKING (per-meal interaction data) ───
+export const mealTracking = pgTable("meal_tracking", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  planId: varchar("plan_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  day: integer("day").notNull(),
+  mealType: text("meal_type").notNull(),
+  completed: boolean("completed").default(false),
+  gramsConsumed: real("grams_consumed"),
+  feedback: text("feedback"), // 'like' | 'dislike' | null
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertMealTrackingSchema = createInsertSchema(mealTracking).omit({ id: true, updatedAt: true });
+export type InsertMealTracking = z.infer<typeof insertMealTrackingSchema>;
+export type MealTracking = typeof mealTracking.$inferSelect;
 
 // ─── CHECK-INS (body composition tracking) ───
 export const checkIns = pgTable("check_ins", {

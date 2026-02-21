@@ -3,10 +3,11 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
+import MealBottomSheet from '@/components/meal-bottom-sheet';
 
 interface MealRecipe {
   id: string;
@@ -16,6 +17,14 @@ interface MealRecipe {
   carbs: number;
   fat: number;
   macroType: string;
+  image?: string | null;
+  description?: string;
+}
+
+interface MealTrackingData {
+  completed: boolean;
+  gramsConsumed: number | null;
+  feedback: string | null;
 }
 
 interface EnrichedMeal {
@@ -23,6 +32,8 @@ interface EnrichedMeal {
   type: string;
   recipeId: string;
   recipe: MealRecipe | null;
+  tracking: MealTrackingData | null;
+  originalRecipeId?: string;
 }
 
 interface PlanDetail {
@@ -45,6 +56,9 @@ export default function PlanDetailPage() {
   const [plan, setPlan] = useState<PlanDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [selectedMeal, setSelectedMeal] = useState<EnrichedMeal | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   useEffect(() => {
     if (!id) {
@@ -74,6 +88,30 @@ export default function PlanDetailPage() {
     };
     fetchPlan();
   }, [id]);
+
+  const openMealSheet = (meal: EnrichedMeal) => {
+    setSelectedMeal(meal);
+    setSheetOpen(true);
+  };
+
+  const handleTrackingUpdated = (day: number, mealType: string, tracking: MealTrackingData) => {
+    if (!plan) return;
+    setPlan({
+      ...plan,
+      enrichedMeals: plan.enrichedMeals.map(m =>
+        m.day === day && m.type === mealType
+          ? { ...m, tracking }
+          : m
+      ),
+    });
+    if (selectedMeal && selectedMeal.day === day && selectedMeal.type === mealType) {
+      setSelectedMeal({ ...selectedMeal, tracking });
+    }
+  };
+
+  const handlePlanUpdated = (updatedPlan: PlanDetail) => {
+    setPlan(updatedPlan);
+  };
 
   if (loading) {
     return (
@@ -172,34 +210,60 @@ export default function PlanDetailPage() {
             <h3 className="font-semibold text-lg border-b border-white/10 pb-2">
               {dayNames[day - 1] || `Día ${day}`}
             </h3>
-            {mealsByDay[day].map((meal, idx) => (
-              <Card key={idx} className="glass-card border-none">
-                <CardContent className="p-4">
-                  <div className="text-[10px] uppercase tracking-wider text-primary font-bold mb-1">{meal.type}</div>
-                  <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>
-                  {meal.recipe && (
-                    <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1">
-                        <Flame size={12} className="text-orange-400" />
-                        <span className="font-medium text-white/80">{meal.recipe.calories} kcal</span>
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Beef size={12} className="text-red-400" />
-                        P: {meal.recipe.protein}g
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Wheat size={12} className="text-yellow-400" />
-                        C: {meal.recipe.carbs}g
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Droplets size={12} className="text-blue-400" />
-                        G: {meal.recipe.fat}g
-                      </span>
+            {mealsByDay[day].map((meal, idx) => {
+              const isCompleted = meal.tracking?.completed;
+              const hasFeedback = meal.tracking?.feedback;
+              return (
+                <Card
+                  key={idx}
+                  className={`glass-card border-none cursor-pointer transition-all active:scale-[0.98] hover:border-primary/20 ${
+                    isCompleted ? 'ring-1 ring-primary/30' : ''
+                  }`}
+                  onClick={() => openMealSheet(meal)}
+                  data-testid={`card-meal-${day}-${idx}`}
+                >
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-1">
+                          <div className="text-[10px] uppercase tracking-wider text-primary font-bold">{meal.type}</div>
+                          {isCompleted && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}
+                          {hasFeedback === 'like' && <ThumbsUp className="w-3 h-3 text-green-400" />}
+                          {hasFeedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
+                          {meal.originalRecipeId && (
+                            <span className="text-[9px] bg-secondary/15 text-secondary px-1.5 py-0.5 rounded-full">sustituido</span>
+                          )}
+                        </div>
+                        <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>
+                        {meal.tracking?.gramsConsumed != null && (
+                          <div className="text-[10px] text-muted-foreground mt-0.5">{meal.tracking.gramsConsumed}g consumidos</div>
+                        )}
+                      </div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+                    {meal.recipe && (
+                      <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          <Flame size={12} className="text-orange-400" />
+                          <span className="font-medium text-white/80">{meal.recipe.calories} kcal</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Beef size={12} className="text-red-400" />
+                          P: {meal.recipe.protein}g
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Wheat size={12} className="text-yellow-400" />
+                          C: {meal.recipe.carbs}g
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Droplets size={12} className="text-blue-400" />
+                          G: {meal.recipe.fat}g
+                        </span>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
             {(() => {
               const microTotals = getDayMicroTotals(mealsByDay[day]);
               const nonZeroKeys = MICRONUTRIENT_KEYS.filter(k => microTotals[k]);
@@ -232,6 +296,19 @@ export default function PlanDetailPage() {
           </div>
         ))}
       </div>
+
+      <MealBottomSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        planId={plan.id}
+        day={selectedMeal?.day ?? 0}
+        mealType={selectedMeal?.type ?? ''}
+        recipe={selectedMeal?.recipe ?? null}
+        tracking={selectedMeal?.tracking ?? null}
+        originalRecipeId={selectedMeal?.originalRecipeId}
+        onPlanUpdated={handlePlanUpdated}
+        onTrackingUpdated={handleTrackingUpdated}
+      />
     </div>
   );
 }

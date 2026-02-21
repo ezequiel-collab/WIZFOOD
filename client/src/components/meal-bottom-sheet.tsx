@@ -1,0 +1,382 @@
+import { useState, useEffect, useRef } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  X, Check, ThumbsUp, ThumbsDown, RefreshCw,
+  Loader2, Flame, Beef, Wheat, Droplets,
+  Minus, Plus, ArrowLeft, CheckCircle2, Utensils,
+} from 'lucide-react';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+
+interface MealRecipe {
+  id: string;
+  name: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  macroType: string;
+  image?: string | null;
+  description?: string;
+}
+
+interface MealTrackingData {
+  completed: boolean;
+  gramsConsumed: number | null;
+  feedback: string | null;
+}
+
+interface MealBottomSheetProps {
+  open: boolean;
+  onClose: () => void;
+  planId: string;
+  day: number;
+  mealType: string;
+  recipe: MealRecipe | null;
+  tracking: MealTrackingData | null;
+  originalRecipeId?: string;
+  onPlanUpdated: (updatedPlan: any) => void;
+  onTrackingUpdated: (day: number, mealType: string, tracking: MealTrackingData) => void;
+}
+
+interface AlternativeRecipe extends MealRecipe {
+  foodGroupIds: string[];
+  contraindicatedConditionIds: string[];
+}
+
+export default function MealBottomSheet({
+  open, onClose, planId, day, mealType, recipe,
+  tracking, originalRecipeId, onPlanUpdated, onTrackingUpdated,
+}: MealBottomSheetProps) {
+  const { toast } = useToast();
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  const [completed, setCompleted] = useState(tracking?.completed ?? false);
+  const [grams, setGrams] = useState<string>(tracking?.gramsConsumed?.toString() ?? '');
+  const [feedback, setFeedback] = useState<string | null>(tracking?.feedback ?? null);
+  const [saving, setSaving] = useState(false);
+
+  const [showAlternatives, setShowAlternatives] = useState(false);
+  const [alternatives, setAlternatives] = useState<AlternativeRecipe[]>([]);
+  const [loadingAlts, setLoadingAlts] = useState(false);
+  const [substituting, setSubstituting] = useState(false);
+
+  useEffect(() => {
+    setCompleted(tracking?.completed ?? false);
+    setGrams(tracking?.gramsConsumed?.toString() ?? '');
+    setFeedback(tracking?.feedback ?? null);
+    setShowAlternatives(false);
+    setAlternatives([]);
+  }, [tracking, recipe, open]);
+
+  useEffect(() => {
+    if (open) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
+
+  const saveTracking = async (updates: Partial<MealTrackingData>) => {
+    setSaving(true);
+    try {
+      await apiRequest('PUT', `/api/plans/${planId}/meals/track`, {
+        day, mealType, ...updates,
+      });
+      const newTracking: MealTrackingData = {
+        completed: updates.completed ?? completed,
+        gramsConsumed: updates.gramsConsumed !== undefined ? updates.gramsConsumed : (tracking?.gramsConsumed ?? null),
+        feedback: updates.feedback !== undefined ? updates.feedback : (tracking?.feedback ?? null),
+      };
+      onTrackingUpdated(day, mealType, newTracking);
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo guardar', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleCompleted = () => {
+    const next = !completed;
+    setCompleted(next);
+    saveTracking({ completed: next });
+  };
+
+  const handleFeedback = (type: 'like' | 'dislike') => {
+    const next = feedback === type ? null : type;
+    setFeedback(next);
+    saveTracking({ feedback: next });
+  };
+
+  const handleGramsBlur = () => {
+    const val = grams ? parseFloat(grams) : null;
+    saveTracking({ gramsConsumed: val });
+  };
+
+  const adjustGrams = (delta: number) => {
+    const current = parseFloat(grams) || 0;
+    const next = Math.max(0, current + delta);
+    setGrams(next.toString());
+    saveTracking({ gramsConsumed: next });
+  };
+
+  const loadAlternatives = async () => {
+    if (!recipe) return;
+    setLoadingAlts(true);
+    setShowAlternatives(true);
+    try {
+      const res = await apiRequest('GET', `/api/plans/${planId}/alternatives/${recipe.id}`);
+      const data = await res.json();
+      setAlternatives(data);
+    } catch {
+      toast({ title: 'Error', description: 'No se pudieron cargar alternativas', variant: 'destructive' });
+    } finally {
+      setLoadingAlts(false);
+    }
+  };
+
+  const handleSubstitute = async (newRecipe: AlternativeRecipe) => {
+    if (!recipe) return;
+    setSubstituting(true);
+    try {
+      const res = await apiRequest('POST', `/api/plans/${planId}/meals/substitute`, {
+        day, mealType, oldRecipeId: recipe.id, newRecipeId: newRecipe.id,
+      });
+      const updatedPlan = await res.json();
+      onPlanUpdated(updatedPlan);
+      toast({ title: 'Sustituido', description: `Cambiado a ${newRecipe.name}` });
+      onClose();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo sustituir la comida', variant: 'destructive' });
+    } finally {
+      setSubstituting(false);
+    }
+  };
+
+  if (!open || !recipe) return null;
+
+  const mealTypeLabels: Record<string, string> = {
+    Desayuno: '🌅', Almuerzo: '☀️', Cena: '🌙',
+    Merienda: '🍎', Snack: '🥜', Colación: '🧃',
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 bg-black/60 z-50 transition-opacity"
+        onClick={onClose}
+        data-testid="meal-sheet-overlay"
+      />
+
+      <div
+        ref={sheetRef}
+        className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-white/10 rounded-t-[1.5rem] max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom duration-300"
+        data-testid="meal-bottom-sheet"
+      >
+        <div className="flex justify-center pt-3 pb-1">
+          <div className="w-10 h-1 rounded-full bg-white/20" />
+        </div>
+
+        <div className="px-5 pb-6">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-primary">
+              <span>{mealTypeLabels[mealType] || '🍽️'}</span>
+              <span>{mealType}</span>
+              <span className="text-muted-foreground font-normal">· Día {day}</span>
+            </div>
+            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose} data-testid="button-close-sheet">
+              <X className="w-4 h-4" />
+            </Button>
+          </div>
+
+          {!showAlternatives ? (
+            <>
+              <div className="flex gap-4 mb-5">
+                {recipe.image ? (
+                  <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-white/5">
+                    <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
+                  </div>
+                ) : (
+                  <div className="w-20 h-20 rounded-xl flex-shrink-0 bg-white/5 flex items-center justify-center">
+                    <Utensils className="w-8 h-8 text-muted-foreground/40" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-bold text-lg leading-tight mb-1" data-testid="text-meal-name">{recipe.name}</h3>
+                  {originalRecipeId && (
+                    <div className="text-[10px] text-secondary bg-secondary/10 px-2 py-0.5 rounded-full inline-block mb-1">
+                      Sustituido
+                    </div>
+                  )}
+                  <div className="flex gap-3 text-xs text-muted-foreground flex-wrap">
+                    <span className="flex items-center gap-1">
+                      <Flame size={11} className="text-orange-400" />
+                      <span className="font-medium text-white/80">{recipe.calories}</span> kcal
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Beef size={11} className="text-red-400" />
+                      P:{recipe.protein}g
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Wheat size={11} className="text-yellow-400" />
+                      C:{recipe.carbs}g
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Droplets size={11} className="text-blue-400" />
+                      G:{recipe.fat}g
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <button
+                  onClick={toggleCompleted}
+                  disabled={saving}
+                  className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-sm transition-all ${
+                    completed
+                      ? 'bg-primary/20 text-primary border border-primary/30'
+                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-primary/30'
+                  }`}
+                  data-testid="button-toggle-completed"
+                >
+                  {completed ? (
+                    <CheckCircle2 className="w-5 h-5" />
+                  ) : (
+                    <Check className="w-5 h-5" />
+                  )}
+                  {completed ? 'Completada' : 'Marcar hecha'}
+                </button>
+
+                <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl px-2">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 shrink-0"
+                    onClick={() => adjustGrams(-10)}
+                    data-testid="button-grams-minus"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </Button>
+                  <Input
+                    type="number"
+                    step="1"
+                    min="0"
+                    placeholder="g"
+                    value={grams}
+                    onChange={(e) => setGrams(e.target.value)}
+                    onBlur={handleGramsBlur}
+                    className="border-0 bg-transparent text-center text-sm font-medium h-10 px-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    data-testid="input-grams"
+                  />
+                  <span className="text-xs text-muted-foreground shrink-0">g</span>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 shrink-0"
+                    onClick={() => adjustGrams(10)}
+                    data-testid="button-grams-plus"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex gap-3 mb-4">
+                <button
+                  onClick={() => handleFeedback('like')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm transition-all ${
+                    feedback === 'like'
+                      ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-green-500/30'
+                  }`}
+                  data-testid="button-like"
+                >
+                  <ThumbsUp className="w-4 h-4" />
+                  Me gusta
+                </button>
+                <button
+                  onClick={() => handleFeedback('dislike')}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm transition-all ${
+                    feedback === 'dislike'
+                      ? 'bg-red-500/20 text-red-400 border border-red-500/30'
+                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-red-500/30'
+                  }`}
+                  data-testid="button-dislike"
+                >
+                  <ThumbsDown className="w-4 h-4" />
+                  No me gusta
+                </button>
+              </div>
+
+              <Button
+                variant="outline"
+                className="w-full border-secondary/30 text-secondary hover:bg-secondary/10 rounded-xl h-11"
+                onClick={loadAlternatives}
+                data-testid="button-modify-meal"
+              >
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Modificar comida
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-4">
+                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setShowAlternatives(false)} data-testid="button-back-from-alts">
+                  <ArrowLeft className="w-4 h-4" />
+                </Button>
+                <h3 className="font-bold text-base">Alternativas para {recipe.name}</h3>
+              </div>
+
+              {loadingAlts ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              ) : alternatives.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  No se encontraron alternativas compatibles
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+                  {alternatives.map((alt) => (
+                    <Card
+                      key={alt.id}
+                      className="bg-white/5 border-white/10 hover:border-primary/30 transition-all cursor-pointer"
+                      onClick={() => !substituting && handleSubstitute(alt)}
+                      data-testid={`card-alternative-${alt.id}`}
+                    >
+                      <CardContent className="p-3 flex items-center gap-3">
+                        {alt.image ? (
+                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-white/5">
+                            <img src={alt.image} alt={alt.name} className="w-full h-full object-cover" />
+                          </div>
+                        ) : (
+                          <div className="w-12 h-12 rounded-lg flex-shrink-0 bg-white/5 flex items-center justify-center">
+                            <Utensils className="w-5 h-5 text-muted-foreground/40" />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm truncate">{alt.name}</div>
+                          <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
+                            <span>{alt.calories} kcal</span>
+                            <span>P:{alt.protein}g</span>
+                            <span>C:{alt.carbs}g</span>
+                            <span>G:{alt.fat}g</span>
+                          </div>
+                        </div>
+                        <RefreshCw className={`w-4 h-4 text-secondary shrink-0 ${substituting ? 'animate-spin' : ''}`} />
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

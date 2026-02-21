@@ -16,6 +16,7 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Created check-ins system for body evolution tracking (full CRUD, B2C + B2B endpoints, user-scoped authorization)
 - 2026-02-21: Added check-ins page with form, list, edit/delete, and Recharts line charts (peso/composición/medidas views)
 - 2026-02-21: Added daily micronutrient totals in plan detail pages (collapsible per-day summaries)
+- 2026-02-21: Added meal bottom sheet (Wizfit-style): tap meal → bottom sheet with recipe photo, completion toggle, grams stepper, like/dislike feedback, meal substitution with smart alternatives
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -42,6 +43,9 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - GET /api/food-groups, GET /api/conditions
 - GET/POST/PUT/DELETE /api/recipes
 - POST /api/plans/generate, GET /api/plans, GET /api/plans/:id
+- PUT /api/plans/:planId/meals/track (update meal completion/grams/feedback)
+- GET /api/plans/:planId/alternatives/:recipeId (get smart alternative recipes)
+- POST /api/plans/:planId/meals/substitute (replace meal recipe, creates new version)
 - GET/POST/PUT/DELETE /api/check-ins (user-scoped body evolution tracking)
 - GET /api/b2b/clients, POST /api/b2b/clients
 - PUT /api/b2b/clients/:clientId (update name/email)

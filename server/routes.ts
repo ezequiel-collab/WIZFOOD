@@ -544,20 +544,126 @@ export async function registerRoutes(
         return res.status(403).json({ message: "No tienes acceso a este plan" });
       }
 
-      // Enrich meals with recipe names
+      // Enrich meals with recipe names + tracking data
       const allRecipes = await store.getAllRecipes();
       const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
       const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
+      const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
       const enrichedMeals = latestVersion
         ? (latestVersion.meals as any[]).map(m => ({
             ...m,
             recipe: recipeMap.get(m.recipeId) || null,
+            tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
           }))
         : [];
 
       res.json({ ...plan, enrichedMeals });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // MEAL TRACKING & SUBSTITUTION (B2C)
+  // ════════════════════════════════════════════
+  app.put("/api/plans/:planId/meals/track", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { day, mealType, completed, gramsConsumed, feedback } = req.body;
+      if (!day || !mealType) return res.status(400).json({ message: "day y mealType son requeridos" });
+
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const toReal = (v: any) => { if (v === null || v === undefined || v === '') return null; const n = parseFloat(v); return isNaN(n) ? null : n; };
+
+      const result = await store.upsertMealTracking({
+        planId: plan.id,
+        userId: req.userId!,
+        day: Number(day),
+        mealType,
+        completed: completed !== undefined ? !!completed : undefined,
+        gramsConsumed: gramsConsumed !== undefined ? toReal(gramsConsumed) : undefined,
+        feedback: feedback !== undefined ? feedback : undefined,
+      });
+
+      res.json(result);
+    } catch (err: any) {
+      log(`Meal tracking error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al guardar seguimiento" });
+    }
+  });
+
+  app.get("/api/plans/:planId/alternatives/:recipeId", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const currentRecipe = await store.getRecipeById(req.params.recipeId as string);
+      if (!currentRecipe) return res.status(404).json({ message: "Receta no encontrada" });
+
+      const allRecipes = await store.getAllRecipes();
+
+      // Get user profile for condition filtering
+      const profile = await store.getProfileByUserId(req.userId!);
+      const userConditions = (profile?.conditions as string[]) || [];
+
+      // Filter: same macro type preferred, exclude contraindicated, exclude current
+      let candidates = allRecipes.filter(r => r.id !== currentRecipe.id);
+
+      if (userConditions.length > 0) {
+        candidates = candidates.filter(r =>
+          !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
+        );
+      }
+
+      // Score and sort: same macroType first, then by calorie similarity
+      const scored = candidates.map(r => ({
+        ...r,
+        score: (r.macroType === currentRecipe.macroType ? 100 : 0) -
+          Math.abs(r.calories - currentRecipe.calories) * 0.1,
+      })).sort((a, b) => b.score - a.score);
+
+      res.json(scored.slice(0, 8));
+    } catch (err: any) {
+      log(`Alternatives error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al obtener alternativas" });
+    }
+  });
+
+  app.post("/api/plans/:planId/meals/substitute", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { day, mealType, oldRecipeId, newRecipeId } = req.body;
+      if (!day || !mealType || !oldRecipeId || !newRecipeId) {
+        return res.status(400).json({ message: "Faltan datos para la sustitución" });
+      }
+
+      const plan = await store.getPlanById(req.params.planId as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const newVersion = await store.substituteMeal(plan.id, Number(day), mealType, newRecipeId, oldRecipeId);
+      if (!newVersion) return res.status(400).json({ message: "No se pudo sustituir la comida" });
+
+      // Re-fetch the plan with enriched data
+      const updatedPlan = await store.getPlanById(plan.id);
+      const allRecipes = await store.getAllRecipes();
+      const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+      const latestVersion = updatedPlan!.versions.sort((a, b) => b.version - a.version)[0];
+      const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
+      const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
+      const enrichedMeals = (latestVersion.meals as any[]).map(m => ({
+        ...m,
+        recipe: recipeMap.get(m.recipeId) || null,
+        tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
+      }));
+
+      res.json({ ...updatedPlan, enrichedMeals });
+    } catch (err: any) {
+      log(`Substitute error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al sustituir comida" });
     }
   });
 
