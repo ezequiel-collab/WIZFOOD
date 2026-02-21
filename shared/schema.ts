@@ -232,3 +232,103 @@ export const shoppingListItems = pgTable("shopping_list_items", {
   checked: boolean("checked").default(false),
 });
 export type ShoppingListItem = typeof shoppingListItems.$inferSelect;
+
+// ─── USER SETTINGS (meal schedule, water goal, reminders) ───
+export interface MealScheduleEntry {
+  mealType: string;
+  time: string; // HH:mm
+}
+
+export const userSettings = pgTable("user_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique(),
+  mealSchedule: jsonb("meal_schedule").$type<MealScheduleEntry[]>().default([]),
+  waterGoalGlasses: integer("water_goal_glasses").default(8),
+  enableReminders: boolean("enable_reminders").default(true),
+});
+export type UserSettings = typeof userSettings.$inferSelect;
+
+// ─── WATER TRACKING ───
+export const waterTracking = pgTable("water_tracking", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  date: text("date").notNull(),
+  glasses: integer("glasses").default(0),
+});
+export type WaterTracking = typeof waterTracking.$inferSelect;
+
+// ─── AWAY FROM HOME EVENTS ───
+export const awayEvents = pgTable("away_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  planId: varchar("plan_id"),
+  date: text("date").notNull(),
+  day: integer("day"),
+  mealType: text("meal_type"),
+  context: text("context").notNull(), // 'restaurant' | 'kiosk' | 'travel'
+  chosenOption: text("chosen_option"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type AwayEvent = typeof awayEvents.$inferSelect;
+
+// ─── CONTEXTUAL TIPS ───
+export const GENERAL_TIPS: string[] = [
+  "Intenta incluir una fuente de proteína en cada comida para mantener la saciedad.",
+  "Beber agua antes de las comidas puede ayudarte a controlar las porciones.",
+  "Los carbohidratos complejos (avena, arroz integral) aportan energía sostenida.",
+  "Las grasas saludables (aguacate, frutos secos, aceite de oliva) son esenciales para tu organismo.",
+  "La fibra mejora la digestión y te ayuda a sentirte satisfecho/a por más tiempo.",
+  "Mastica despacio; tu cerebro tarda ~20 min en registrar la saciedad.",
+  "Intenta comer al menos 5 porciones de frutas y verduras al día.",
+  "Evita saltarte comidas; tu metabolismo funciona mejor con regularidad.",
+  "Los snacks saludables entre comidas previenen atracones.",
+  "Prioriza alimentos reales sobre procesados siempre que puedas.",
+];
+
+export const CYCLE_PHASE_TIPS: Record<string, string[]> = {
+  menstrual: [
+    "Fase menstrual: prioriza alimentos ricos en hierro (legumbres, espinacas, carne roja magra).",
+    "El magnesio puede ayudar con calambres — chocolate negro >70% en pequeñas cantidades.",
+    "Es normal sentir más cansancio; escucha a tu cuerpo y no te exijas de más.",
+  ],
+  follicular: [
+    "Fase folicular: tu energía aumenta. Buen momento para variar tu alimentación.",
+    "Incluye carbohidratos complejos y proteínas para aprovechar el pico de energía.",
+    "Los alimentos fermentados (yogur, kéfir) apoyan tu digestión en esta fase.",
+  ],
+  ovulatory: [
+    "Fase ovulatoria: momento de mayor energía. Verduras frescas y fibra son ideales.",
+    "Aprovecha para incorporar alimentos ricos en zinc y vitamina C.",
+    "Mantente hidratada — tu cuerpo puede necesitar más agua en esta etapa.",
+  ],
+  luteal: [
+    "Fase lútea: posibles antojos. Opta por grasas saludables y reduce la sal.",
+    "El calcio y la vitamina B6 pueden ayudar con síntomas premenstruales.",
+    "Alimentos ricos en triptófano (plátano, pavo, avena) pueden mejorar tu ánimo.",
+  ],
+};
+
+export const AWAY_CONTEXT_LABELS: Record<string, string> = {
+  restaurant: "Restaurante",
+  kiosk: "Kiosco / Cafetería",
+  travel: "De viaje",
+};
+
+export const AWAY_CONTEXT_TIPS: Record<string, string[]> = {
+  restaurant: [
+    "Pide las salsas aparte para controlar las cantidades.",
+    "Elige platos a la plancha, al horno o al vapor en lugar de fritos.",
+    "Empieza con una ensalada o sopa para controlar la porción principal.",
+  ],
+  kiosk: [
+    "Busca opciones con proteína: huevos duros, frutos secos, yogur natural.",
+    "Evita bebidas azucaradas; elige agua o infusiones sin azúcar.",
+    "Un sándwich integral con proteína es mejor opción que bollería.",
+  ],
+  travel: [
+    "Lleva snacks saludables preparados: frutas, frutos secos, barritas de proteína.",
+    "Mantente hidratado/a — es fácil olvidar beber agua cuando viajas.",
+    "Busca opciones con verduras y proteína en paradas de carretera.",
+  ],
+};

@@ -11,6 +11,9 @@ import AuthPage from "@/pages/auth";
 import ForgotPassword from "@/pages/forgot-password";
 import ResetPassword from "@/pages/reset-password";
 import Dashboard from "@/pages/dashboard";
+import TodayPage from "@/pages/today";
+import InsightsPage from "@/pages/insights";
+import SettingsPage from "@/pages/settings";
 import Profile from "@/pages/profile";
 import PlansPage from "@/pages/plans";
 import RecipesPage from "@/pages/recipes";
@@ -33,6 +36,20 @@ function ProtectedRoute({ component: Component, ...rest }: any) {
   return <Component {...rest} />;
 }
 
+function B2CHome() {
+  return <TodayPage />;
+}
+
+function B2BHome() {
+  return <Dashboard />;
+}
+
+function HomeRouter() {
+  const { user } = useAuth();
+  if (user?.role === 'B2B') return <B2BHome />;
+  return <B2CHome />;
+}
+
 function Router() {
   const { user, isLoading } = useAuth();
 
@@ -52,14 +69,21 @@ function Router() {
         </Route>
         
         <Route path="/">
-          <ProtectedRoute component={Dashboard} />
+          <ProtectedRoute component={HomeRouter} />
         </Route>
 
         <Route path="/profile">
           <ProtectedRoute component={Profile} />
         </Route>
 
-        {/* Temporary placeholders for other routes */}
+        <Route path="/insights">
+          <ProtectedRoute component={InsightsPage} />
+        </Route>
+
+        <Route path="/settings">
+          <ProtectedRoute component={SettingsPage} />
+        </Route>
+
         <Route path="/clients">
           <ProtectedRoute component={ClientsPage} />
         </Route>

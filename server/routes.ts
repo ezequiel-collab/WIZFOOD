@@ -606,25 +606,44 @@ export async function registerRoutes(
 
       const allRecipes = await store.getAllRecipes();
 
-      // Get user profile for condition filtering
       const profile = await store.getProfileByUserId(req.userId!);
       const userConditions = (profile?.conditions as string[]) || [];
+      const userRestrictions = (profile?.restrictions as string[]) || [];
 
-      // Filter: same macro type preferred, exclude contraindicated, exclude current
       let candidates = allRecipes.filter(r => r.id !== currentRecipe.id);
 
+      // Exclude recipes contraindicated by user conditions
       if (userConditions.length > 0) {
         candidates = candidates.filter(r =>
           !r.contraindicatedConditionIds.some((cId: string) => userConditions.includes(cId))
         );
       }
 
-      // Score and sort: same macroType first, then by calorie similarity
-      const scored = candidates.map(r => ({
-        ...r,
-        score: (r.macroType === currentRecipe.macroType ? 100 : 0) -
-          Math.abs(r.calories - currentRecipe.calories) * 0.1,
-      })).sort((a, b) => b.score - a.score);
+      // Filter by dietary restrictions from profile
+      if (userRestrictions.includes("Sin gluten")) {
+        candidates = candidates.filter(r => (r.tags as any)?.glutenFree !== false);
+      }
+      if (userRestrictions.includes("Sin lactosa")) {
+        candidates = candidates.filter(r => (r.tags as any)?.lactoseFree !== false);
+      }
+      if (userRestrictions.includes("Sin pescado")) {
+        candidates = candidates.filter(r => !(r.tags as any)?.isFish);
+      }
+      if (userRestrictions.includes("Sin marisco")) {
+        candidates = candidates.filter(r => !(r.tags as any)?.isSeafood);
+      }
+
+      // Score: same macroType, calorie proximity, macro proximity
+      const targetCalories = currentRecipe.calories;
+      const scored = candidates.map(r => {
+        let score = 0;
+        if (r.macroType === currentRecipe.macroType) score += 100;
+        score -= Math.abs(r.calories - targetCalories) * 0.1;
+        score -= Math.abs(r.protein - currentRecipe.protein) * 0.5;
+        score -= Math.abs(r.carbs - currentRecipe.carbs) * 0.3;
+        score -= Math.abs(r.fat - currentRecipe.fat) * 0.3;
+        return { ...r, score };
+      }).sort((a, b) => b.score - a.score);
 
       res.json(scored.slice(0, 8));
     } catch (err: any) {
@@ -752,6 +771,350 @@ export async function registerRoutes(
     } catch (err: any) {
       log(`Shopping list toggle error: ${err.message}`, "plans");
       res.status(500).json({ message: "Error al actualizar item" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // TODAY (B2C Dashboard data)
+  // ════════════════════════════════════════════
+  app.get("/api/today", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const profile = await store.getProfileByUserId(req.userId!);
+      const activePlan = await store.getActivePlanForUser(req.userId!);
+      const settings = await store.getUserSettings(req.userId!);
+      const today = new Date().toISOString().split("T")[0];
+      const water = await store.getWaterTracking(req.userId!, today);
+      const awayEventsToday = await store.getAwayEventsByUser(req.userId!, today);
+
+      let todayMeals: any[] = [];
+      let allTrackingForPlan: any[] = [];
+      let planInfo: any = null;
+
+      if (activePlan) {
+        const plan = await store.getPlanById(activePlan.id);
+        if (plan) {
+          const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+          if (latestVersion) {
+            const dayOfWeek = new Date().getDay(); // 0=Sun, 1=Mon...
+            const planDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+
+            const allRecipes = await store.getAllRecipes();
+            const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+            const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
+            const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
+            allTrackingForPlan = tracking;
+
+            const allMeals = latestVersion.meals as any[];
+            todayMeals = allMeals
+              .filter(m => m.day === planDay)
+              .map(m => ({
+                ...m,
+                recipe: recipeMap.get(m.recipeId) || null,
+                tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
+              }));
+
+            planInfo = {
+              id: plan.id,
+              name: plan.name,
+              status: plan.status,
+              macroType: plan.macroType,
+              totalDays: new Set(allMeals.map((m: any) => m.day)).size,
+              totalMealsPerDay: todayMeals.length,
+              allMeals: allMeals.map(m => ({
+                ...m,
+                recipe: recipeMap.get(m.recipeId) || null,
+                tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
+              })),
+            };
+          }
+        }
+      }
+
+      // Compute daily macro targets from profile
+      let dailyTargets: any = null;
+      if (profile?.calorieTargetKcal || (profile?.bmrKcal && profile?.activityLevel)) {
+        const warnings: string[] = [];
+        const calories = calculateDailyCalories(profile, warnings);
+        const macros = calculateMacroGrams(calories, profile);
+        dailyTargets = { calories, ...(macros || {}) };
+      }
+
+      // Today consumed totals
+      const consumedCalories = todayMeals.reduce((sum, m) => {
+        if (m.tracking?.completed) return sum + (m.recipe?.calories || 0);
+        return sum;
+      }, 0);
+      const consumedProtein = todayMeals.reduce((sum, m) => {
+        if (m.tracking?.completed) return sum + (m.recipe?.protein || 0);
+        return sum;
+      }, 0);
+      const consumedCarbs = todayMeals.reduce((sum, m) => {
+        if (m.tracking?.completed) return sum + (m.recipe?.carbs || 0);
+        return sum;
+      }, 0);
+      const consumedFat = todayMeals.reduce((sum, m) => {
+        if (m.tracking?.completed) return sum + (m.recipe?.fat || 0);
+        return sum;
+      }, 0);
+
+      // Compliance scoring
+      let compliance: any = null;
+      if (activePlan && allTrackingForPlan.length > 0) {
+        const totalCompleted = allTrackingForPlan.filter(t => t.completed).length;
+        const latestVersion = (await store.getPlanById(activePlan.id))?.versions.sort((a, b) => b.version - a.version)[0];
+        const totalMeals = latestVersion ? (latestVersion.meals as any[]).length : 1;
+        const completionPct = Math.round((totalCompleted / totalMeals) * 100);
+
+        // Streak: consecutive days with all meals completed
+        const mealsByDay = new Map<number, any[]>();
+        if (latestVersion) {
+          for (const m of latestVersion.meals as any[]) {
+            if (!mealsByDay.has(m.day)) mealsByDay.set(m.day, []);
+            mealsByDay.get(m.day)!.push(m);
+          }
+        }
+        const trackingByDay = new Map<number, number>();
+        for (const t of allTrackingForPlan) {
+          if (t.completed) {
+            trackingByDay.set(t.day, (trackingByDay.get(t.day) || 0) + 1);
+          }
+        }
+
+        let streak = 0;
+        const dayOfWeek = new Date().getDay();
+        const currentPlanDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+        for (let d = currentPlanDay; d >= 1; d--) {
+          const dayMeals = mealsByDay.get(d);
+          if (!dayMeals) break;
+          const completedCount = trackingByDay.get(d) || 0;
+          if (completedCount >= dayMeals.length) {
+            streak++;
+          } else {
+            if (d < currentPlanDay) break;
+          }
+        }
+
+        // Calorie deviation today
+        const todayCalories = todayMeals.reduce((sum, m) => sum + (m.recipe?.calories || 0), 0);
+        const kcalDeviation = dailyTargets?.calories ? consumedCalories - dailyTargets.calories : 0;
+
+        compliance = {
+          completionPct,
+          totalCompleted,
+          totalMeals,
+          streak,
+          kcalDeviation,
+          todayCompletedCount: todayMeals.filter(m => m.tracking?.completed).length,
+          todayTotalCount: todayMeals.length,
+          todayPct: todayMeals.length > 0 ? Math.round((todayMeals.filter(m => m.tracking?.completed).length / todayMeals.length) * 100) : 0,
+        };
+      }
+
+      res.json({
+        profile: profile || null,
+        plan: planInfo,
+        todayMeals,
+        dailyTargets,
+        consumed: { calories: consumedCalories, protein: consumedProtein, carbs: consumedCarbs, fat: consumedFat },
+        water: { glasses: water?.glasses || 0, goal: settings?.waterGoalGlasses || 8 },
+        settings: settings || null,
+        compliance,
+        awayEvents: awayEventsToday,
+      });
+    } catch (err: any) {
+      log(`Today error: ${err.message}`, "today");
+      res.status(500).json({ message: "Error al cargar datos de hoy" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // INSIGHTS / SCORING
+  // ════════════════════════════════════════════
+  app.get("/api/insights", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const profile = await store.getProfileByUserId(req.userId!);
+      const activePlan = await store.getActivePlanForUser(req.userId!);
+
+      if (!activePlan) {
+        return res.json({ hasPlan: false, weekly: null, streak: 0 });
+      }
+
+      const plan = await store.getPlanById(activePlan.id);
+      if (!plan) return res.json({ hasPlan: false, weekly: null, streak: 0 });
+
+      const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      if (!latestVersion) return res.json({ hasPlan: false, weekly: null, streak: 0 });
+
+      const allMeals = latestVersion.meals as any[];
+      const allRecipes = await store.getAllRecipes();
+      const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+      const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
+      const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
+
+      const warnings: string[] = [];
+      let dailyCalorieTarget = 0;
+      if (profile) {
+        dailyCalorieTarget = calculateDailyCalories(profile, warnings);
+      }
+
+      const macroTargets = profile && dailyCalorieTarget > 0 ? calculateMacroGrams(dailyCalorieTarget, profile) : null;
+
+      const dailyData = [];
+      const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+      for (let day = 1; day <= 7; day++) {
+        const dayMeals = allMeals.filter(m => m.day === day);
+        const completedMeals = dayMeals.filter(m => trackingMap.get(`${m.day}-${m.type}`)?.completed);
+        const completionPct = dayMeals.length > 0 ? Math.round((completedMeals.length / dayMeals.length) * 100) : 0;
+
+        let consumedCal = 0, consumedP = 0, consumedC = 0, consumedF = 0;
+        let plannedCal = 0;
+        for (const m of dayMeals) {
+          const recipe = recipeMap.get(m.recipeId);
+          if (recipe) {
+            plannedCal += recipe.calories;
+            if (trackingMap.get(`${m.day}-${m.type}`)?.completed) {
+              consumedCal += recipe.calories;
+              consumedP += recipe.protein;
+              consumedC += recipe.carbs;
+              consumedF += recipe.fat;
+            }
+          }
+        }
+
+        dailyData.push({
+          day,
+          dayName: dayNames[day - 1],
+          completionPct,
+          completedMeals: completedMeals.length,
+          totalMeals: dayMeals.length,
+          consumedCalories: consumedCal,
+          plannedCalories: plannedCal,
+          targetCalories: dailyCalorieTarget,
+          kcalDeviation: dailyCalorieTarget > 0 ? consumedCal - dailyCalorieTarget : 0,
+          consumedProtein: consumedP,
+          consumedCarbs: consumedC,
+          consumedFat: consumedF,
+        });
+      }
+
+      // Overall compliance
+      const totalMeals = allMeals.length;
+      const totalCompleted = tracking.filter(t => t.completed).length;
+      const weeklyCompletionPct = totalMeals > 0 ? Math.round((totalCompleted / totalMeals) * 100) : 0;
+
+      // Streak
+      const dayOfWeek = new Date().getDay();
+      const currentPlanDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+      let streak = 0;
+      for (let d = currentPlanDay; d >= 1; d--) {
+        const dayMeals = allMeals.filter(m => m.day === d);
+        if (dayMeals.length === 0) break;
+        const completedCount = dayMeals.filter(m => trackingMap.get(`${m.day}-${m.type}`)?.completed).length;
+        if (completedCount >= dayMeals.length) {
+          streak++;
+        } else {
+          if (d < currentPlanDay) break;
+        }
+      }
+
+      const avgKcalDeviation = dailyCalorieTarget > 0
+        ? Math.round(dailyData.reduce((s, d) => s + d.kcalDeviation, 0) / 7)
+        : 0;
+
+      res.json({
+        hasPlan: true,
+        planName: plan.name,
+        weekly: {
+          completionPct: weeklyCompletionPct,
+          totalCompleted,
+          totalMeals,
+          dailyData,
+          avgKcalDeviation,
+          targetCalories: dailyCalorieTarget,
+          macroTargets,
+        },
+        streak,
+      });
+    } catch (err: any) {
+      log(`Insights error: ${err.message}`, "insights");
+      res.status(500).json({ message: "Error al cargar insights" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // USER SETTINGS
+  // ════════════════════════════════════════════
+  app.get("/api/settings", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const settings = await store.getUserSettings(req.userId!);
+      res.json(settings || { mealSchedule: [], waterGoalGlasses: 8, enableReminders: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener configuración" });
+    }
+  });
+
+  app.put("/api/settings", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { mealSchedule, waterGoalGlasses, enableReminders } = req.body;
+      const settings = await store.upsertUserSettings(req.userId!, {
+        mealSchedule, waterGoalGlasses, enableReminders,
+      });
+      res.json(settings);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al guardar configuración" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // WATER TRACKING
+  // ════════════════════════════════════════════
+  app.get("/api/water", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const date = (req.query.date as string) || new Date().toISOString().split("T")[0];
+      const water = await store.getWaterTracking(req.userId!, date);
+      res.json({ glasses: water?.glasses || 0 });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error" });
+    }
+  });
+
+  app.put("/api/water", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { glasses, date } = req.body;
+      const d = date || new Date().toISOString().split("T")[0];
+      const result = await store.upsertWaterTracking(req.userId!, d, glasses ?? 0);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar agua" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // AWAY FROM HOME EVENTS
+  // ════════════════════════════════════════════
+  app.post("/api/away-events", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { planId, date, day, mealType, context, chosenOption, notes } = req.body;
+      if (!context) return res.status(400).json({ message: "Contexto es requerido" });
+      const event = await store.createAwayEvent({
+        userId: req.userId!,
+        planId, date: date || new Date().toISOString().split("T")[0],
+        day, mealType, context, chosenOption, notes,
+      });
+      res.status(201).json(event);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al guardar evento" });
+    }
+  });
+
+  app.get("/api/away-events", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const date = req.query.date as string | undefined;
+      const events = await store.getAwayEventsByUser(req.userId!, date);
+      res.json(events);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener eventos" });
     }
   });
 

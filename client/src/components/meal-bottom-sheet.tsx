@@ -6,9 +6,11 @@ import {
   X, Check, ThumbsUp, ThumbsDown, RefreshCw,
   Loader2, Flame, Beef, Wheat, Droplets,
   Minus, Plus, ArrowLeft, CheckCircle2, Utensils,
+  MapPin, Lightbulb,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS } from '@shared/schema';
 
 interface MealRecipe {
   id: string;
@@ -62,12 +64,15 @@ export default function MealBottomSheet({
   const [alternatives, setAlternatives] = useState<AlternativeRecipe[]>([]);
   const [loadingAlts, setLoadingAlts] = useState(false);
   const [substituting, setSubstituting] = useState(false);
+  const [showAwayMode, setShowAwayMode] = useState(false);
+  const [savingAway, setSavingAway] = useState(false);
 
   useEffect(() => {
     setCompleted(tracking?.completed ?? false);
     setGrams(tracking?.gramsConsumed?.toString() ?? '');
     setFeedback(tracking?.feedback ?? null);
     setShowAlternatives(false);
+    setShowAwayMode(false);
     setAlternatives([]);
   }, [tracking, recipe, open]);
 
@@ -156,7 +161,25 @@ export default function MealBottomSheet({
     }
   };
 
+  const handleAwayEvent = async (context: string) => {
+    setSavingAway(true);
+    try {
+      await apiRequest('POST', '/api/away-events', {
+        planId, day, mealType, context,
+        date: new Date().toISOString().split('T')[0],
+      });
+      toast({ title: 'Registrado', description: `Comida fuera de casa: ${AWAY_CONTEXT_LABELS[context]}` });
+      setShowAwayMode(false);
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo registrar', variant: 'destructive' });
+    } finally {
+      setSavingAway(false);
+    }
+  };
+
   if (!open || !recipe) return null;
+
+  const mealTip = GENERAL_TIPS[Math.abs((day * 7 + mealType.length) % GENERAL_TIPS.length)];
 
   const mealTypeLabels: Record<string, string> = {
     Desayuno: '🌅', Almuerzo: '☀️', Cena: '🌙',
@@ -192,7 +215,7 @@ export default function MealBottomSheet({
             </Button>
           </div>
 
-          {!showAlternatives ? (
+          {!showAlternatives && !showAwayMode ? (
             <>
               <div className="flex gap-4 mb-5">
                 {recipe.image ? (
@@ -312,15 +335,60 @@ export default function MealBottomSheet({
                 </button>
               </div>
 
-              <Button
-                variant="outline"
-                className="w-full border-secondary/30 text-secondary hover:bg-secondary/10 rounded-xl h-11"
-                onClick={loadAlternatives}
-                data-testid="button-modify-meal"
-              >
-                <RefreshCw className="w-4 h-4 mr-2" />
-                Modificar comida
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  className="border-secondary/30 text-secondary hover:bg-secondary/10 rounded-xl h-11"
+                  onClick={loadAlternatives}
+                  data-testid="button-modify-meal"
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Modificar
+                </Button>
+                <Button
+                  variant="outline"
+                  className="border-cyan-500/30 text-cyan-400 hover:bg-cyan-500/10 rounded-xl h-11"
+                  onClick={() => setShowAwayMode(true)}
+                  data-testid="button-away-mode"
+                >
+                  <MapPin className="w-4 h-4 mr-2" />
+                  Fuera de casa
+                </Button>
+              </div>
+
+              <div className="mt-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
+                <div className="flex items-start gap-2">
+                  <Lightbulb className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+                  <p className="text-[11px] text-muted-foreground">{mealTip}</p>
+                </div>
+              </div>
+            </>
+          ) : showAwayMode ? (
+            <>
+              <div className="flex items-center gap-2 mb-4">
+                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setShowAwayMode(false)}>
+                  <ArrowLeft className="w-4 h-4" />
+                </Button>
+                <h3 className="font-bold text-base">Comida fuera de casa</h3>
+              </div>
+              <p className="text-sm text-muted-foreground mb-4">¿Dónde vas a comer? Registramos el contexto para ajustar recomendaciones.</p>
+              <div className="space-y-2">
+                {Object.entries(AWAY_CONTEXT_LABELS).map(([key, label]) => {
+                  const tips = AWAY_CONTEXT_TIPS[key] || [];
+                  return (
+                    <button
+                      key={key}
+                      onClick={() => handleAwayEvent(key)}
+                      disabled={savingAway}
+                      className="w-full p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/30 transition-all text-left"
+                      data-testid={`button-away-${key}`}
+                    >
+                      <div className="font-medium text-sm mb-1">{label}</div>
+                      {tips[0] && <div className="text-[10px] text-muted-foreground">{tips[0]}</div>}
+                    </button>
+                  );
+                })}
+              </div>
             </>
           ) : (
             <>

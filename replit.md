@@ -18,6 +18,15 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Added daily micronutrient totals in plan detail pages (collapsible per-day summaries)
 - 2026-02-21: Added meal bottom sheet (Wizfit-style): tap meal → bottom sheet with recipe photo, completion toggle, grams stepper, like/dislike feedback, meal substitution with smart alternatives
 - 2026-02-21: Added shopping list feature: aggregated ingredients from plan meals, checkbox persistence, copy-to-clipboard, substitution-aware, generic fallback for recipes without ingredients
+- 2026-02-21: Added "Today" home screen for B2C: daily meals checklist, macros vs targets, water tracking with visual glasses, compliance scoring, streak counter, cycle-aware tips, reminder banners
+- 2026-02-21: Added Insights/Progress page: weekly compliance %, daily completion bar chart, calorie vs target chart, macro breakdown, streak, caloric deviation
+- 2026-02-21: Added user settings system (meal schedule, water goal, reminders toggle) with dedicated settings page
+- 2026-02-21: Added water tracking per day with visual glass counter
+- 2026-02-21: Added away-from-home mode in meal bottom sheet with context registration (restaurant/trabajo/social/viaje)
+- 2026-02-21: Added contextual nutrition tips in meal bottom sheet (rotates per meal/day)
+- 2026-02-21: Enhanced profile-aware meal substitution (respects gluten-free, lactose-free, no fish/seafood, condition contraindications)
+- 2026-02-21: Updated routing: B2C home → Today page, B2B home → Dashboard; added /insights, /settings routes
+- 2026-02-21: Updated B2C bottom nav: Hoy | Progreso | Planes | Evolución | Perfil
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -55,6 +64,11 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - POST /api/b2b/clients/:clientId/plans/generate (generate plan using client's profile)
 - GET /api/b2b/clients/:clientId/check-ins (read client's check-ins)
 - GET/PATCH /api/b2b/plans/:id, POST /api/b2b/plans/:id/publish
+- GET /api/today (aggregated daily dashboard data for B2C)
+- GET /api/insights (weekly compliance analytics)
+- GET/PUT /api/settings (user meal schedule, water goal, reminders)
+- PUT /api/water (daily water tracking)
+- POST/GET /api/away-events (away-from-home meal context)
 
 ## User Preferences
 - Dark theme with neon lime (#a3e635) primary and violet (#a855f7) secondary

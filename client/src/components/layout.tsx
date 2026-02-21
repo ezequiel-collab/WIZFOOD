@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 
@@ -32,10 +32,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: Utensils, label: 'Recetas', href: '/recipes' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ] : [
-    { icon: Home, label: 'Inicio', href: '/' },
+    { icon: Home, label: 'Hoy', href: '/' },
+    { icon: BarChart3, label: 'Progreso', href: '/insights' },
     { icon: CalendarDays, label: 'Planes', href: '/plans' },
     { icon: Scale, label: 'Evolución', href: '/check-ins' },
-    { icon: Utensils, label: 'Recetas', href: '/recipes' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ];
 

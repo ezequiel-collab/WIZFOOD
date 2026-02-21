@@ -1,0 +1,513 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
+  AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
+  Clock, MapPin, ChevronRight, Lightbulb,
+} from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useLocation } from 'wouter';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+import MealBottomSheet from '@/components/meal-bottom-sheet';
+import { GENERAL_TIPS, CYCLE_PHASE_TIPS } from '@shared/schema';
+
+interface CycleInfo {
+  cycleDay: number;
+  phase: string;
+  phaseName: string;
+  daysUntilNext: number;
+  tip: string;
+}
+
+function calculateCycleInfo(lastMenstruationDate: string, cycleLength = 28): CycleInfo {
+  const lastDate = new Date(lastMenstruationDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  lastDate.setHours(0, 0, 0, 0);
+  const diffMs = today.getTime() - lastDate.getTime();
+  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const cycleDay = ((diffDays % cycleLength) + cycleLength) % cycleLength + 1;
+  const daysUntilNext = cycleLength - cycleDay + 1;
+
+  let phase: string, phaseName: string, tip: string;
+  if (cycleDay <= 5) {
+    phase = 'menstrual'; phaseName = 'Menstrual';
+    tip = 'Prioriza alimentos ricos en hierro y magnesio.';
+  } else if (cycleDay <= 13) {
+    phase = 'follicular'; phaseName = 'Folicular';
+    tip = 'Tu energía aumenta. Buen momento para variar tu alimentación.';
+  } else if (cycleDay <= 16) {
+    phase = 'ovulatory'; phaseName = 'Ovulatoria';
+    tip = 'Momento de mayor energía. Verduras frescas y fibra son ideales.';
+  } else {
+    phase = 'luteal'; phaseName = 'Lútea';
+    tip = 'Posibles antojos. Opta por grasas saludables y reduce la sal.';
+  }
+  return { cycleDay, phase, phaseName, daysUntilNext, tip };
+}
+
+const phaseColors: Record<string, { bg: string; text: string; border: string; icon: string }> = {
+  menstrual: { bg: 'bg-red-500/10', text: 'text-red-300', border: 'border-red-500/20', icon: 'text-red-400' },
+  follicular: { bg: 'bg-emerald-500/10', text: 'text-emerald-300', border: 'border-emerald-500/20', icon: 'text-emerald-400' },
+  ovulatory: { bg: 'bg-amber-500/10', text: 'text-amber-300', border: 'border-amber-500/20', icon: 'text-amber-400' },
+  luteal: { bg: 'bg-violet-500/10', text: 'text-violet-300', border: 'border-violet-500/20', icon: 'text-violet-400' },
+};
+
+const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+function getTipOfTheDay(profile: any, cycleInfo: CycleInfo | null): string {
+  if (cycleInfo) {
+    const phaseTips = CYCLE_PHASE_TIPS[cycleInfo.phase] || [];
+    if (phaseTips.length > 0) {
+      const dayIndex = new Date().getDate() % phaseTips.length;
+      return phaseTips[dayIndex];
+    }
+  }
+  const dayIndex = new Date().getDate() % GENERAL_TIPS.length;
+  return GENERAL_TIPS[dayIndex];
+}
+
+export default function TodayPage() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [selectedMeal, setSelectedMeal] = useState<any>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  const fetchToday = useCallback(async () => {
+    try {
+      const res = await apiRequest('GET', '/api/today');
+      const d = await res.json();
+      setData(d);
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los datos.' });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (user) fetchToday();
+  }, [user, fetchToday]);
+
+  const handleWaterChange = async (delta: number) => {
+    if (!data) return;
+    const newGlasses = Math.max(0, (data.water?.glasses || 0) + delta);
+    setData({ ...data, water: { ...data.water, glasses: newGlasses } });
+    try {
+      await apiRequest('PUT', '/api/water', { glasses: newGlasses });
+    } catch {}
+  };
+
+  const handleTrackingUpdated = (day: number, mealType: string, tracking: any) => {
+    if (!data) return;
+    setData({
+      ...data,
+      todayMeals: data.todayMeals.map((m: any) =>
+        m.day === day && m.type === mealType ? { ...m, tracking } : m
+      ),
+    });
+    if (selectedMeal && selectedMeal.day === day && selectedMeal.type === mealType) {
+      setSelectedMeal({ ...selectedMeal, tracking });
+    }
+    setTimeout(fetchToday, 500);
+  };
+
+  const handlePlanUpdated = () => {
+    fetchToday();
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Cargando tu día...</p>
+      </div>
+    );
+  }
+
+  const profile = data?.profile;
+  const plan = data?.plan;
+  const todayMeals = data?.todayMeals || [];
+  const targets = data?.dailyTargets;
+  const consumed = data?.consumed || { calories: 0, protein: 0, carbs: 0, fat: 0 };
+  const water = data?.water || { glasses: 0, goal: 8 };
+  const compliance = data?.compliance;
+  const settings = data?.settings;
+
+  const showCycleCard = profile?.sex === 'F' && !profile?.noMenstruo && profile?.lastMenstruationDate;
+  const cycleInfo = showCycleCard ? calculateCycleInfo(profile.lastMenstruationDate) : null;
+  const colors = cycleInfo ? phaseColors[cycleInfo.phase] : null;
+
+  const tip = getTipOfTheDay(profile, cycleInfo);
+
+  const calPct = targets?.calories ? Math.min(100, Math.round((consumed.calories / targets.calories) * 100)) : 0;
+  const proteinPct = targets?.proteinG ? Math.min(100, Math.round((consumed.protein / targets.proteinG) * 100)) : 0;
+  const carbsPct = targets?.carbsG ? Math.min(100, Math.round((consumed.carbs / targets.carbsG) * 100)) : 0;
+  const fatPct = targets?.fatG ? Math.min(100, Math.round((consumed.fat / targets.fatG) * 100)) : 0;
+
+  const waterPct = water.goal > 0 ? Math.min(100, Math.round((water.glasses / water.goal) * 100)) : 0;
+
+  const todayName = dayNames[new Date().getDay()];
+
+  // Reminder banner
+  let reminderBanner: string | null = null;
+  if (settings?.enableReminders && settings?.mealSchedule?.length > 0) {
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+    for (const entry of settings.mealSchedule) {
+      const [h, m] = entry.time.split(':').map(Number);
+      const mealMinutes = h * 60 + m;
+      const diff = mealMinutes - currentMinutes;
+      if (diff > 0 && diff <= 30) {
+        const completedMeal = todayMeals.find((tm: any) => tm.type === entry.mealType && tm.tracking?.completed);
+        if (!completedMeal) {
+          reminderBanner = `${entry.mealType} en ${diff} minutos`;
+          break;
+        }
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
+      <div className="space-y-1">
+        <h2 className="text-2xl font-bold tracking-tight" data-testid="text-greeting">Hola, {user?.name} 👋</h2>
+        <p className="text-muted-foreground text-sm">{todayName} · Tu día nutricional</p>
+      </div>
+
+      {!user?.profileComplete && (
+        <Card className="glass-card border-none bg-destructive/10 border border-destructive/20" data-testid="card-incomplete-profile">
+          <CardContent className="p-4 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-destructive mb-1">Perfil Incompleto</p>
+              <p className="text-xs text-muted-foreground mb-3">
+                Completa tus datos para generar planes personalizados y ver tu progreso.
+              </p>
+              <Button
+                size="sm"
+                className="bg-destructive hover:bg-destructive/90 text-white rounded-xl"
+                onClick={() => setLocation('/profile')}
+                data-testid="button-complete-profile"
+              >
+                Completar Perfil
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {reminderBanner && (
+        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20 animate-in fade-in" data-testid="card-reminder">
+          <CardContent className="p-3 flex items-center gap-3">
+            <Clock className="w-5 h-5 text-amber-400 shrink-0" />
+            <p className="text-sm text-amber-300 font-medium">{reminderBanner}</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {cycleInfo && colors && (
+        <Card className={`glass-card border-none ${colors.bg} border ${colors.border}`} data-testid="card-menstrual-cycle">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <CalendarHeart size={18} className={colors.icon} />
+                <span className={`font-semibold text-sm ${colors.text}`}>Tu Ciclo</span>
+              </div>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button className="p-1 rounded-full hover:bg-white/5"><Info size={14} className="text-muted-foreground" /></button>
+                </TooltipTrigger>
+                <TooltipContent side="left" className="max-w-[240px] text-xs">
+                  <p>{cycleInfo.tip}</p>
+                  <p className="mt-1 opacity-70">Guía general, no sustituye consejo médico.</p>
+                </TooltipContent>
+              </Tooltip>
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div className={`text-xl font-bold ${colors.text}`} data-testid="text-cycle-day">{cycleInfo.cycleDay}</div>
+                <div className="text-[10px] text-muted-foreground">Día</div>
+              </div>
+              <div>
+                <div className={`text-sm font-bold ${colors.text}`} data-testid="text-cycle-phase">{cycleInfo.phaseName}</div>
+                <div className="text-[10px] text-muted-foreground">Etapa</div>
+              </div>
+              <div>
+                <div className={`text-xl font-bold ${colors.text}`}>{cycleInfo.daysUntilNext}</div>
+                <div className="text-[10px] text-muted-foreground">Restantes</div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {compliance && (
+        <Card className="glass-card border-none" data-testid="card-compliance">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-amber-400" />
+                <span className="font-semibold text-sm">Cumplimiento de hoy</span>
+              </div>
+              <Button variant="link" className="text-primary text-xs p-0 h-auto" onClick={() => setLocation('/insights')}>
+                Ver más <ChevronRight className="w-3 h-3 ml-1" />
+              </Button>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="relative w-16 h-16">
+                <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4" className="text-white/5" />
+                  <circle cx="32" cy="32" r="28" fill="none" stroke="currentColor" strokeWidth="4"
+                    className="text-primary" strokeDasharray={`${compliance.todayPct * 1.76} 176`} strokeLinecap="round" />
+                </svg>
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="text-sm font-bold" data-testid="text-today-pct">{compliance.todayPct}%</span>
+                </div>
+              </div>
+              <div className="flex-1 space-y-1">
+                <div className="text-sm">
+                  <span className="font-bold text-primary">{compliance.todayCompletedCount}</span>
+                  <span className="text-muted-foreground">/{compliance.todayTotalCount} comidas</span>
+                </div>
+                {compliance.streak > 0 && (
+                  <div className="flex items-center gap-1 text-xs text-amber-400">
+                    <TrendingUp className="w-3 h-3" />
+                    <span data-testid="text-streak">{compliance.streak} día{compliance.streak > 1 ? 's' : ''} de racha</span>
+                  </div>
+                )}
+                <div className="text-xs text-muted-foreground">
+                  Semanal: {compliance.completionPct}%
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {targets && (
+        <div className="grid grid-cols-2 gap-3" data-testid="section-macros">
+          <Card className="glass-card border-none bg-primary/5">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Flame className="w-4 h-4 text-orange-400" />
+                <span className="text-xs font-medium text-muted-foreground">Calorías</span>
+              </div>
+              <div className="text-xl font-bold" data-testid="text-consumed-cal">{consumed.calories}</div>
+              <div className="text-[10px] text-muted-foreground">de {targets.calories} kcal</div>
+              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${calPct}%` }} />
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="glass-card border-none bg-secondary/5">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Beef className="w-4 h-4 text-red-400" />
+                <span className="text-xs font-medium text-muted-foreground">Proteína</span>
+              </div>
+              <div className="text-xl font-bold" data-testid="text-consumed-protein">{consumed.protein}g</div>
+              <div className="text-[10px] text-muted-foreground">de {targets.proteinG || '—'}g</div>
+              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-full bg-secondary rounded-full transition-all duration-500" style={{ width: `${proteinPct}%` }} />
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="glass-card border-none">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Wheat className="w-4 h-4 text-yellow-400" />
+                <span className="text-xs font-medium text-muted-foreground">Carbos</span>
+              </div>
+              <div className="text-lg font-bold">{consumed.carbs}g</div>
+              <div className="text-[10px] text-muted-foreground">de {targets.carbsG || '—'}g</div>
+              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-full bg-yellow-400 rounded-full transition-all duration-500" style={{ width: `${carbsPct}%` }} />
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="glass-card border-none">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Droplets className="w-4 h-4 text-blue-400" />
+                <span className="text-xs font-medium text-muted-foreground">Grasas</span>
+              </div>
+              <div className="text-lg font-bold">{consumed.fat}g</div>
+              <div className="text-[10px] text-muted-foreground">de {targets.fatG || '—'}g</div>
+              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-full bg-blue-400 rounded-full transition-all duration-500" style={{ width: `${fatPct}%` }} />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      <Card className="glass-card border-none" data-testid="card-water">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Droplet className="w-4 h-4 text-cyan-400" />
+              <span className="font-semibold text-sm">Agua</span>
+            </div>
+            <span className="text-xs text-muted-foreground">{water.glasses}/{water.goal} vasos</span>
+          </div>
+          <div className="h-2 bg-white/5 rounded-full overflow-hidden mb-3">
+            <div className="h-full bg-cyan-400 rounded-full transition-all duration-500" style={{ width: `${waterPct}%` }} />
+          </div>
+          <div className="flex items-center justify-center gap-4">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-10 w-10 rounded-xl bg-white/5 hover:bg-white/10"
+              onClick={() => handleWaterChange(-1)}
+              data-testid="button-water-minus"
+            >
+              <Minus className="w-4 h-4" />
+            </Button>
+            <div className="flex items-center gap-1">
+              {Array.from({ length: Math.min(water.goal, 12) }).map((_, i) => (
+                <div
+                  key={i}
+                  className={`w-3 h-6 rounded-sm transition-all duration-300 ${
+                    i < water.glasses ? 'bg-cyan-400' : 'bg-white/5'
+                  }`}
+                />
+              ))}
+            </div>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-10 w-10 rounded-xl bg-white/5 hover:bg-white/10"
+              onClick={() => handleWaterChange(1)}
+              data-testid="button-water-plus"
+            >
+              <Plus className="w-4 h-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {plan ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-semibold text-sm flex items-center gap-2">
+              <span>Comidas de hoy</span>
+              <span className="text-xs text-muted-foreground font-normal">· {plan.name}</span>
+            </h3>
+            <Button variant="link" className="text-primary text-xs p-0 h-auto" onClick={() => setLocation(`/plans/${plan.id}`)}>
+              Ver plan completo
+            </Button>
+          </div>
+
+          {todayMeals.length === 0 ? (
+            <Card className="glass-card border-none">
+              <CardContent className="p-4 text-center text-muted-foreground text-sm">
+                No hay comidas planificadas para hoy.
+              </CardContent>
+            </Card>
+          ) : (
+            todayMeals.map((meal: any, idx: number) => {
+              const isCompleted = meal.tracking?.completed;
+              return (
+                <Card
+                  key={idx}
+                  className={`glass-card border-none cursor-pointer transition-all active:scale-[0.98] ${
+                    isCompleted ? 'ring-1 ring-primary/30' : ''
+                  }`}
+                  onClick={() => { setSelectedMeal(meal); setSheetOpen(true); }}
+                  data-testid={`card-today-meal-${idx}`}
+                >
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        isCompleted ? 'bg-primary/20' : 'bg-white/5'
+                      }`}>
+                        {isCompleted ? (
+                          <CheckCircle2 className="w-5 h-5 text-primary" />
+                        ) : (
+                          <div className="w-5 h-5 rounded-full border-2 border-white/20" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <span className="text-[10px] uppercase tracking-wider text-primary font-bold">{meal.type}</span>
+                          {meal.tracking?.feedback === 'like' && <ThumbsUp className="w-3 h-3 text-green-400" />}
+                          {meal.tracking?.feedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
+                          {meal.originalRecipeId && (
+                            <span className="text-[9px] bg-secondary/15 text-secondary px-1.5 py-0.5 rounded-full">sustituido</span>
+                          )}
+                        </div>
+                        <div className="font-medium text-sm truncate">{meal.recipe?.name || 'Sin receta'}</div>
+                        {meal.recipe && (
+                          <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
+                            <span>{meal.recipe.calories} kcal</span>
+                            <span>P:{meal.recipe.protein}g</span>
+                            <span>C:{meal.recipe.carbs}g</span>
+                            <span>G:{meal.recipe.fat}g</span>
+                          </div>
+                        )}
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      ) : (
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 text-center space-y-3">
+            <p className="text-muted-foreground text-sm">
+              {user?.profileComplete
+                ? 'Aún no tienes un plan nutricional.'
+                : 'Completa tu perfil para generar un plan.'}
+            </p>
+            <Button
+              className="rounded-xl bg-primary hover:bg-primary/90"
+              onClick={() => setLocation(user?.profileComplete ? '/plans' : '/profile')}
+              data-testid="button-generate-plan"
+            >
+              {user?.profileComplete ? 'Generar mi primer plan' : 'Completar Perfil'}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="glass-card border-none bg-primary/5" data-testid="card-tip">
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <Lightbulb className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs text-foreground/90">{tip}</p>
+              <p className="text-[10px] text-muted-foreground mt-1">Información general, no sustituye asesoría profesional.</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {plan && (
+        <MealBottomSheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          planId={plan.id}
+          day={selectedMeal?.day ?? 0}
+          mealType={selectedMeal?.type ?? ''}
+          recipe={selectedMeal?.recipe ?? null}
+          tracking={selectedMeal?.tracking ?? null}
+          originalRecipeId={selectedMeal?.originalRecipeId}
+          onPlanUpdated={handlePlanUpdated}
+          onTrackingUpdated={handleTrackingUpdated}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,16 +1,17 @@
 import { db } from "./db";
-import { eq, and, inArray, not } from "drizzle-orm";
+import { eq, and, inArray, not, desc } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
-  mealTracking, shoppingListItems,
+  mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
   type MealTracking, type InsertMealTracking,
   type PasswordResetToken, type RecipeMicronutrients,
-  type ShoppingListItem,
+  type ShoppingListItem, type UserSettings, type WaterTracking,
+  type AwayEvent, type MealScheduleEntry,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -355,4 +356,92 @@ export async function toggleShoppingListItem(planId: string, userId: string, ite
 export async function clearShoppingList(planId: string, userId: string): Promise<void> {
   await db.delete(shoppingListItems)
     .where(and(eq(shoppingListItems.planId, planId), eq(shoppingListItems.userId, userId)));
+}
+
+// ─── USER SETTINGS ───
+export async function getUserSettings(userId: string): Promise<UserSettings | undefined> {
+  const [settings] = await db.select().from(userSettings).where(eq(userSettings.userId, userId));
+  return settings;
+}
+
+export async function upsertUserSettings(userId: string, data: {
+  mealSchedule?: MealScheduleEntry[];
+  waterGoalGlasses?: number;
+  enableReminders?: boolean;
+}): Promise<UserSettings> {
+  const existing = await getUserSettings(userId);
+  if (existing) {
+    const updates: any = {};
+    if (data.mealSchedule !== undefined) updates.mealSchedule = data.mealSchedule;
+    if (data.waterGoalGlasses !== undefined) updates.waterGoalGlasses = data.waterGoalGlasses;
+    if (data.enableReminders !== undefined) updates.enableReminders = data.enableReminders;
+    const [updated] = await db.update(userSettings).set(updates).where(eq(userSettings.userId, userId)).returning();
+    return updated;
+  }
+  const [created] = await db.insert(userSettings).values({
+    userId,
+    mealSchedule: data.mealSchedule || [],
+    waterGoalGlasses: data.waterGoalGlasses ?? 8,
+    enableReminders: data.enableReminders ?? true,
+  }).returning();
+  return created;
+}
+
+// ─── WATER TRACKING ───
+export async function getWaterTracking(userId: string, date: string): Promise<WaterTracking | undefined> {
+  const [entry] = await db.select().from(waterTracking)
+    .where(and(eq(waterTracking.userId, userId), eq(waterTracking.date, date)));
+  return entry;
+}
+
+export async function upsertWaterTracking(userId: string, date: string, glasses: number): Promise<WaterTracking> {
+  const existing = await getWaterTracking(userId, date);
+  if (existing) {
+    const [updated] = await db.update(waterTracking).set({ glasses })
+      .where(eq(waterTracking.id, existing.id)).returning();
+    return updated;
+  }
+  const [created] = await db.insert(waterTracking).values({ userId, date, glasses }).returning();
+  return created;
+}
+
+// ─── AWAY EVENTS ───
+export async function createAwayEvent(data: {
+  userId: string; planId?: string; date: string; day?: number;
+  mealType?: string; context: string; chosenOption?: string; notes?: string;
+}): Promise<AwayEvent> {
+  const [event] = await db.insert(awayEvents).values({
+    userId: data.userId,
+    planId: data.planId || null,
+    date: data.date,
+    day: data.day || null,
+    mealType: data.mealType || null,
+    context: data.context,
+    chosenOption: data.chosenOption || null,
+    notes: data.notes || null,
+  }).returning();
+  return event;
+}
+
+export async function getAwayEventsByUser(userId: string, date?: string): Promise<AwayEvent[]> {
+  if (date) {
+    return db.select().from(awayEvents)
+      .where(and(eq(awayEvents.userId, userId), eq(awayEvents.date, date)));
+  }
+  return db.select().from(awayEvents).where(eq(awayEvents.userId, userId));
+}
+
+// ─── COMPLIANCE / SCORING HELPERS ───
+export async function getActivePlanForUser(userId: string) {
+  const userPlans = await db.select().from(plans)
+    .where(eq(plans.userId, userId));
+  if (userPlans.length === 0) return null;
+  const sorted = userPlans.sort((a, b) =>
+    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+  return sorted[0];
+}
+
+export async function getAllMealTrackingForUser(userId: string): Promise<MealTracking[]> {
+  return db.select().from(mealTracking).where(eq(mealTracking.userId, userId));
 }
