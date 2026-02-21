@@ -43,6 +43,12 @@ export default function Profile() {
     goal: 'LOSE_WEIGHT',
     dietStyle: 'ANY',
     macroType: 'BALANCED',
+    mealsPerDay: '3',
+    bmrKcal: '',
+    calorieTargetKcal: '',
+    proteinPct: '',
+    carbsPct: '',
+    fatPct: '',
     conditions: [] as string[]
   });
 
@@ -67,6 +73,12 @@ export default function Profile() {
             goal: profileData.goal || 'LOSE_WEIGHT',
             dietStyle: profileData.dietStyle || 'ANY',
             macroType: profileData.macroType || 'BALANCED',
+            mealsPerDay: String(profileData.mealsPerDay || '3'),
+            bmrKcal: profileData.bmrKcal ? String(profileData.bmrKcal) : '',
+            calorieTargetKcal: profileData.calorieTargetKcal ? String(profileData.calorieTargetKcal) : '',
+            proteinPct: profileData.proteinPct != null ? String(profileData.proteinPct) : '',
+            carbsPct: profileData.carbsPct != null ? String(profileData.carbsPct) : '',
+            fatPct: profileData.fatPct != null ? String(profileData.fatPct) : '',
             conditions: profileData.conditions || [],
           });
         }
@@ -86,7 +98,17 @@ export default function Profile() {
     fetchData();
   }, []);
 
+  const macroSum = (formData.proteinPct ? Number(formData.proteinPct) : 0) +
+    (formData.carbsPct ? Number(formData.carbsPct) : 0) +
+    (formData.fatPct ? Number(formData.fatPct) : 0);
+  const hasMacros = formData.proteinPct || formData.carbsPct || formData.fatPct;
+  const macroValid = !hasMacros || macroSum === 100;
+
   const handleSave = async () => {
+    if (hasMacros && macroSum !== 100) {
+      toast({ variant: 'destructive', title: 'Error', description: `Los porcentajes de macros deben sumar 100% (actual: ${macroSum}%)` });
+      return;
+    }
     setSaving(true);
     try {
       await apiRequest('POST', '/api/profile', {
@@ -98,6 +120,12 @@ export default function Profile() {
         goal: formData.goal,
         dietStyle: 'ANY',
         macroType: formData.macroType,
+        mealsPerDay: Number(formData.mealsPerDay) || 3,
+        bmrKcal: formData.bmrKcal ? Number(formData.bmrKcal) : null,
+        calorieTargetKcal: formData.calorieTargetKcal ? Number(formData.calorieTargetKcal) : null,
+        proteinPct: formData.proteinPct ? Number(formData.proteinPct) : null,
+        carbsPct: formData.carbsPct ? Number(formData.carbsPct) : null,
+        fatPct: formData.fatPct ? Number(formData.fatPct) : null,
         conditions: formData.conditions,
       });
       updateProfile({ profileComplete: true });
@@ -108,7 +136,7 @@ export default function Profile() {
         className: "bg-primary border-primary text-primary-foreground",
       });
     } catch (err: any) {
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar el perfil.' });
+      toast({ variant: 'destructive', title: 'Error', description: err?.message || 'No se pudo guardar el perfil.' });
     } finally {
       setSaving(false);
     }
@@ -245,6 +273,118 @@ export default function Profile() {
               </SelectContent>
             </Select>
           </div>
+
+          <div className="space-y-2">
+            <Label>Nivel de Actividad</Label>
+            <Select value={formData.activityLevel} onValueChange={v => setFormData({...formData, activityLevel: v})}>
+              <SelectTrigger className="bg-background/50 border-white/10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="SEDENTARY">Sedentario</SelectItem>
+                <SelectItem value="LIGHT">Ligero</SelectItem>
+                <SelectItem value="MODERATE">Moderado</SelectItem>
+                <SelectItem value="ACTIVE">Activo</SelectItem>
+                <SelectItem value="VERY_ACTIVE">Muy Activo</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label>Comidas por Día</Label>
+            <Select value={formData.mealsPerDay} onValueChange={v => setFormData({...formData, mealsPerDay: v})}>
+              <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-meals-per-day">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="3">3 (Desayuno, Almuerzo, Cena)</SelectItem>
+                <SelectItem value="4">4 (+Merienda)</SelectItem>
+                <SelectItem value="5">5 (+Merienda, Snack)</SelectItem>
+                <SelectItem value="6">6 (+Merienda, Snack, Colación)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="glass-card border-none">
+        <CardHeader>
+          <CardTitle>Ajustes Calóricos y Macros</CardTitle>
+          <CardDescription>Opcional: personaliza calorías y distribución de macronutrientes</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label>BMR Manual (kcal)</Label>
+              <Input
+                type="number"
+                value={formData.bmrKcal}
+                onChange={e => setFormData({...formData, bmrKcal: e.target.value})}
+                placeholder="Auto si vacío"
+                className="bg-background/50 border-white/10"
+                data-testid="input-bmr"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Calorías Objetivo (kcal)</Label>
+              <Input
+                type="number"
+                value={formData.calorieTargetKcal}
+                onChange={e => setFormData({...formData, calorieTargetKcal: e.target.value})}
+                placeholder="Auto si vacío"
+                className="bg-background/50 border-white/10"
+                data-testid="input-calorie-target"
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">Si dejas estos campos vacíos, el sistema calculará automáticamente usando tus datos biométricos.</p>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-2">
+              <Label>Proteína %</Label>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.proteinPct}
+                onChange={e => setFormData({...formData, proteinPct: e.target.value})}
+                placeholder="30"
+                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                data-testid="input-protein-pct"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Carbos %</Label>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.carbsPct}
+                onChange={e => setFormData({...formData, carbsPct: e.target.value})}
+                placeholder="40"
+                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                data-testid="input-carbs-pct"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Grasas %</Label>
+              <Input
+                type="number"
+                min="0"
+                max="100"
+                value={formData.fatPct}
+                onChange={e => setFormData({...formData, fatPct: e.target.value})}
+                placeholder="30"
+                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                data-testid="input-fat-pct"
+              />
+            </div>
+          </div>
+          {hasMacros && (
+            <p className={`text-xs font-medium ${macroValid ? 'text-primary' : 'text-red-400'}`}>
+              Total: {macroSum}% {macroValid ? '(correcto)' : '(debe sumar 100%)'}
+            </p>
+          )}
 
           <div className="space-y-3">
             <Label>Patologías / Contraindicaciones</Label>

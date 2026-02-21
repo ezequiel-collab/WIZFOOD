@@ -39,6 +39,12 @@ export default function ClientDetail() {
     age: '', sex: 'M', height: '', weight: '',
     activityLevel: 'MODERATE', goal: 'LOSE_WEIGHT',
     dietStyle: 'ANY', macroType: 'BALANCED',
+    mealsPerDay: '3',
+    bmrKcal: '',
+    calorieTargetKcal: '',
+    proteinPct: '',
+    carbsPct: '',
+    fatPct: '',
     restrictions: '' as string,
     allergies: '' as string,
     conditions: [] as string[],
@@ -84,6 +90,12 @@ export default function ClientDetail() {
             goal: profileInfo.goal || 'LOSE_WEIGHT',
             dietStyle: profileInfo.dietStyle || 'ANY',
             macroType: profileInfo.macroType || 'BALANCED',
+            mealsPerDay: String(profileInfo.mealsPerDay || '3'),
+            bmrKcal: profileInfo.bmrKcal ? String(profileInfo.bmrKcal) : '',
+            calorieTargetKcal: profileInfo.calorieTargetKcal ? String(profileInfo.calorieTargetKcal) : '',
+            proteinPct: profileInfo.proteinPct != null ? String(profileInfo.proteinPct) : '',
+            carbsPct: profileInfo.carbsPct != null ? String(profileInfo.carbsPct) : '',
+            fatPct: profileInfo.fatPct != null ? String(profileInfo.fatPct) : '',
             restrictions: Array.isArray(profileInfo.restrictions) ? profileInfo.restrictions.join(', ') : '',
             allergies: Array.isArray(profileInfo.allergies) ? profileInfo.allergies.join(', ') : '',
             conditions: profileInfo.conditions || [],
@@ -131,6 +143,12 @@ export default function ClientDetail() {
           goal: profileData.goal,
           dietStyle: profileData.dietStyle,
           macroType: profileData.macroType,
+          mealsPerDay: Number(profileData.mealsPerDay) || 3,
+          bmrKcal: profileData.bmrKcal ? Number(profileData.bmrKcal) : null,
+          calorieTargetKcal: profileData.calorieTargetKcal ? Number(profileData.calorieTargetKcal) : null,
+          proteinPct: profileData.proteinPct ? Number(profileData.proteinPct) : null,
+          carbsPct: profileData.carbsPct ? Number(profileData.carbsPct) : null,
+          fatPct: profileData.fatPct ? Number(profileData.fatPct) : null,
           restrictions: profileData.restrictions ? profileData.restrictions.split(',').map(s => s.trim()).filter(Boolean) : [],
           allergies: profileData.allergies ? profileData.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
           conditions: profileData.conditions,
@@ -334,6 +352,97 @@ export default function ClientDetail() {
                     <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Comidas por Día</Label>
+                <Select value={profileData.mealsPerDay} onValueChange={v => setProfileData({ ...profileData, mealsPerDay: v })}>
+                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-client-meals-per-day">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="3">3 (Desayuno, Almuerzo, Cena)</SelectItem>
+                    <SelectItem value="4">4 (+Merienda)</SelectItem>
+                    <SelectItem value="5">5 (+Merienda, Snack)</SelectItem>
+                    <SelectItem value="6">6 (+Merienda, Snack, Colación)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Ajustes Calóricos y Macros</CardTitle>
+              <CardDescription>Opcional: personaliza calorías y distribución de macronutrientes</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>BMR Manual (kcal)</Label>
+                  <Input
+                    type="number"
+                    value={profileData.bmrKcal}
+                    onChange={e => setProfileData({ ...profileData, bmrKcal: e.target.value })}
+                    placeholder="Auto si vacío"
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-bmr"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Calorías Objetivo (kcal)</Label>
+                  <Input
+                    type="number"
+                    value={profileData.calorieTargetKcal}
+                    onChange={e => setProfileData({ ...profileData, calorieTargetKcal: e.target.value })}
+                    placeholder="Auto si vacío"
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-calorie-target"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">Si dejas estos campos vacíos, el sistema calculará automáticamente.</p>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="space-y-2">
+                  <Label>Proteína %</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={profileData.proteinPct}
+                    onChange={e => setProfileData({ ...profileData, proteinPct: e.target.value })}
+                    placeholder="30"
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-protein-pct"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Carbos %</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={profileData.carbsPct}
+                    onChange={e => setProfileData({ ...profileData, carbsPct: e.target.value })}
+                    placeholder="40"
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-carbs-pct"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Grasas %</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={profileData.fatPct}
+                    onChange={e => setProfileData({ ...profileData, fatPct: e.target.value })}
+                    placeholder="30"
+                    className="bg-background/50 border-white/10"
+                    data-testid="input-client-fat-pct"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
