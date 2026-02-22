@@ -46,14 +46,21 @@ export default function RecipesPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [recipesRes, conditionsRes] = await Promise.all([
+        const [recipesRes, conditionsRes, profileRes] = await Promise.all([
           apiRequest('GET', '/api/recipes'),
           apiRequest('GET', '/api/conditions'),
+          apiRequest('GET', '/api/profile').catch(() => null),
         ]);
         const recipesData = await recipesRes.json();
         const conditionsData = await conditionsRes.json();
         setRecipes(recipesData);
         setConditions(conditionsData);
+        if (profileRes) {
+          const profileData = await profileRes.json();
+          if (profileData?.country && profileData.country !== 'GLOBAL') {
+            setCountryFilter(profileData.country);
+          }
+        }
       } catch (err: any) {
         toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar las recetas.' });
       } finally {
