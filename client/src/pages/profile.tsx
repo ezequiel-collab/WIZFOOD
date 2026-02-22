@@ -58,6 +58,12 @@ export default function Profile() {
     waistCm: '',
     hipCm: '',
     country: '',
+    noPork: false,
+    noRedMeat: false,
+    noLegumes: false,
+    mate: false,
+    spicy: true,
+    kosherRequired: false,
   });
 
   useEffect(() => {
@@ -95,6 +101,12 @@ export default function Profile() {
             waistCm: profileData.waistCm != null ? String(profileData.waistCm) : '',
             hipCm: profileData.hipCm != null ? String(profileData.hipCm) : '',
             country: profileData.country || '',
+            noPork: !!profileData.noPork,
+            noRedMeat: !!profileData.noRedMeat,
+            noLegumes: !!profileData.noLegumes,
+            mate: !!profileData.mate,
+            spicy: profileData.spicy !== false,
+            kosherRequired: !!profileData.kosherRequired,
           });
         }
       } catch (err: any) {
@@ -149,6 +161,12 @@ export default function Profile() {
         waistCm: formData.waistCm ? Number(formData.waistCm) : null,
         hipCm: formData.hipCm ? Number(formData.hipCm) : null,
         country: formData.country || null,
+        noPork: formData.noPork,
+        noRedMeat: formData.noRedMeat,
+        noLegumes: formData.noLegumes,
+        mate: formData.mate,
+        spicy: formData.spicy,
+        kosherRequired: formData.kosherRequired,
       });
       updateProfile({ profileComplete: true });
       
@@ -556,6 +574,32 @@ export default function Profile() {
               Las recetas marcadas como contraindicadas para estas patologías serán excluidas del generador de planes.
             </p>
           </div>
+
+          <Card className="bg-white/5 border-white/10">
+            <CardContent className="p-4 space-y-3">
+              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Preferencias culturales</h3>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { key: 'noPork', label: 'No cerdo' },
+                  { key: 'noRedMeat', label: 'No carne roja' },
+                  { key: 'noLegumes', label: 'No legumbres' },
+                  { key: 'mate', label: 'Consumo mate' },
+                  { key: 'spicy', label: 'Acepto picante' },
+                  { key: 'kosherRequired', label: 'Kosher' },
+                ].map(pref => (
+                  <label key={pref.key} className="flex items-center gap-2 cursor-pointer" data-testid={`checkbox-${pref.key}`}>
+                    <input
+                      type="checkbox"
+                      checked={(formData as any)[pref.key] || false}
+                      onChange={e => setFormData(f => ({ ...f, [pref.key]: e.target.checked }))}
+                      className="w-4 h-4 rounded border-white/20 bg-white/5 accent-lime-400"
+                    />
+                    <span className="text-sm">{pref.label}</span>
+                  </label>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
 
           <Button 
             onClick={handleSave} 

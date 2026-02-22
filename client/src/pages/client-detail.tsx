@@ -56,6 +56,12 @@ export default function ClientDetail() {
     waistCm: '',
     hipCm: '',
     country: '',
+    noPork: false,
+    noRedMeat: false,
+    noLegumes: false,
+    mate: false,
+    spicy: true,
+    kosherRequired: false,
   });
 
   useEffect(() => {
@@ -114,6 +120,12 @@ export default function ClientDetail() {
             waistCm: profileInfo.waistCm != null ? String(profileInfo.waistCm) : '',
             hipCm: profileInfo.hipCm != null ? String(profileInfo.hipCm) : '',
             country: profileInfo.country || '',
+            noPork: !!profileInfo.noPork,
+            noRedMeat: !!profileInfo.noRedMeat,
+            noLegumes: !!profileInfo.noLegumes,
+            mate: !!profileInfo.mate,
+            spicy: profileInfo.spicy !== false,
+            kosherRequired: !!profileInfo.kosherRequired,
           });
         }
       } catch (err: any) {
@@ -174,6 +186,12 @@ export default function ClientDetail() {
         waistCm: profileData.waistCm ? Number(profileData.waistCm) : null,
         hipCm: profileData.hipCm ? Number(profileData.hipCm) : null,
         country: profileData.country || null,
+        noPork: profileData.noPork,
+        noRedMeat: profileData.noRedMeat,
+        noLegumes: profileData.noLegumes,
+        mate: profileData.mate,
+        spicy: profileData.spicy,
+        kosherRequired: profileData.kosherRequired,
       });
 
       const reloadRes = await apiRequest('GET', `/api/b2b/clients/${id}/profile`);
@@ -204,6 +222,12 @@ export default function ClientDetail() {
           waistCm: reloaded.waistCm != null ? String(reloaded.waistCm) : '',
           hipCm: reloaded.hipCm != null ? String(reloaded.hipCm) : '',
           country: reloaded.country || '',
+          noPork: !!reloaded.noPork,
+          noRedMeat: !!reloaded.noRedMeat,
+          noLegumes: !!reloaded.noLegumes,
+          mate: !!reloaded.mate,
+          spicy: reloaded.spicy !== false,
+          kosherRequired: !!reloaded.kosherRequired,
         });
       }
 
@@ -670,6 +694,35 @@ export default function ClientDetail() {
                     </div>
                   ))}
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle>Preferencias Culturales</CardTitle>
+              <CardDescription>Restricciones y preferencias culturales del paciente</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { key: 'noPork', label: 'No cerdo' },
+                  { key: 'noRedMeat', label: 'No carne roja' },
+                  { key: 'noLegumes', label: 'No legumbres' },
+                  { key: 'mate', label: 'Consumo mate' },
+                  { key: 'spicy', label: 'Acepto picante' },
+                  { key: 'kosherRequired', label: 'Kosher' },
+                ].map(pref => (
+                  <label key={pref.key} className="flex items-center gap-2 cursor-pointer" data-testid={`checkbox-client-${pref.key}`}>
+                    <input
+                      type="checkbox"
+                      checked={(profileData as any)?.[pref.key] || false}
+                      onChange={e => setProfileData(prev => ({ ...prev, [pref.key]: e.target.checked }))}
+                      className="w-4 h-4 rounded border-white/20 bg-white/5 accent-lime-400"
+                    />
+                    <span className="text-sm">{pref.label}</span>
+                  </label>
+                ))}
               </div>
             </CardContent>
           </Card>

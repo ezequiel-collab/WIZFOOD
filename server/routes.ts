@@ -5,6 +5,28 @@ import { authMiddleware, requireRole, hashPassword, comparePassword, generateTok
 import * as store from "./storage";
 import { log } from "./index";
 
+function getCulturalExclusions(profile: any): { tag: string; reason: string }[] {
+  const exclusions: { tag: string; reason: string }[] = [];
+  if (profile?.noPork) exclusions.push({ tag: 'pork', reason: 'No cerdo' });
+  if (profile?.noRedMeat) exclusions.push({ tag: 'redMeat', reason: 'No carne roja' });
+  if (profile?.noLegumes) exclusions.push({ tag: 'legumes', reason: 'No legumbres' });
+  if (profile?.spicy === false) exclusions.push({ tag: 'spicy', reason: 'Sin picante' });
+  if (profile?.kosherRequired) exclusions.push({ tag: '_kosherRequired', reason: 'Kosher' });
+  return exclusions;
+}
+
+function recipeViolatesPrefs(recipe: any, exclusions: { tag: string; reason: string }[]): string | null {
+  const tags = (recipe.tags || {}) as Record<string, boolean>;
+  for (const ex of exclusions) {
+    if (ex.tag === '_kosherRequired') {
+      if (!tags.isKosher) return ex.reason;
+    } else {
+      if (tags[ex.tag]) return ex.reason;
+    }
+  }
+  return null;
+}
+
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const RATE_LIMIT_MAX = 5;
@@ -453,6 +475,15 @@ export async function registerRoutes(
       }
     }
 
+    const exclusions = getCulturalExclusions(profile);
+    if (exclusions.length > 0) {
+      const before = allRecipes.length;
+      allRecipes = allRecipes.filter(r => !recipeViolatesPrefs(r, exclusions));
+      if (allRecipes.length < before) {
+        warnings.push(`Se excluyeron ${before - allRecipes.length} receta(s) por preferencias culturales.`);
+      }
+    }
+
     if (allRecipes.length === 0) {
       return { error: null, plan: null, warnings: ["Todas las recetas están contraindicadas."] };
     }
@@ -681,7 +712,18 @@ export async function registerRoutes(
         };
       }).sort((a, b) => b.score - a.score);
 
-      res.json(scored.slice(0, 8));
+      const exclusions = getCulturalExclusions(profile);
+      const results = scored.map(s => ({
+        ...s,
+        discardReason: recipeViolatesPrefs(s, exclusions),
+      }));
+      results.sort((a, b) => {
+        if (a.discardReason && !b.discardReason) return 1;
+        if (!a.discardReason && b.discardReason) return -1;
+        return (b.score || 0) - (a.score || 0);
+      });
+
+      res.json(results.slice(0, 8));
     } catch (err: any) {
       log(`Alternatives error: ${err.message}`, "plans");
       res.status(500).json({ message: "Error al obtener alternativas" });
@@ -1179,6 +1221,19 @@ export async function registerRoutes(
       }
       if (restrictions.includes('Sin marisco')) {
         filtered = filtered.filter(o => !o.tags?.includes('isSeafood'));
+      }
+
+      if (profile?.noPork) {
+        filtered = filtered.filter(o => !o.tags?.includes('pork'));
+      }
+      if (profile?.noRedMeat) {
+        filtered = filtered.filter(o => !o.tags?.includes('redMeat'));
+      }
+      if (profile?.spicy === false) {
+        filtered = filtered.filter(o => !o.tags?.includes('spicy'));
+      }
+      if (profile?.kosherRequired) {
+        filtered = filtered.filter(o => o.tags?.includes('isKosher'));
       }
 
       const seen = new Set<string>();

@@ -202,11 +202,26 @@ export default function RecipesPage() {
 
               {(recipe.tags && Object.entries(recipe.tags).some(([, v]) => v)) || recipe.ingredients?.some((ing: any) => ing.availability === 'rare') ? (
                 <div className="mt-2 flex gap-1 flex-wrap">
-                  {recipe.tags && Object.entries(recipe.tags).filter(([, v]) => v).map(([key]) => (
+                  {recipe.tags && Object.entries(recipe.tags).filter(([k, v]) => v && !['pork','redMeat','legumes','spicy','isKosher'].includes(k)).map(([key]) => (
                     <Badge key={key} className="text-[10px] py-0 px-1 bg-orange-500/20 text-orange-400 border-none">
                       {RECIPE_TAG_LABELS[key as keyof typeof RECIPE_TAG_LABELS]}
                     </Badge>
                   ))}
+                  {recipe.tags?.pork && (
+                    <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">🐖 Cerdo</Badge>
+                  )}
+                  {recipe.tags?.redMeat && (
+                    <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">🥩 Carne roja</Badge>
+                  )}
+                  {recipe.tags?.legumes && (
+                    <Badge className="text-[10px] py-0 px-1 bg-green-500/20 text-green-400 border-none">🫘 Legumbres</Badge>
+                  )}
+                  {recipe.tags?.spicy && (
+                    <Badge className="text-[10px] py-0 px-1 bg-orange-600/20 text-orange-500 border-none">🌶️ Picante</Badge>
+                  )}
+                  {recipe.tags?.isKosher && (
+                    <Badge className="text-[10px] py-0 px-1 bg-blue-500/20 text-blue-400 border-none">✡️ Kosher</Badge>
+                  )}
                   {recipe.ingredients?.some((ing: any) => ing.availability === 'rare') && (
                     <Badge className="text-[10px] py-0 px-1 bg-amber-500/20 text-amber-400 border-none">
                       ⚠️ Ingredientes raros

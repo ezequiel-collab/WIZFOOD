@@ -38,6 +38,12 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-22: Added country-specific away-from-home meal catalog (AR, PY, UY, CL, BR, PE, CO, GLOBAL) with restriction filtering
 - 2026-02-22: Plan generation blocked without country set (B2C + B2B) with CTA to profile
 - 2026-02-22: Alternatives scoring factors ingredient availability (rare penalized, common boosted)
+- 2026-02-22: Added cultural/regional preferences to profile (noPork, noRedMeat, noLegumes, mate, spicy, kosherRequired)
+- 2026-02-22: Extended recipe tags with pork, redMeat, legumes, spicy, hasMate, isKosher
+- 2026-02-22: Plan generation, alternatives, and away-from-home now respect cultural prefs + kosher
+- 2026-02-22: Alternatives show discardReason with explicability ("Descartada por: No carne roja")
+- 2026-02-22: Recipe cards show cultural tag badges (cerdo, carne roja, legumbres, picante, kosher)
+- 2026-02-22: Seed recipes tagged with isKosher, redMeat, legumes based on ingredients
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui

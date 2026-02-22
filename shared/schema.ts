@@ -73,6 +73,12 @@ export const profiles = pgTable("profiles", {
   waistCm: real("waist_cm"),
   hipCm: real("hip_cm"),
   country: text("country"),
+  noPork: boolean("no_pork").default(false),
+  noRedMeat: boolean("no_red_meat").default(false),
+  noLegumes: boolean("no_legumes").default(false),
+  mate: boolean("mate").default(false),
+  spicy: boolean("spicy").default(true),
+  kosherRequired: boolean("kosher_required").default(false),
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });
@@ -100,6 +106,12 @@ export const RECIPE_TAG_LABELS: Record<string, string> = {
   isFish: "Es pescado",
   isSeafood: "Es marisco",
   notForDiverticulosis: "No apto divertículos",
+  pork: "Contiene cerdo",
+  redMeat: "Carne roja",
+  legumes: "Legumbres",
+  spicy: "Picante",
+  hasMate: "Con mate",
+  isKosher: "Kosher",
 };
 
 export const RECIPE_TAG_KEYS = Object.keys(RECIPE_TAG_LABELS) as Array<keyof typeof RECIPE_TAG_LABELS>;
@@ -110,6 +122,12 @@ export interface RecipeTags {
   isFish?: boolean;
   isSeafood?: boolean;
   notForDiverticulosis?: boolean;
+  pork?: boolean;
+  redMeat?: boolean;
+  legumes?: boolean;
+  spicy?: boolean;
+  hasMate?: boolean;
+  isKosher?: boolean;
 }
 
 export interface RecipeMicronutrients {
@@ -398,21 +416,21 @@ export interface AwayOption {
 export const AWAY_OPTIONS_BY_COUNTRY: Record<string, AwayOption[]> = {
   AR: [
     { name: 'Milanesa con ensalada', type: 'restaurant', calories: 650, protein: 35, carbs: 40, fat: 30, tags: [] },
-    { name: 'Parrillada (asado)', type: 'restaurant', calories: 800, protein: 60, carbs: 5, fat: 55, tags: ['glutenFree', 'lactoseFree'] },
+    { name: 'Parrillada (asado)', type: 'restaurant', calories: 800, protein: 60, carbs: 5, fat: 55, tags: ['glutenFree', 'lactoseFree', 'redMeat'] },
     { name: 'Empanadas (x3)', type: 'kiosk', calories: 550, protein: 22, carbs: 45, fat: 30, tags: [] },
     { name: 'Ensalada César', type: 'restaurant', calories: 400, protein: 25, carbs: 15, fat: 28, tags: [] },
     { name: 'Sándwich de miga', type: 'kiosk', calories: 320, protein: 14, carbs: 30, fat: 16, tags: [] },
   ],
   PY: [
-    { name: 'Asado con mandioca', type: 'restaurant', calories: 750, protein: 50, carbs: 40, fat: 40, tags: ['glutenFree', 'lactoseFree'] },
+    { name: 'Asado con mandioca', type: 'restaurant', calories: 750, protein: 50, carbs: 40, fat: 40, tags: ['glutenFree', 'lactoseFree', 'redMeat'] },
     { name: 'Chipa (x3)', type: 'kiosk', calories: 400, protein: 12, carbs: 50, fat: 18, tags: ['glutenFree'] },
     { name: 'Sopa paraguaya', type: 'restaurant', calories: 350, protein: 10, carbs: 35, fat: 20, tags: ['glutenFree'] },
     { name: 'Empanadas (x3)', type: 'kiosk', calories: 550, protein: 22, carbs: 45, fat: 30, tags: [] },
     { name: 'Mbejú con cocido', type: 'kiosk', calories: 300, protein: 8, carbs: 35, fat: 15, tags: ['glutenFree'] },
   ],
   UY: [
-    { name: 'Chivito al plato', type: 'restaurant', calories: 900, protein: 50, carbs: 40, fat: 55, tags: [] },
-    { name: 'Parrillada', type: 'restaurant', calories: 800, protein: 60, carbs: 5, fat: 55, tags: ['glutenFree', 'lactoseFree'] },
+    { name: 'Chivito al plato', type: 'restaurant', calories: 900, protein: 50, carbs: 40, fat: 55, tags: ['redMeat'] },
+    { name: 'Parrillada', type: 'restaurant', calories: 800, protein: 60, carbs: 5, fat: 55, tags: ['glutenFree', 'lactoseFree', 'redMeat'] },
     { name: 'Milanesa con papas fritas', type: 'restaurant', calories: 750, protein: 35, carbs: 50, fat: 40, tags: [] },
     { name: 'Torta frita con mate', type: 'kiosk', calories: 350, protein: 6, carbs: 40, fat: 18, tags: ['lactoseFree'] },
     { name: 'Empanadas (x3)', type: 'kiosk', calories: 550, protein: 22, carbs: 45, fat: 30, tags: [] },
@@ -425,21 +443,21 @@ export const AWAY_OPTIONS_BY_COUNTRY: Record<string, AwayOption[]> = {
     { name: 'Ensalada chilena', type: 'restaurant', calories: 200, protein: 5, carbs: 15, fat: 12, tags: ['glutenFree', 'lactoseFree'] },
   ],
   BR: [
-    { name: 'Feijoada con arroz', type: 'restaurant', calories: 700, protein: 40, carbs: 50, fat: 30, tags: ['glutenFree', 'lactoseFree'] },
-    { name: 'Picanha con farofa', type: 'restaurant', calories: 800, protein: 55, carbs: 30, fat: 45, tags: ['glutenFree', 'lactoseFree'] },
+    { name: 'Feijoada con arroz', type: 'restaurant', calories: 700, protein: 40, carbs: 50, fat: 30, tags: ['glutenFree', 'lactoseFree', 'pork', 'legumes'] },
+    { name: 'Picanha con farofa', type: 'restaurant', calories: 800, protein: 55, carbs: 30, fat: 45, tags: ['glutenFree', 'lactoseFree', 'redMeat'] },
     { name: 'Coxinha (x3)', type: 'kiosk', calories: 500, protein: 20, carbs: 45, fat: 28, tags: [] },
     { name: 'Açaí bowl', type: 'kiosk', calories: 400, protein: 8, carbs: 60, fat: 15, tags: ['glutenFree', 'lactoseFree'] },
     { name: 'Pão de queijo (x4)', type: 'kiosk', calories: 320, protein: 10, carbs: 35, fat: 16, tags: ['glutenFree'] },
   ],
   PE: [
-    { name: 'Lomo saltado con arroz', type: 'restaurant', calories: 650, protein: 35, carbs: 50, fat: 25, tags: ['glutenFree', 'lactoseFree'] },
+    { name: 'Lomo saltado con arroz', type: 'restaurant', calories: 650, protein: 35, carbs: 50, fat: 25, tags: ['glutenFree', 'lactoseFree', 'redMeat'] },
     { name: 'Ceviche de pescado', type: 'restaurant', calories: 300, protein: 30, carbs: 15, fat: 12, tags: ['glutenFree', 'lactoseFree', 'isFish'] },
     { name: 'Pollo a la brasa (1/4)', type: 'restaurant', calories: 550, protein: 40, carbs: 30, fat: 28, tags: ['glutenFree'] },
     { name: 'Papa rellena (x2)', type: 'kiosk', calories: 450, protein: 15, carbs: 50, fat: 22, tags: [] },
     { name: 'Ají de gallina', type: 'restaurant', calories: 500, protein: 28, carbs: 35, fat: 25, tags: ['glutenFree'] },
   ],
   CO: [
-    { name: 'Bandeja paisa', type: 'restaurant', calories: 900, protein: 45, carbs: 60, fat: 45, tags: ['glutenFree'] },
+    { name: 'Bandeja paisa', type: 'restaurant', calories: 900, protein: 45, carbs: 60, fat: 45, tags: ['glutenFree', 'pork', 'redMeat'] },
     { name: 'Ajiaco bogotano', type: 'restaurant', calories: 450, protein: 25, carbs: 40, fat: 18, tags: ['glutenFree', 'lactoseFree'] },
     { name: 'Arepa con queso', type: 'kiosk', calories: 350, protein: 12, carbs: 35, fat: 18, tags: ['glutenFree'] },
     { name: 'Empanadas (x3)', type: 'kiosk', calories: 500, protein: 18, carbs: 45, fat: 28, tags: [] },

@@ -49,6 +49,7 @@ interface MealBottomSheetProps {
 interface AlternativeRecipe extends MealRecipe {
   foodGroupIds: string[];
   contraindicatedConditionIds: string[];
+  discardReason?: string;
 }
 
 export default function MealBottomSheet({
@@ -509,8 +510,8 @@ export default function MealBottomSheet({
                   {alternatives.map((alt) => (
                     <Card
                       key={alt.id}
-                      className="bg-white/5 border-white/10 hover:border-primary/30 transition-all cursor-pointer"
-                      onClick={() => !substituting && handleSubstitute(alt)}
+                      className={`bg-white/5 border-white/10 hover:border-primary/30 transition-all cursor-pointer ${alt.discardReason ? 'opacity-40' : ''}`}
+                      onClick={() => !substituting && !alt.discardReason && handleSubstitute(alt)}
                       data-testid={`card-alternative-${alt.id}`}
                     >
                       <CardContent className="p-3 flex items-center gap-3">
@@ -531,6 +532,11 @@ export default function MealBottomSheet({
                             <span>C:{alt.carbs}g</span>
                             <span>G:{alt.fat}g</span>
                           </div>
+                          {alt.discardReason && (
+                            <span className="text-[10px] text-red-400/70 block mt-0.5">
+                              Descartada: {alt.discardReason}
+                            </span>
+                          )}
                         </div>
                         <RefreshCw className={`w-4 h-4 text-secondary shrink-0 ${substituting ? 'animate-spin' : ''}`} />
                       </CardContent>
