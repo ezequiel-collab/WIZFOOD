@@ -30,7 +30,9 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Added B2B PRO features: plan templates (CRUD + apply to clients), coach notes/workflow system, automated alerts/triggers with risk scanning, client progress reports
 - 2026-02-21: New DB tables: planTemplates, coachNotes, alerts (with severity levels, types, resolution tracking)
 - 2026-02-21: Enhanced B2B dashboard with risk scoring (LOW/MEDIUM/HIGH), client compliance tracking, alert summaries
-- 2026-02-21: Updated B2B bottom nav: Panel | Clientes | Plantillas | Alertas | Perfil
+- 2026-02-21: Updated B2B bottom nav: Panel | Clientes | Recetas | Más (Plantillas/Alertas/Reportes/Ajustes) | Perfil
+- 2026-02-22: Restored Recetas in B2B nav with "Más" overflow menu; added avatar menu shortcuts (Administrar recetas, Ajustes)
+- 2026-02-22: Recipes page defaults country filter to user's profile country
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
