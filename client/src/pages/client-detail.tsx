@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3 } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe } from 'lucide-react';
+import { COUNTRY_OPTIONS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -54,6 +55,7 @@ export default function ClientDetail() {
     muscleMassKg: '',
     waistCm: '',
     hipCm: '',
+    country: '',
   });
 
   useEffect(() => {
@@ -111,6 +113,7 @@ export default function ClientDetail() {
             muscleMassKg: profileInfo.muscleMassKg != null ? String(profileInfo.muscleMassKg) : '',
             waistCm: profileInfo.waistCm != null ? String(profileInfo.waistCm) : '',
             hipCm: profileInfo.hipCm != null ? String(profileInfo.hipCm) : '',
+            country: profileInfo.country || '',
           });
         }
       } catch (err: any) {
@@ -170,6 +173,7 @@ export default function ClientDetail() {
         muscleMassKg: profileData.muscleMassKg ? Number(profileData.muscleMassKg) : null,
         waistCm: profileData.waistCm ? Number(profileData.waistCm) : null,
         hipCm: profileData.hipCm ? Number(profileData.hipCm) : null,
+        country: profileData.country || null,
       });
 
       const reloadRes = await apiRequest('GET', `/api/b2b/clients/${id}/profile`);
@@ -199,6 +203,7 @@ export default function ClientDetail() {
           muscleMassKg: reloaded.muscleMassKg != null ? String(reloaded.muscleMassKg) : '',
           waistCm: reloaded.waistCm != null ? String(reloaded.waistCm) : '',
           hipCm: reloaded.hipCm != null ? String(reloaded.hipCm) : '',
+          country: reloaded.country || '',
         });
       }
 
@@ -302,6 +307,26 @@ export default function ClientDetail() {
                   data-testid="input-client-email"
                 />
               </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-card border-none">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><Globe size={18} className="text-primary" /> País</CardTitle>
+              <CardDescription>Determina las recetas disponibles para este paciente</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Select value={profileData.country || ''} onValueChange={v => setProfileData({ ...profileData, country: v === 'NONE' ? '' : v })}>
+                <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-client-country">
+                  <SelectValue placeholder="Selecciona país" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">Sin especificar (Global)</SelectItem>
+                  {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+                    <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </CardContent>
           </Card>
 

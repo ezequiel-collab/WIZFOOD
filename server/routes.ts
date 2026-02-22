@@ -215,6 +215,7 @@ export async function registerRoutes(
         muscleMassKg: toReal(body.muscleMassKg),
         waistCm: toReal(body.waistCm),
         hipCm: toReal(body.hipCm),
+        country: body.country || null,
       },
     };
   }
@@ -261,7 +262,7 @@ export async function registerRoutes(
 
   app.post("/api/recipes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients, country } = req.body;
       if (!name) return res.status(400).json({ message: "Nombre es requerido" });
       const recipe = await store.createRecipe({
         name, description: description || "", calories: calories || 0,
@@ -271,6 +272,7 @@ export async function registerRoutes(
         createdBy: req.userId,
         tags: tags || {},
         micronutrients: micronutrients || {},
+        country: country || null,
       });
       res.status(201).json(recipe);
     } catch (err: any) {
@@ -281,7 +283,7 @@ export async function registerRoutes(
 
   app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients } = req.body;
+      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients, country } = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
         name, description: description || "", calories: calories || 0,
         protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
@@ -289,6 +291,7 @@ export async function registerRoutes(
         foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
         tags: tags || {},
         micronutrients: micronutrients || {},
+        country: country !== undefined ? (country || null) : undefined,
       });
       res.json(recipe);
     } catch (err: any) {
@@ -424,6 +427,19 @@ export async function registerRoutes(
     let allRecipes = await store.getAllRecipes();
     if (allRecipes.length === 0) {
       return { error: "No hay recetas en la base de datos", warnings: ["No hay recetas disponibles."] };
+    }
+
+    const userCountry = profile.country || null;
+    if (userCountry && userCountry !== "GLOBAL") {
+      const countryRecipes = allRecipes.filter(r => r.country === userCountry || !r.country || r.country === "GLOBAL");
+      const localRecipes = allRecipes.filter(r => r.country === userCountry);
+      if (localRecipes.length === 0) {
+        warnings.push(`No hay recetas específicas para ${userCountry}. Se usaron recetas globales.`);
+      } else if (countryRecipes.length < allRecipes.length) {
+        const excluded = allRecipes.length - countryRecipes.length;
+        warnings.push(`Se excluyeron ${excluded} receta(s) de otros países.`);
+      }
+      allRecipes = countryRecipes;
     }
 
     const userConditions = (profile.conditions as string[]) || [];

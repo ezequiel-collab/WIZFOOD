@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS } from '@shared/schema';
 
 interface FoodGroup {
   id: string;
@@ -44,6 +44,7 @@ export default function RecipeNew() {
     contraindicatedConditionIds: [] as string[],
     tags: {} as RecipeTags,
     micronutrients: {} as RecipeMicronutrients,
+    country: '' as string,
   });
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export default function RecipeNew() {
         micronutrients: Object.fromEntries(
           Object.entries(formData.micronutrients).filter(([, v]) => v !== undefined && v !== '' && !isNaN(Number(v))).map(([k, v]) => [k, Number(v)])
         ),
+        country: formData.country || null,
       });
 
       toast({
@@ -176,6 +178,22 @@ export default function RecipeNew() {
                   <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>País</Label>
+              <Select value={formData.country || ''} onValueChange={v => setFormData({...formData, country: v === 'NONE' ? '' : v})}>
+                <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-recipe-country">
+                  <SelectValue placeholder="Global (todos los países)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">Global (todos los países)</SelectItem>
+                  {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+                    <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Las recetas sin país se muestran a todos los usuarios.</p>
             </div>
           </CardContent>
         </Card>

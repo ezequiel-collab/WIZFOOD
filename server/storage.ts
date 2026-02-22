@@ -114,6 +114,7 @@ export async function createRecipe(data: {
   foodGroupIds: string[]; contraindicatedConditionIds: string[]; createdBy?: string;
   tags?: Record<string, boolean>;
   micronutrients?: RecipeMicronutrients;
+  country?: string | null;
 }) {
   const [recipe] = await db.insert(recipes).values({
     name: data.name, description: data.description,
@@ -123,6 +124,7 @@ export async function createRecipe(data: {
     createdBy: data.createdBy || null,
     tags: data.tags || {},
     micronutrients: data.micronutrients || {},
+    country: data.country || null,
   }).returning();
 
   if (data.foodGroupIds.length > 0) {
@@ -144,6 +146,7 @@ export async function updateRecipe(id: string, data: {
   foodGroupIds: string[]; contraindicatedConditionIds: string[];
   tags?: Record<string, boolean>;
   micronutrients?: RecipeMicronutrients;
+  country?: string | null;
 }) {
   await db.update(recipes).set({
     name: data.name, description: data.description,
@@ -152,6 +155,7 @@ export async function updateRecipe(id: string, data: {
     macroType: data.macroType, image: data.image || null,
     tags: data.tags || {},
     micronutrients: data.micronutrients || {},
+    country: data.country !== undefined ? (data.country || null) : undefined,
   }).where(eq(recipes.id, id));
 
   await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));

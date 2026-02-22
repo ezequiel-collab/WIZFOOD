@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Filter, Edit2, Loader2 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { RECIPE_TAG_LABELS, type RecipeTags } from '@shared/schema';
+import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
 
 interface Condition {
   id: string;
@@ -29,6 +29,7 @@ interface Recipe {
   foodGroupIds: string[];
   contraindicatedConditionIds: string[];
   tags?: RecipeTags;
+  country?: string | null;
 }
 
 export default function RecipesPage() {
@@ -37,6 +38,7 @@ export default function RecipesPage() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [search, setSearch] = useState('');
+  const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
 
   const [, setLocation] = useLocation();
@@ -61,7 +63,12 @@ export default function RecipesPage() {
     fetchData();
   }, []);
 
-  const filtered = recipes.filter(r => r.name.toLowerCase().includes(search.toLowerCase()));
+  const filtered = recipes.filter(r => {
+    const matchesSearch = r.name.toLowerCase().includes(search.toLowerCase());
+    const matchesCountry = countryFilter === 'ALL' || 
+      (countryFilter === 'GLOBAL' ? (!r.country || r.country === 'GLOBAL') : r.country === countryFilter);
+    return matchesSearch && matchesCountry;
+  });
 
   if (loading) {
     return (
@@ -105,6 +112,33 @@ export default function RecipesPage() {
         </Button>
       </div>
 
+      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
+        <Badge 
+          className={`cursor-pointer shrink-0 ${countryFilter === 'ALL' ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+          onClick={() => setCountryFilter('ALL')}
+          data-testid="filter-country-all"
+        >
+          Todos
+        </Badge>
+        <Badge 
+          className={`cursor-pointer shrink-0 ${countryFilter === 'GLOBAL' ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+          onClick={() => setCountryFilter('GLOBAL')}
+          data-testid="filter-country-global"
+        >
+          🌍 Global
+        </Badge>
+        {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+          <Badge 
+            key={c.code}
+            className={`cursor-pointer shrink-0 ${countryFilter === c.code ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+            onClick={() => setCountryFilter(c.code)}
+            data-testid={`filter-country-${c.code.toLowerCase()}`}
+          >
+            {c.flag} {c.label}
+          </Badge>
+        ))}
+      </div>
+
       <div className="space-y-4">
         {filtered.map(recipe => (
           <Card key={recipe.id} className="glass-card border-none hover-elevate overflow-hidden cursor-pointer">
@@ -145,11 +179,17 @@ export default function RecipesPage() {
               </div>
               <p className="text-sm text-muted-foreground mb-3 line-clamp-1">{recipe.description}</p>
               
-              <div className="flex gap-4 text-xs font-medium">
+              <div className="flex gap-4 text-xs font-medium items-center">
                 <div className="text-primary">{recipe.calories} kcal</div>
                 <div className="text-white/60">P: {recipe.protein}g</div>
                 <div className="text-white/60">C: {recipe.carbs}g</div>
                 <div className="text-white/60">G: {recipe.fat}g</div>
+                {recipe.country && recipe.country !== 'GLOBAL' && (
+                  <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
+                )}
+                {(!recipe.country || recipe.country === 'GLOBAL') && (
+                  <span className="ml-auto text-[10px] text-white/40">🌍</span>
+                )}
               </div>
 
               {recipe.tags && Object.entries(recipe.tags).some(([, v]) => v) && (

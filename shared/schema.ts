@@ -17,6 +17,34 @@ export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
+// ─── COUNTRIES ───
+export const COUNTRY_OPTIONS: { code: string; label: string; flag: string }[] = [
+  { code: "AR", label: "Argentina", flag: "🇦🇷" },
+  { code: "PY", label: "Paraguay", flag: "🇵🇾" },
+  { code: "UY", label: "Uruguay", flag: "🇺🇾" },
+  { code: "CL", label: "Chile", flag: "🇨🇱" },
+  { code: "BR", label: "Brasil", flag: "🇧🇷" },
+  { code: "PE", label: "Perú", flag: "🇵🇪" },
+  { code: "CO", label: "Colombia", flag: "🇨🇴" },
+  { code: "EC", label: "Ecuador", flag: "🇪🇨" },
+  { code: "VE", label: "Venezuela", flag: "🇻🇪" },
+  { code: "BO", label: "Bolivia", flag: "🇧🇴" },
+  { code: "MX", label: "México", flag: "🇲🇽" },
+  { code: "ES", label: "España", flag: "🇪🇸" },
+  { code: "US", label: "Estados Unidos", flag: "🇺🇸" },
+  { code: "GLOBAL", label: "Global", flag: "🌍" },
+];
+
+export function getCountryLabel(code: string | null | undefined): string {
+  if (!code) return "Global";
+  return COUNTRY_OPTIONS.find(c => c.code === code)?.label || code;
+}
+
+export function getCountryFlag(code: string | null | undefined): string {
+  if (!code || code === "GLOBAL") return "🌍";
+  return COUNTRY_OPTIONS.find(c => c.code === code)?.flag || "🌍";
+}
+
 // ─── PROFILES ───
 export const profiles = pgTable("profiles", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -44,6 +72,7 @@ export const profiles = pgTable("profiles", {
   muscleMassKg: real("muscle_mass_kg"),
   waistCm: real("waist_cm"),
   hipCm: real("hip_cm"),
+  country: text("country"),
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });
@@ -131,6 +160,7 @@ export const recipes = pgTable("recipes", {
   tags: jsonb("tags").$type<RecipeTags>().default({}),
   micronutrients: jsonb("micronutrients").$type<RecipeMicronutrients>().default({}),
   ingredients: jsonb("ingredients").$type<RecipeIngredient[]>().default([]),
+  country: text("country"),
 });
 export type Recipe = typeof recipes.$inferSelect;
 

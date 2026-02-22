@@ -34,7 +34,7 @@ export async function seedDatabase() {
   await db.insert(conditions).values(cData);
 
   type Micro = { fiber?: number; iron?: number; calcium?: number; vitD?: number; vitB12?: number; zinc?: number; magnesium?: number; potassium?: number; sodium?: number; omega3?: number };
-  type RD = { id: string; name: string; description: string; calories: number; protein: number; carbs: number; fat: number; macroType: string; image?: string; fgIds: string[]; cIds: string[]; tags?: Record<string, boolean>; micro?: Micro; ingredients: RecipeIngredient[] };
+  type RD = { id: string; name: string; description: string; calories: number; protein: number; carbs: number; fat: number; macroType: string; image?: string; fgIds: string[]; cIds: string[]; tags?: Record<string, boolean>; micro?: Micro; ingredients: RecipeIngredient[]; country?: string };
   const recipeData: RD[] = [
     { id: "r1", name: "Pollo a la plancha con brócoli", description: "Pechuga de pollo con brócoli al vapor", calories: 250, protein: 40, carbs: 10, fat: 5, macroType: "LOW_CARB", fgIds: ["fg1", "fg4"], cIds: [], tags: { glutenFree: true, lactoseFree: true }, micro: { fiber: 3.5, iron: 1.2, calcium: 55, vitD: 0.1, vitB12: 0.4, zinc: 2.5, magnesium: 40, potassium: 520, sodium: 85, omega3: 0.1 },
       ingredients: [{ name: "Pechuga de pollo", quantity: 200, unit: "g" }, { name: "Brócoli", quantity: 150, unit: "g" }, { name: "Aceite de oliva", quantity: 5, unit: "ml" }, { name: "Sal", quantity: 1, unit: "pizca" }] },
@@ -80,6 +80,7 @@ export async function seedDatabase() {
       tags: r.tags || {},
       micronutrients: r.micro || {},
       ingredients: r.ingredients || [],
+      country: r.country || null,
     });
     if (r.fgIds.length > 0) {
       await db.insert(recipeFoodGroups).values(r.fgIds.map(fgId => ({ recipeId: r.id, foodGroupId: fgId })));

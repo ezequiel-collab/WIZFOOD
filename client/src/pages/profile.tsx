@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { Loader2, LogOut, CalendarHeart } from 'lucide-react';
+import { Loader2, LogOut, CalendarHeart, Globe } from 'lucide-react';
+import { COUNTRY_OPTIONS } from '@shared/schema';
 
 interface Condition {
   id: string;
@@ -56,6 +57,7 @@ export default function Profile() {
     muscleMassKg: '',
     waistCm: '',
     hipCm: '',
+    country: '',
   });
 
   useEffect(() => {
@@ -92,6 +94,7 @@ export default function Profile() {
             muscleMassKg: profileData.muscleMassKg != null ? String(profileData.muscleMassKg) : '',
             waistCm: profileData.waistCm != null ? String(profileData.waistCm) : '',
             hipCm: profileData.hipCm != null ? String(profileData.hipCm) : '',
+            country: profileData.country || '',
           });
         }
       } catch (err: any) {
@@ -145,6 +148,7 @@ export default function Profile() {
         muscleMassKg: formData.muscleMassKg ? Number(formData.muscleMassKg) : null,
         waistCm: formData.waistCm ? Number(formData.waistCm) : null,
         hipCm: formData.hipCm ? Number(formData.hipCm) : null,
+        country: formData.country || null,
       });
       updateProfile({ profileComplete: true });
       
@@ -207,6 +211,26 @@ export default function Profile() {
         <h2 className="text-3xl font-bold tracking-tight">Tu Perfil</h2>
         <p className="text-muted-foreground">Ajusta tus parámetros para obtener mejores planes.</p>
       </div>
+
+      <Card className="glass-card border-none">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2"><Globe size={20} className="text-primary" /> País</CardTitle>
+          <CardDescription>Tu país determina las recetas disponibles para tus planes</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Select value={formData.country || ''} onValueChange={v => setFormData({...formData, country: v === 'NONE' ? '' : v})}>
+            <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-country">
+              <SelectValue placeholder="Selecciona tu país" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="NONE">Sin especificar (Global)</SelectItem>
+              {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+                <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </CardContent>
+      </Card>
 
       <Card className="glass-card border-none">
         <CardHeader>
