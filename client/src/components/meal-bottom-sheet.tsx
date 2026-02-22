@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS } from '@shared/schema';
+import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag } from '@shared/schema';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface MealRecipe {
   id: string;
@@ -28,6 +29,8 @@ interface MealTrackingData {
   completed: boolean;
   gramsConsumed: number | null;
   feedback: string | null;
+  portionUnit?: string | null;
+  portionQty?: number | null;
 }
 
 interface MealBottomSheetProps {
@@ -66,6 +69,11 @@ export default function MealBottomSheet({
   const [substituting, setSubstituting] = useState(false);
   const [showAwayMode, setShowAwayMode] = useState(false);
   const [savingAway, setSavingAway] = useState(false);
+  const [portionUnit, setPortionUnit] = useState<string>('g');
+  const [portionQty, setPortionQty] = useState<string>('');
+  const [awayOptions, setAwayOptions] = useState<any[]>([]);
+  const [loadingAway, setLoadingAway] = useState(false);
+  const [awayCountry, setAwayCountry] = useState<string>('');
 
   useEffect(() => {
     setCompleted(tracking?.completed ?? false);
@@ -74,6 +82,8 @@ export default function MealBottomSheet({
     setShowAlternatives(false);
     setShowAwayMode(false);
     setAlternatives([]);
+    setPortionUnit(tracking?.portionUnit || 'g');
+    setPortionQty(tracking?.portionQty?.toString() ?? '');
   }, [tracking, recipe, open]);
 
   useEffect(() => {
@@ -85,7 +95,7 @@ export default function MealBottomSheet({
     return () => { document.body.style.overflow = ''; };
   }, [open]);
 
-  const saveTracking = async (updates: Partial<MealTrackingData>) => {
+  const saveTracking = async (updates: Partial<MealTrackingData> & { portionUnit?: string | null; portionQty?: number | null }) => {
     setSaving(true);
     try {
       await apiRequest('PUT', `/api/plans/${planId}/meals/track`, {
@@ -161,12 +171,29 @@ export default function MealBottomSheet({
     }
   };
 
-  const handleAwayEvent = async (context: string) => {
+  useEffect(() => {
+    if (showAwayMode && awayOptions.length === 0) {
+      setLoadingAway(true);
+      apiRequest('GET', '/api/away-options')
+        .then(res => res.json())
+        .then(data => {
+          setAwayOptions(data.options || []);
+          setAwayCountry(data.country || '');
+        })
+        .catch(() => {
+          toast({ title: 'Error', description: 'No se pudieron cargar opciones', variant: 'destructive' });
+        })
+        .finally(() => setLoadingAway(false));
+    }
+  }, [showAwayMode]);
+
+  const handleAwayEvent = async (context: string, chosenOption?: string) => {
     setSavingAway(true);
     try {
       await apiRequest('POST', '/api/away-events', {
         planId, day, mealType, context,
         date: new Date().toISOString().split('T')[0],
+        chosenOption: chosenOption || undefined,
       });
       toast({ title: 'Registrado', description: `Comida fuera de casa: ${AWAY_CONTEXT_LABELS[context]}` });
       setShowAwayMode(false);
@@ -275,34 +302,71 @@ export default function MealBottomSheet({
                 </button>
 
                 <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl px-2">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 shrink-0"
-                    onClick={() => adjustGrams(-10)}
-                    data-testid="button-grams-minus"
-                  >
+                  <Select value={portionUnit} onValueChange={(v) => {
+                    setPortionUnit(v);
+                    if (v === 'g') {
+                    } else if (portionQty) {
+                      const converted = convertToGrams(v, parseFloat(portionQty) || 0);
+                      setGrams(converted.toString());
+                      saveTracking({ gramsConsumed: converted, portionUnit: v, portionQty: parseFloat(portionQty) || null });
+                    }
+                  }}>
+                    <SelectTrigger className="border-0 bg-transparent h-10 w-[90px] px-1 text-xs" data-testid="select-portion-unit">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PORTION_UNITS.map(u => (
+                        <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0"
+                    onClick={() => {
+                      if (portionUnit === 'g') { adjustGrams(-10); }
+                      else {
+                        const cur = parseFloat(portionQty) || 0;
+                        const next = Math.max(0, cur - 0.5);
+                        setPortionQty(next.toString());
+                        const converted = convertToGrams(portionUnit, next);
+                        setGrams(converted.toString());
+                        saveTracking({ gramsConsumed: converted, portionUnit, portionQty: next || null });
+                      }
+                    }}
+                    data-testid="button-portion-minus">
                     <Minus className="w-3.5 h-3.5" />
                   </Button>
-                  <Input
-                    type="number"
-                    step="1"
-                    min="0"
-                    placeholder="g"
-                    value={grams}
-                    onChange={(e) => setGrams(e.target.value)}
-                    onBlur={handleGramsBlur}
-                    className="border-0 bg-transparent text-center text-sm font-medium h-10 px-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    data-testid="input-grams"
-                  />
-                  <span className="text-xs text-muted-foreground shrink-0">g</span>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 shrink-0"
-                    onClick={() => adjustGrams(10)}
-                    data-testid="button-grams-plus"
-                  >
+                  {portionUnit === 'g' ? (
+                    <Input type="number" step="1" min="0" placeholder="g" value={grams}
+                      onChange={(e) => setGrams(e.target.value)}
+                      onBlur={handleGramsBlur}
+                      className="border-0 bg-transparent text-center text-sm font-medium h-10 px-0 w-14 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      data-testid="input-grams" />
+                  ) : (
+                    <Input type="number" step="0.5" min="0" placeholder="qty" value={portionQty}
+                      onChange={(e) => setPortionQty(e.target.value)}
+                      onBlur={() => {
+                        const qty = parseFloat(portionQty) || 0;
+                        const converted = convertToGrams(portionUnit, qty);
+                        setGrams(converted.toString());
+                        saveTracking({ gramsConsumed: converted, portionUnit, portionQty: qty || null });
+                      }}
+                      className="border-0 bg-transparent text-center text-sm font-medium h-10 px-0 w-14 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      data-testid="input-portion-qty" />
+                  )}
+                  <span className="text-xs text-muted-foreground shrink-0">{portionUnit === 'g' ? 'g' : `≈${grams}g`}</span>
+                  <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0"
+                    onClick={() => {
+                      if (portionUnit === 'g') { adjustGrams(10); }
+                      else {
+                        const cur = parseFloat(portionQty) || 0;
+                        const next = cur + 0.5;
+                        setPortionQty(next.toString());
+                        const converted = convertToGrams(portionUnit, next);
+                        setGrams(converted.toString());
+                        saveTracking({ gramsConsumed: converted, portionUnit, portionQty: next || null });
+                      }
+                    }}
+                    data-testid="button-portion-plus">
                     <Plus className="w-3.5 h-3.5" />
                   </Button>
                 </div>
@@ -366,29 +430,62 @@ export default function MealBottomSheet({
           ) : showAwayMode ? (
             <>
               <div className="flex items-center gap-2 mb-4">
-                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setShowAwayMode(false)}>
+                <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setShowAwayMode(false); setAwayOptions([]); }}>
                   <ArrowLeft className="w-4 h-4" />
                 </Button>
-                <h3 className="font-bold text-base">Comida fuera de casa</h3>
+                <h3 className="font-bold text-base">Fuera de casa</h3>
+                {awayCountry && awayCountry !== 'GLOBAL' && (
+                  <span className="text-xs text-muted-foreground ml-auto">
+                    {getCountryFlag(awayCountry)} Opciones locales
+                  </span>
+                )}
               </div>
-              <p className="text-sm text-muted-foreground mb-4">¿Dónde vas a comer? Registramos el contexto para ajustar recomendaciones.</p>
-              <div className="space-y-2">
-                {Object.entries(AWAY_CONTEXT_LABELS).map(([key, label]) => {
-                  const tips = AWAY_CONTEXT_TIPS[key] || [];
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => handleAwayEvent(key)}
+              <p className="text-sm text-muted-foreground mb-3">Selecciona qué comiste o vas a comer fuera:</p>
+
+              {loadingAway ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                </div>
+              ) : awayOptions.length === 0 ? (
+                <div className="text-center py-6 text-muted-foreground text-sm">
+                  No hay opciones disponibles para tu perfil.
+                  <div className="mt-2 text-xs">Registra el contexto manualmente:</div>
+                  <div className="mt-2 space-y-2">
+                    {Object.entries(AWAY_CONTEXT_LABELS).map(([key, label]) => (
+                      <button key={key} onClick={() => handleAwayEvent(key)} disabled={savingAway}
+                        className="w-full p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/30 transition-all text-left"
+                        data-testid={`button-away-${key}`}>
+                        <div className="font-medium text-sm">{label}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+                  {awayOptions.map((option, i) => (
+                    <button key={i}
+                      onClick={() => handleAwayEvent(option.type, option.name)}
                       disabled={savingAway}
                       className="w-full p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/30 transition-all text-left"
-                      data-testid={`button-away-${key}`}
-                    >
-                      <div className="font-medium text-sm mb-1">{label}</div>
-                      {tips[0] && <div className="text-[10px] text-muted-foreground">{tips[0]}</div>}
+                      data-testid={`button-away-option-${i}`}>
+                      <div className="flex justify-between items-start">
+                        <div className="font-medium text-sm">{option.name}</div>
+                        <span className="text-[10px] text-muted-foreground bg-white/5 px-1.5 py-0.5 rounded">
+                          {option.type === 'restaurant' ? '🍽️' : option.type === 'kiosk' ? '🏪' : '✈️'}
+                        </span>
+                      </div>
+                      {option.calories && (
+                        <div className="flex gap-3 text-[10px] text-muted-foreground mt-1">
+                          <span className="text-primary">{option.calories} kcal</span>
+                          {option.protein && <span>P:{option.protein}g</span>}
+                          {option.carbs && <span>C:{option.carbs}g</span>}
+                          {option.fat && <span>G:{option.fat}g</span>}
+                        </div>
+                      )}
                     </button>
-                  );
-                })}
-              </div>
+                  ))}
+                </div>
+              )}
             </>
           ) : (
             <>

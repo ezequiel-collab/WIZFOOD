@@ -30,6 +30,7 @@ interface Recipe {
   contraindicatedConditionIds: string[];
   tags?: RecipeTags;
   country?: string | null;
+  ingredients?: { name: string; quantity: number; unit: string; availability?: string }[];
 }
 
 export default function RecipesPage() {
@@ -199,15 +200,20 @@ export default function RecipesPage() {
                 )}
               </div>
 
-              {recipe.tags && Object.entries(recipe.tags).some(([, v]) => v) && (
+              {(recipe.tags && Object.entries(recipe.tags).some(([, v]) => v)) || recipe.ingredients?.some((ing: any) => ing.availability === 'rare') ? (
                 <div className="mt-2 flex gap-1 flex-wrap">
-                  {Object.entries(recipe.tags).filter(([, v]) => v).map(([key]) => (
+                  {recipe.tags && Object.entries(recipe.tags).filter(([, v]) => v).map(([key]) => (
                     <Badge key={key} className="text-[10px] py-0 px-1 bg-orange-500/20 text-orange-400 border-none">
                       {RECIPE_TAG_LABELS[key as keyof typeof RECIPE_TAG_LABELS]}
                     </Badge>
                   ))}
+                  {recipe.ingredients?.some((ing: any) => ing.availability === 'rare') && (
+                    <Badge className="text-[10px] py-0 px-1 bg-amber-500/20 text-amber-400 border-none">
+                      ⚠️ Ingredientes raros
+                    </Badge>
+                  )}
                 </div>
-              )}
+              ) : null}
               {user?.role === 'B2B' && recipe.contraindicatedConditionIds.length > 0 && (
                 <div className="mt-1 flex gap-1 flex-wrap">
                   {recipe.contraindicatedConditionIds.map(id => (

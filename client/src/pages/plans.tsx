@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Wand2 } from 'lucide-react';
+import { Loader2, Wand2, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 
 interface Plan {
@@ -22,20 +22,26 @@ export default function PlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<any>(null);
 
   useEffect(() => {
-    const fetchPlans = async () => {
+    const fetchData = async () => {
       try {
-        const res = await apiRequest('GET', '/api/plans');
-        const data = await res.json();
-        setPlans(data);
+        const [plansRes, profileRes] = await Promise.all([
+          apiRequest('GET', '/api/plans'),
+          apiRequest('GET', '/api/profile'),
+        ]);
+        const plansData = await plansRes.json();
+        const profileData = await profileRes.json();
+        setPlans(plansData);
+        setProfile(profileData);
       } catch (err: any) {
         toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los planes.' });
       } finally {
         setLoading(false);
       }
     };
-    fetchPlans();
+    fetchData();
   }, []);
 
   const generatePlan = async () => {
@@ -75,6 +81,17 @@ export default function PlansPage() {
         className: "bg-primary border-primary text-primary-foreground",
       });
     } catch (err: any) {
+      let errorData: any = null;
+      try { errorData = typeof err?.body === 'object' ? err.body : JSON.parse(err?.message || '{}'); } catch {}
+      if (errorData?.requiresCountry) {
+        toast({
+          variant: "destructive",
+          title: "País no configurado",
+          description: "Selecciona tu país en tu perfil antes de generar un plan.",
+        });
+        setLocation('/profile');
+        return;
+      }
       toast({
         variant: "destructive",
         title: "Error",
@@ -101,9 +118,32 @@ export default function PlansPage() {
         <p className="text-muted-foreground">Tu historial nutricional</p>
       </div>
 
+      {!profile?.country && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-4">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-amber-300">País no configurado</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Selecciona tu país en tu perfil para generar planes con recetas locales.
+              </p>
+              <Button 
+                size="sm" 
+                variant="outline" 
+                className="mt-2 text-xs border-amber-500/30 hover:bg-amber-500/20"
+                onClick={() => setLocation('/profile')}
+                data-testid="button-go-to-profile-country"
+              >
+                Ir a Perfil
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Button 
         onClick={generatePlan} 
-        disabled={isGenerating}
+        disabled={!profile?.country || isGenerating}
         className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
         data-testid="button-generate-plan"
       >

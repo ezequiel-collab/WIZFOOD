@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle } from 'lucide-react';
 import { COUNTRY_OPTIONS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -727,9 +727,32 @@ export default function ClientDetail() {
           ))
         )}
 
+        {!profileData?.country && (
+          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-amber-300">País no configurado</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Selecciona el país del paciente en su perfil para generar planes con recetas locales.
+                </p>
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  className="mt-2 text-xs border-amber-500/30 hover:bg-amber-500/20"
+                  onClick={() => setEditing(true)}
+                  data-testid="button-go-to-client-country"
+                >
+                  Editar Perfil
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <Button
           className="w-full mt-4 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
-          disabled={generating}
+          disabled={!profileData?.country || generating}
           onClick={async () => {
             if (!clientProfileComplete) {
               toast({
@@ -761,6 +784,17 @@ export default function ClientDetail() {
                 className: 'bg-primary border-primary text-primary-foreground',
               });
             } catch (err: any) {
+              let errorData: any = null;
+              try { errorData = typeof err?.body === 'object' ? err.body : JSON.parse(err?.message || '{}'); } catch {}
+              if (errorData?.requiresCountry) {
+                toast({
+                  variant: 'destructive',
+                  title: 'País no configurado',
+                  description: 'Selecciona el país del paciente antes de generar un plan.',
+                });
+                setEditing(true);
+                return;
+              }
               const msg = err?.message || 'Error al generar el plan.';
               toast({ variant: 'destructive', title: 'Error', description: msg });
             } finally {

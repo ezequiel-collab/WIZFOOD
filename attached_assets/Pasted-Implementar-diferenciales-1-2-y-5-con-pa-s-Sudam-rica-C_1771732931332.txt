@@ -1,0 +1,90 @@
+Implementar diferenciales 1, 2 y 5 (con país Sudamérica)
+
+Contexto: Ya existe country en el perfil/recetas (Sudamérica). El país es obligatorio para generar plan. Mantener UI dark mobile.
+
+⸻
+
+(1) Disponibilidad por país (ingredientes comunes/raros)
+
+Objetivo: que el plan y las sustituciones prioricen recetas con ingredientes “comunes” en el país del cliente.
+	1.	Modelo receta/ingredientes
+
+	•	Guardar ingredientes de forma estructurada (si hoy es texto, agregar un campo JSON opcional).
+	•	Estructura sugerida por ingrediente:
+	•	name
+	•	qty
+	•	unit
+	•	availability: "common" | "medium" | "rare" (para el país de la receta, o global)
+	•	MVP: si no hay ingredientes estructurados, no bloquear; solo no aplicar disponibilidad.
+
+	2.	UI Receta
+
+	•	En detalle de receta, mostrar una sección “Disponibilidad”:
+	•	badge si hay ingredientes rare (ej: “Incluye ingredientes raros”).
+	•	En crear/editar receta, permitir setear availability por ingrediente (dropdown common/medium/rare).
+	•	Si es mucho, al menos permitir setear availability a nivel receta (un flag “tiene ingredientes raros”) como fallback.
+
+	3.	Generación / Sustitución
+
+	•	Al elegir receta para un cliente con country, puntuar alternativas:
+	•	preferir common, penalizar rare
+	•	Si termina usando una receta con rare, incluir warning en response y mostrarlo en UI.
+
+⸻
+
+(2) Porciones y equivalencias locales (unidad + cantidad + conversión a gramos)
+
+Objetivo: que el usuario no dependa de gramos siempre.
+	1.	Unidades locales soportadas (MVP)
+
+	•	taza, cucharada, cucharadita, unidad, rodaja, bife, milanesa, feta
+
+	2.	Conversión
+
+	•	Crear tabla simple de conversión:
+	•	genérica por unidad (ej: taza=240ml aprox) y para sólidos usar aproximaciones.
+	•	Permitir overrides por ingrediente (si existe ingrediente estructurado).
+
+	3.	Bottom sheet de comida (usuario final)
+
+	•	En el panel horizontal de la comida agregar:
+	•	selector de unidad
+	•	input cantidad
+	•	botón “Convertir a gramos” (o auto-convertir) y guardar:
+	•	gramsConsumed (num)
+	•	portionUnit + portionQty (para mostrar lo que el usuario eligió)
+	•	Mantener compatibilidad si el usuario solo carga gramos.
+
+⸻
+
+(5) “Fuera de casa” por país (opciones típicas)
+
+Objetivo: que el modo fuera de casa sea local, no genérico.
+	1.	Catálogo de opciones típicas por país (MVP)
+
+	•	AR, PY, UY, CL, BR, PE, CO + fallback GLOBAL
+	•	Cada opción tiene:
+	•	nombre (ej: “Milanesa con ensalada”, “Parrillada”, “Empanadas”, etc.)
+	•	tipo (restaurant/kiosk/travel)
+	•	macros aproximados (si no hay, dejar null)
+	•	tags (para filtrar por restricciones)
+
+	2.	UI
+
+	•	En el bottom sheet de comida: botón “Fuera de casa”
+	•	Al tocar: mostrar 3–5 opciones típicas del país del usuario (según country)
+	•	Al seleccionar una opción:
+	•	registrar awayContext
+	•	setear meal como “consumida fuera de casa” y ajustar el log
+	•	(MVP) mostrar sugerencia de ajuste del resto del día como texto (sin recalcular perfecto)
+
+	3.	Restricciones
+
+	•	No sugerir opciones que violen flags del perfil (sin gluten/lactosa, no fish/seafood, etc.) si existen.
+
+⸻
+
+Reglas generales
+	•	No romper flujos existentes.
+	•	Nada silencioso: si algo falla, toast con mensaje real.
+	•	Si no hay país en perfil, bloquear generación y mostrar CTA a seleccionar país.

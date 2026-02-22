@@ -522,6 +522,10 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Debes completar tu perfil antes de generar un plan" });
       }
 
+      if (!profile.country) {
+        return res.status(400).json({ message: "Debes seleccionar tu país en el perfil antes de generar un plan", requiresCountry: true });
+      }
+
       const result = await generatePlanForProfile(profile, req.userId!, "", warnings);
       if (result.error) {
         return res.status(400).json({ message: result.error, warnings: result.warnings });
@@ -585,7 +589,7 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   app.put("/api/plans/:planId/meals/track", authMiddleware, async (req: AuthRequest, res) => {
     try {
-      const { day, mealType, completed, gramsConsumed, feedback } = req.body;
+      const { day, mealType, completed, gramsConsumed, feedback, portionUnit, portionQty } = req.body;
       if (!day || !mealType) return res.status(400).json({ message: "day y mealType son requeridos" });
 
       const plan = await store.getPlanById(req.params.planId as string);
@@ -602,6 +606,8 @@ export async function registerRoutes(
         completed: completed !== undefined ? !!completed : undefined,
         gramsConsumed: gramsConsumed !== undefined ? toReal(gramsConsumed) : undefined,
         feedback: feedback !== undefined ? feedback : undefined,
+        portionUnit: portionUnit !== undefined ? (portionUnit || null) : undefined,
+        portionQty: portionQty !== undefined ? toReal(portionQty) : undefined,
       });
 
       res.json(result);
@@ -658,7 +664,21 @@ export async function registerRoutes(
         score -= Math.abs(r.protein - currentRecipe.protein) * 0.5;
         score -= Math.abs(r.carbs - currentRecipe.carbs) * 0.3;
         score -= Math.abs(r.fat - currentRecipe.fat) * 0.3;
-        return { ...r, score };
+        // Availability scoring: prefer common ingredients for user's country
+        const userCountry = profile?.country || null;
+        if (userCountry && userCountry !== 'GLOBAL') {
+          const ings = (r as any).ingredients as any[] || [];
+          for (const ing of ings) {
+            if (ing.availability === 'rare') score -= 30;
+            else if (ing.availability === 'medium') score -= 10;
+            else if (ing.availability === 'common') score += 5;
+          }
+        }
+        return {
+          ...r,
+          score,
+          hasRareIngredients: ((r as any).ingredients as any[] || []).some((ing: any) => ing.availability === 'rare'),
+        };
       }).sort((a, b) => b.score - a.score);
 
       res.json(scored.slice(0, 8));
@@ -1134,6 +1154,46 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/away-options", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { AWAY_OPTIONS_BY_COUNTRY } = await import("@shared/schema");
+      const profile = await store.getProfileByUserId(req.userId!);
+      const country = profile?.country || 'GLOBAL';
+
+      const options = [
+        ...(AWAY_OPTIONS_BY_COUNTRY[country] || []),
+        ...(country !== 'GLOBAL' ? (AWAY_OPTIONS_BY_COUNTRY['GLOBAL'] || []) : []),
+      ];
+
+      const restrictions = (profile?.restrictions as string[]) || [];
+      let filtered = options;
+
+      if (restrictions.includes('Sin gluten')) {
+        filtered = filtered.filter(o => o.tags?.includes('glutenFree'));
+      }
+      if (restrictions.includes('Sin lactosa')) {
+        filtered = filtered.filter(o => o.tags?.includes('lactoseFree'));
+      }
+      if (restrictions.includes('Sin pescado')) {
+        filtered = filtered.filter(o => !o.tags?.includes('isFish'));
+      }
+      if (restrictions.includes('Sin marisco')) {
+        filtered = filtered.filter(o => !o.tags?.includes('isSeafood'));
+      }
+
+      const seen = new Set<string>();
+      const unique = filtered.filter(o => {
+        if (seen.has(o.name)) return false;
+        seen.add(o.name);
+        return true;
+      });
+
+      res.json({ options: unique, country });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener opciones" });
+    }
+  });
+
   // ════════════════════════════════════════════
   // B2B PANEL
   // ════════════════════════════════════════════
@@ -1265,12 +1325,16 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
 
-      const profile = await store.getProfileByUserId(clientId);
-      if (!profile || !profile.age) {
+      const clientProfile = await store.getProfileByUserId(clientId);
+      if (!clientProfile || !clientProfile.age) {
         return res.status(400).json({ message: "El paciente no tiene perfil nutricional completo. Complételo antes de generar un plan." });
       }
 
-      const result = await generatePlanForProfile(profile, clientId, ` (${client.name})`, warnings);
+      if (!clientProfile.country) {
+        return res.status(400).json({ message: "El paciente debe tener un país asignado en su perfil", requiresCountry: true });
+      }
+
+      const result = await generatePlanForProfile(clientProfile, clientId, ` (${client.name})`, warnings);
       if (result.error) {
         return res.status(400).json({ message: result.error, warnings: result.warnings });
       }

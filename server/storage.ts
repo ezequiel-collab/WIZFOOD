@@ -238,6 +238,7 @@ export async function getMealTrackingForPlan(planId: string, userId: string): Pr
 export async function upsertMealTracking(data: {
   planId: string; userId: string; day: number; mealType: string;
   completed?: boolean; gramsConsumed?: number | null; feedback?: string | null;
+  portionUnit?: string | null; portionQty?: number | null;
 }): Promise<MealTracking> {
   const existing = await db.select().from(mealTracking)
     .where(and(
@@ -252,6 +253,8 @@ export async function upsertMealTracking(data: {
     if (data.completed !== undefined) updates.completed = data.completed;
     if (data.gramsConsumed !== undefined) updates.gramsConsumed = data.gramsConsumed;
     if (data.feedback !== undefined) updates.feedback = data.feedback;
+    if (data.portionUnit !== undefined) updates.portionUnit = data.portionUnit;
+    if (data.portionQty !== undefined) updates.portionQty = data.portionQty;
     const [updated] = await db.update(mealTracking).set(updates)
       .where(eq(mealTracking.id, existing[0].id)).returning();
     return updated;
@@ -265,6 +268,8 @@ export async function upsertMealTracking(data: {
     completed: data.completed ?? false,
     gramsConsumed: data.gramsConsumed ?? null,
     feedback: data.feedback ?? null,
+    portionUnit: data.portionUnit ?? null,
+    portionQty: data.portionQty ?? null,
   }).returning();
   return created;
 }

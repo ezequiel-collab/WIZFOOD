@@ -11,7 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Save, Loader2, ImageIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS } from '@shared/schema';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient } from '@shared/schema';
+import { Plus as PlusIcon, Trash2 } from 'lucide-react';
 
 interface FoodGroup {
   id: string;
@@ -48,7 +49,29 @@ export default function RecipeEdit() {
     tags: {} as RecipeTags,
     micronutrients: {} as RecipeMicronutrients,
     country: '' as string,
+    ingredients: [] as RecipeIngredient[],
   });
+
+  const addIngredient = () => {
+    setFormData(prev => ({
+      ...prev,
+      ingredients: [...prev.ingredients, { name: '', quantity: 0, unit: 'g', availability: 'common' }],
+    }));
+  };
+
+  const removeIngredient = (index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      ingredients: prev.ingredients.filter((_, i) => i !== index),
+    }));
+  };
+
+  const updateIngredient = (index: number, field: string, value: any) => {
+    setFormData(prev => ({
+      ...prev,
+      ingredients: prev.ingredients.map((ing, i) => i === index ? { ...ing, [field]: field === 'quantity' ? Number(value) : value } : ing),
+    }));
+  };
 
   useEffect(() => {
     if (!id) return;
@@ -83,6 +106,7 @@ export default function RecipeEdit() {
             tags: recipe.tags || {},
             micronutrients: recipe.micronutrients || {},
             country: recipe.country || '',
+            ingredients: recipe.ingredients || [],
           });
         } else {
           toast({ variant: 'destructive', title: 'Error', description: 'Receta no encontrada.' });
@@ -134,6 +158,7 @@ export default function RecipeEdit() {
           Object.entries(formData.micronutrients).filter(([, v]) => v !== undefined && v !== '' && !isNaN(Number(v))).map(([k, v]) => [k, Number(v)])
         ),
         country: formData.country || null,
+        ingredients: formData.ingredients.filter(ing => ing.name.trim() !== ''),
       });
 
       toast({
@@ -250,6 +275,70 @@ export default function RecipeEdit() {
                 </div>
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-lg">Ingredientes</h3>
+              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addIngredient} data-testid="btn-add-ingredient">
+                <PlusIcon size={14} className="mr-1" /> Agregar
+              </Button>
+            </div>
+            {formData.ingredients.length === 0 && (
+              <p className="text-sm text-muted-foreground">No hay ingredientes. Presiona "Agregar" para añadir.</p>
+            )}
+            {formData.ingredients.map((ing, index) => (
+              <div key={index} className="flex gap-2 items-end flex-wrap" data-testid={`ingredient-row-${index}`}>
+                <div className="flex-1 min-w-[120px] space-y-1">
+                  <Label className="text-xs">Nombre</Label>
+                  <Input
+                    value={ing.name}
+                    onChange={e => updateIngredient(index, 'name', e.target.value)}
+                    placeholder="Ej. Pollo"
+                    className="bg-background/50 border-white/10"
+                  />
+                </div>
+                <div className="w-20 space-y-1">
+                  <Label className="text-xs">Cantidad</Label>
+                  <Input
+                    type="number"
+                    value={ing.quantity || ''}
+                    onChange={e => updateIngredient(index, 'quantity', e.target.value)}
+                    className="bg-background/50 border-white/10"
+                  />
+                </div>
+                <div className="w-20 space-y-1">
+                  <Label className="text-xs">Unidad</Label>
+                  <Input
+                    value={ing.unit}
+                    onChange={e => updateIngredient(index, 'unit', e.target.value)}
+                    placeholder="g"
+                    className="bg-background/50 border-white/10"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Disponibilidad</Label>
+                  <Select
+                    value={ing.availability || 'common'}
+                    onValueChange={v => updateIngredient(index, 'availability', v)}
+                  >
+                    <SelectTrigger className="bg-background/50 border-white/10 w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="common">Común</SelectItem>
+                      <SelectItem value="medium">Medio</SelectItem>
+                      <SelectItem value="rare">Raro</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" onClick={() => removeIngredient(index)}>
+                  <Trash2 size={16} />
+                </Button>
+              </div>
+            ))}
           </CardContent>
         </Card>
 

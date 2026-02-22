@@ -33,6 +33,11 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-21: Updated B2B bottom nav: Panel | Clientes | Recetas | Más (Plantillas/Alertas/Reportes/Ajustes) | Perfil
 - 2026-02-22: Restored Recetas in B2B nav with "Más" overflow menu; added avatar menu shortcuts (Administrar recetas, Ajustes)
 - 2026-02-22: Recipes page defaults country filter to user's profile country
+- 2026-02-22: Added ingredient availability system (common/medium/rare per RecipeIngredient) with recipe form fields and list badges
+- 2026-02-22: Added local portion units (taza, cucharada, etc.) with gram conversions in meal bottom sheet
+- 2026-02-22: Added country-specific away-from-home meal catalog (AR, PY, UY, CL, BR, PE, CO, GLOBAL) with restriction filtering
+- 2026-02-22: Plan generation blocked without country set (B2C + B2B) with CTA to profile
+- 2026-02-22: Alternatives scoring factors ingredient availability (rare penalized, common boosted)
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -85,6 +90,7 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - GET/PUT /api/settings (user meal schedule, water goal, reminders)
 - PUT /api/water (daily water tracking)
 - POST/GET /api/away-events (away-from-home meal context)
+- GET /api/away-options (country-specific away meal options with restriction filtering)
 
 ## User Preferences
 - Dark theme with neon lime (#a3e635) primary and violet (#a855f7) secondary
