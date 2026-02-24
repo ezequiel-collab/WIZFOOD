@@ -6,6 +6,7 @@ import {
   plans, planVersions, checkIns, passwordResetTokens,
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
   planTemplates, coachNotes, alerts,
+  achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
@@ -16,6 +17,11 @@ import {
   type PlanTemplate, type InsertPlanTemplate,
   type CoachNote, type InsertCoachNote,
   type Alert, type InsertAlert,
+  type Achievement, type InsertAchievement,
+  type UserAchievement,
+  type Challenge, type InsertChallenge,
+  type ChallengeRule, type InsertChallengeRule,
+  type ChallengeAssignment, type InsertChallengeAssignment,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -566,4 +572,155 @@ export async function deleteAlert(id: string, coachId: string): Promise<boolean>
   await db.delete(alerts)
     .where(and(eq(alerts.id, id), eq(alerts.coachId, coachId)));
   return true;
+}
+
+// ─── ACHIEVEMENTS ───
+export async function getAllAchievements(): Promise<Achievement[]> {
+  return db.select().from(achievements);
+}
+
+export async function getAchievementByKey(key: string): Promise<Achievement | undefined> {
+  const [a] = await db.select().from(achievements).where(eq(achievements.key, key));
+  return a;
+}
+
+export async function upsertAchievement(data: InsertAchievement): Promise<Achievement> {
+  const existing = await getAchievementByKey(data.key);
+  if (existing) return existing;
+  const [a] = await db.insert(achievements).values(data).returning();
+  return a;
+}
+
+export async function getUserAchievementsList(userId: string): Promise<(UserAchievement & { achievement?: Achievement })[]> {
+  const ua = await db.select().from(userAchievements).where(eq(userAchievements.userId, userId));
+  const allAch = await getAllAchievements();
+  const achMap = new Map(allAch.map(a => [a.id, a]));
+  return ua.map(u => ({ ...u, achievement: achMap.get(u.achievementId) }));
+}
+
+export async function hasUserAchievement(userId: string, achievementId: string): Promise<boolean> {
+  const [found] = await db.select().from(userAchievements)
+    .where(and(eq(userAchievements.userId, userId), eq(userAchievements.achievementId, achievementId)));
+  return !!found;
+}
+
+export async function grantAchievement(userId: string, achievementId: string): Promise<UserAchievement> {
+  const [ua] = await db.insert(userAchievements).values({ userId, achievementId }).returning();
+  return ua;
+}
+
+// ─── XP ───
+export async function addXp(userId: string, amount: number): Promise<UserSettings> {
+  let settings = await getUserSettings(userId);
+  if (!settings) {
+    settings = await upsertUserSettings(userId, {});
+  }
+  const newXp = (settings.totalXp || 0) + amount;
+  const { getLevelForXp } = await import("@shared/schema");
+  const { level } = getLevelForXp(newXp);
+  const [updated] = await db.update(userSettings)
+    .set({ totalXp: newXp, level })
+    .where(eq(userSettings.userId, userId))
+    .returning();
+  return updated;
+}
+
+export async function updateStreak(userId: string, streak: number): Promise<void> {
+  let settings = await getUserSettings(userId);
+  if (!settings) {
+    settings = await upsertUserSettings(userId, {});
+  }
+  const best = Math.max(settings.bestStreak || 0, streak);
+  const today = new Date().toISOString().split('T')[0];
+  await db.update(userSettings)
+    .set({ currentStreak: streak, bestStreak: best, lastStreakDate: today })
+    .where(eq(userSettings.userId, userId));
+}
+
+// ─── CHALLENGES ───
+export async function getChallengesByCoach(coachId: string): Promise<Challenge[]> {
+  return db.select().from(challenges).where(eq(challenges.createdBy, coachId)).orderBy(desc(challenges.createdAt));
+}
+
+export async function getChallengeById(id: string): Promise<Challenge | undefined> {
+  const [c] = await db.select().from(challenges).where(eq(challenges.id, id));
+  return c;
+}
+
+export async function createChallenge(data: InsertChallenge): Promise<Challenge> {
+  const [c] = await db.insert(challenges).values(data).returning();
+  return c;
+}
+
+export async function updateChallenge(id: string, data: Partial<InsertChallenge>): Promise<Challenge | undefined> {
+  const [c] = await db.update(challenges).set(data).where(eq(challenges.id, id)).returning();
+  return c;
+}
+
+export async function deleteChallenge(id: string): Promise<boolean> {
+  await db.delete(challengeRules).where(eq(challengeRules.challengeId, id));
+  await db.delete(challengeAssignments).where(eq(challengeAssignments.challengeId, id));
+  await db.delete(challenges).where(eq(challenges.id, id));
+  return true;
+}
+
+// ─── CHALLENGE RULES ───
+export async function getRulesForChallenge(challengeId: string): Promise<ChallengeRule[]> {
+  return db.select().from(challengeRules).where(eq(challengeRules.challengeId, challengeId));
+}
+
+export async function setRulesForChallenge(challengeId: string, rules: InsertChallengeRule[]): Promise<ChallengeRule[]> {
+  await db.delete(challengeRules).where(eq(challengeRules.challengeId, challengeId));
+  if (rules.length === 0) return [];
+  const inserted = await db.insert(challengeRules).values(rules.map(r => ({ ...r, challengeId }))).returning();
+  return inserted;
+}
+
+// ─── CHALLENGE ASSIGNMENTS ───
+export async function getAssignmentsForUser(userId: string): Promise<(ChallengeAssignment & { challenge?: Challenge; rules?: ChallengeRule[] })[]> {
+  const assigns = await db.select().from(challengeAssignments).where(eq(challengeAssignments.userId, userId));
+  const challengeIds = Array.from(new Set(assigns.map(a => a.challengeId)));
+  if (challengeIds.length === 0) return [];
+  const chs = await db.select().from(challenges).where(inArray(challenges.id, challengeIds));
+  const chMap = new Map(chs.map(c => [c.id, c]));
+  const allRules = await db.select().from(challengeRules).where(inArray(challengeRules.challengeId, challengeIds));
+  const rulesMap = new Map<string, ChallengeRule[]>();
+  allRules.forEach(r => {
+    const arr = rulesMap.get(r.challengeId) || [];
+    arr.push(r);
+    rulesMap.set(r.challengeId, arr);
+  });
+  return assigns.map(a => ({ ...a, challenge: chMap.get(a.challengeId), rules: rulesMap.get(a.challengeId) || [] }));
+}
+
+export async function getAssignmentsForChallenge(challengeId: string): Promise<ChallengeAssignment[]> {
+  return db.select().from(challengeAssignments).where(eq(challengeAssignments.challengeId, challengeId));
+}
+
+export async function getAssignmentsByClient(userId: string, coachId: string): Promise<(ChallengeAssignment & { challenge?: Challenge })[]> {
+  const assigns = await db.select().from(challengeAssignments).where(eq(challengeAssignments.userId, userId));
+  const challengeIds = Array.from(new Set(assigns.map(a => a.challengeId)));
+  if (challengeIds.length === 0) return [];
+  const chs = await db.select().from(challenges).where(and(inArray(challenges.id, challengeIds), eq(challenges.createdBy, coachId)));
+  const chMap = new Map(chs.map(c => [c.id, c]));
+  return assigns.filter(a => chMap.has(a.challengeId)).map(a => ({ ...a, challenge: chMap.get(a.challengeId) }));
+}
+
+export async function createAssignment(data: InsertChallengeAssignment): Promise<ChallengeAssignment> {
+  const [a] = await db.insert(challengeAssignments).values(data).returning();
+  return a;
+}
+
+export async function updateAssignment(id: string, data: Partial<{ status: string; progressJson: Record<string, any>; completedAt: Date }>): Promise<ChallengeAssignment | undefined> {
+  const [a] = await db.update(challengeAssignments).set(data).where(eq(challengeAssignments.id, id)).returning();
+  return a;
+}
+
+export async function deleteAssignment(id: string): Promise<boolean> {
+  await db.delete(challengeAssignments).where(eq(challengeAssignments.id, id));
+  return true;
+}
+
+export async function getActiveAssignmentsForEvaluation(): Promise<ChallengeAssignment[]> {
+  return db.select().from(challengeAssignments).where(eq(challengeAssignments.status, "active"));
 }

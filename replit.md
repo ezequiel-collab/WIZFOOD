@@ -44,6 +44,18 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-22: Alternatives show discardReason with explicability ("Descartada por: No carne roja")
 - 2026-02-22: Recipe cards show cultural tag badges (cerdo, carne roja, legumbres, picante, kosher)
 - 2026-02-22: Seed recipes tagged with isKosher, redMeat, legumes based on ingredients
+- 2026-02-24: Added full gamification system:
+  - B2C: XP + Levels (13 thresholds), streak tracking (current/best), achievement badges (15 in catalog)
+  - B2C Today page: XP/level progress bar, streak widget, active challenges section with rule progress
+  - B2C Insights page: "Vitrina de Logros" achievement showcase grouped by category, XP summary
+  - B2B: Challenge constructor at /b2b/challenges with rule builder (8 rule types: adherence, meals, substitutions, dislikes, check-ins, macros, shopping list, away events)
+  - B2B: Challenge assignment to clients (all/individual audience), evaluation engine
+  - B2B: Client detail page challenge panel (assign/unassign, progress tracking)
+  - New DB tables: achievements, userAchievements, challenges, challengeRules, challengeAssignments
+  - XP fields added to userSettings: totalXp, level, currentStreak, bestStreak, lastStreakDate
+  - Evaluation engine: evaluates challenge rules against existing data (mealTracking, plans, checkIns, etc.)
+  - Celebratory toasts for level-ups, XP gains, and new achievements
+  - XP granted on meal completion (+10 XP) with real-time feedback
 
 ## Architecture
 - **Frontend**: React + Vite + Wouter (routing) + TanStack Query + Tailwind CSS + shadcn/ui
@@ -97,6 +109,14 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - PUT /api/water (daily water tracking)
 - POST/GET /api/away-events (away-from-home meal context)
 - GET /api/away-options (country-specific away meal options with restriction filtering)
+- GET /api/gamification (full gamification state: XP, level, achievements, challenges)
+- POST /api/gamification/xp (grant XP for actions)
+- POST /api/gamification/evaluate (evaluate challenges + check achievements for current user)
+- GET/POST/PUT/DELETE /api/b2b/challenges (challenge CRUD for coaches)
+- GET /api/b2b/clients/:clientId/challenges (client's assigned challenges)
+- POST /api/b2b/clients/:clientId/challenges/:challengeId/assign (assign challenge)
+- DELETE /api/b2b/assignments/:id (unassign challenge)
+- POST /api/b2b/challenges/evaluate-all (batch evaluate all clients)
 
 ## User Preferences
 - Dark theme with neon lime (#a3e635) primary and violet (#a855f7) secondary

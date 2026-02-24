@@ -2,17 +2,49 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2, Trophy, TrendingUp, Flame, Beef, Wheat, Droplets, Target, ArrowLeft } from 'lucide-react';
+import { Loader2, Trophy, TrendingUp, Flame, Beef, Wheat, Droplets, Target, Star, Lock, Zap, Crown, Flag, Scale, Utensils, Repeat, Leaf, UserCheck, Calendar, Droplets as DropletIcon } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { getLevelForXp, LEVEL_THRESHOLDS, ACHIEVEMENT_CATALOG } from '@shared/schema';
+
+const ACHIEVEMENT_ICON_MAP: Record<string, any> = {
+  flame: Flame,
+  utensils: Utensils,
+  repeat: Repeat,
+  leaf: Leaf,
+  target: Target,
+  scale: Scale,
+  droplets: DropletIcon,
+  'user-check': UserCheck,
+  calendar: Calendar,
+  star: Star,
+  crown: Crown,
+  flag: Flag,
+  trophy: Trophy,
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  streak: "Rachas",
+  meals: "Comidas",
+  nutrition: "Nutrición",
+  body: "Cuerpo",
+  habits: "Hábitos",
+  general: "General",
+  xp: "Experiencia",
+  challenges: "Retos",
+};
+
+const CATEGORY_ORDER = ["streak", "meals", "nutrition", "body", "habits", "general", "xp", "challenges"];
 
 export default function InsightsPage() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const [data, setData] = useState<any>(null);
+  const [gamification, setGamification] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [gamificationLoading, setGamificationLoading] = useState(true);
 
   useEffect(() => {
     const fetchInsights = async () => {
@@ -25,7 +57,22 @@ export default function InsightsPage() {
         setLoading(false);
       }
     };
-    if (user) fetchInsights();
+
+    const fetchGamification = async () => {
+      try {
+        const res = await apiRequest('GET', '/api/gamification');
+        setGamification(await res.json());
+      } catch {
+        // gamification optional, fail silently
+      } finally {
+        setGamificationLoading(false);
+      }
+    };
+
+    if (user) {
+      fetchInsights();
+      fetchGamification();
+    }
   }, [user, toast]);
 
   if (loading) {
@@ -56,6 +103,14 @@ export default function InsightsPage() {
 
   const { weekly, streak, planName } = data;
   const maxBarHeight = 80;
+
+  const levelInfo = gamification ? getLevelForXp(gamification.totalXp || 0) : null;
+  const unlockedKeys = new Set<string>((gamification?.achievements || []).map((a: any) => a.key));
+
+  const achievementsByCategory = CATEGORY_ORDER.reduce((acc, cat) => {
+    acc[cat] = ACHIEVEMENT_CATALOG.filter(a => a.category === cat);
+    return acc;
+  }, {} as Record<string, typeof ACHIEVEMENT_CATALOG>);
 
   return (
     <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
@@ -219,6 +274,122 @@ export default function InsightsPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* XP/Level summary */}
+      {!gamificationLoading && gamification && levelInfo && (
+        <Card className="glass-card border-none bg-primary/5" data-testid="card-xp-summary">
+          <CardContent className="p-4 space-y-3">
+            <h3 className="font-semibold text-sm flex items-center gap-2">
+              <Zap className="w-4 h-4 text-primary" />
+              Experiencia y Nivel
+            </h3>
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-full bg-primary/20 border border-primary/40 flex items-center justify-center flex-shrink-0">
+                <span className="text-lg font-bold text-primary" data-testid="text-level">{levelInfo.level}</span>
+              </div>
+              <div className="flex-1 space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="text-muted-foreground">Nivel {levelInfo.level}</span>
+                  <span className="text-primary font-medium" data-testid="text-total-xp">{gamification.totalXp} XP</span>
+                </div>
+                <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full transition-all duration-700"
+                    style={{ width: `${Math.min(100, levelInfo.progress)}%` }}
+                    data-testid="bar-xp-progress"
+                  />
+                </div>
+                <div className="text-[10px] text-muted-foreground text-right">
+                  Próximo nivel: {levelInfo.nextThreshold} XP
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="flex items-center gap-2 bg-white/5 rounded-lg p-2">
+                <Flame className="w-4 h-4 text-orange-400 flex-shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold" data-testid="text-current-streak">{gamification.currentStreak} días</div>
+                  <div className="text-[10px] text-muted-foreground">Racha actual</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 bg-white/5 rounded-lg p-2">
+                <Trophy className="w-4 h-4 text-yellow-400 flex-shrink-0" />
+                <div>
+                  <div className="text-xs font-semibold" data-testid="text-best-streak">{gamification.bestStreak} días</div>
+                  <div className="text-[10px] text-muted-foreground">Récord racha</div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Achievements showcase */}
+      {!gamificationLoading && (
+        <div className="space-y-4" data-testid="section-achievements">
+          <h3 className="text-lg font-bold flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-yellow-400" />
+            Vitrina de Logros
+          </h3>
+
+          {CATEGORY_ORDER.map(category => {
+            const catAchievements = achievementsByCategory[category];
+            if (!catAchievements || catAchievements.length === 0) return null;
+            return (
+              <div key={category} data-testid={`section-category-${category}`}>
+                <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-1">
+                  {CATEGORY_LABELS[category] || category}
+                </h4>
+                <div className="grid grid-cols-2 gap-2">
+                  {catAchievements.map(achievement => {
+                    const isUnlocked = unlockedKeys.has(achievement.key);
+                    const IconComp = ACHIEVEMENT_ICON_MAP[achievement.icon] || Trophy;
+                    const unlockedData = gamification?.achievements?.find((a: any) => a.key === achievement.key);
+                    return (
+                      <Card
+                        key={achievement.key}
+                        className={`glass-card border-none transition-all ${isUnlocked ? 'bg-primary/5 border border-primary/20' : 'opacity-50 grayscale'}`}
+                        data-testid={`card-achievement-${achievement.key}`}
+                      >
+                        <CardContent className="p-3 space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isUnlocked ? 'bg-primary/20' : 'bg-white/10'}`}>
+                              {isUnlocked ? (
+                                <IconComp className="w-4 h-4 text-primary" />
+                              ) : (
+                                <Lock className="w-4 h-4 text-muted-foreground" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold truncate" data-testid={`text-achievement-name-${achievement.key}`}>
+                                {achievement.name}
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground leading-relaxed line-clamp-2">
+                            {achievement.description}
+                          </p>
+                          {isUnlocked && unlockedData?.unlockedAt && (
+                            <div className="text-[10px] text-primary/70" data-testid={`text-achievement-date-${achievement.key}`}>
+                              Desbloqueado: {new Date(unlockedData.unlockedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            </div>
+                          )}
+                          {!isUnlocked && (
+                            <div className="text-[10px] text-muted-foreground/60 flex items-center gap-1">
+                              <Lock className="w-2.5 h-2.5" />
+                              Bloqueado
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

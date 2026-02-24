@@ -29,6 +29,7 @@ import B2BDashboard from "@/pages/b2b-dashboard";
 import B2BTemplates from "@/pages/b2b-templates";
 import B2BAlerts from "@/pages/b2b-alerts";
 import B2BReports from "@/pages/b2b-reports";
+import B2BChallenges from "@/pages/b2b-challenges";
 
 
 // Protected Route Component
@@ -106,6 +107,9 @@ function Router() {
         </Route>
         <Route path="/reports/:clientId">
           <ProtectedRoute component={B2BReports} />
+        </Route>
+        <Route path="/b2b/challenges">
+          <ProtectedRoute component={B2BChallenges} />
         </Route>
         <Route path="/b2b/plans/:id">
           <ProtectedRoute component={CoachPlanDetail} />

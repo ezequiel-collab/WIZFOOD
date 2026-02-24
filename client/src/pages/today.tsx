@@ -5,14 +5,14 @@ import { Button } from '@/components/ui/button';
 import {
   Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
   AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
-  Clock, MapPin, ChevronRight, Lightbulb,
+  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
-import { GENERAL_TIPS, CYCLE_PHASE_TIPS } from '@shared/schema';
+import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
 
 interface CycleInfo {
   cycleDay: number;
@@ -93,9 +93,33 @@ export default function TodayPage() {
     }
   }, [toast]);
 
+  const evaluateGamification = useCallback(async () => {
+    try {
+      const res = await apiRequest('POST', '/api/gamification/evaluate');
+      const result = await res.json();
+      if (result.leveledUp) {
+        toast({
+          title: '🎉 ¡Subiste de nivel!',
+          description: `¡Alcanzaste el nivel ${result.newLevel}! Sigue así.`,
+        });
+      }
+      if (result.newAchievements && result.newAchievements.length > 0) {
+        for (const ach of result.newAchievements) {
+          toast({
+            title: `🏆 ¡Logro desbloqueado!`,
+            description: ach.name || 'Nuevo logro conseguido.',
+          });
+        }
+      }
+    } catch {}
+  }, [toast]);
+
   useEffect(() => {
-    if (user) fetchToday();
-  }, [user, fetchToday]);
+    if (user) {
+      fetchToday();
+      evaluateGamification();
+    }
+  }, [user, fetchToday, evaluateGamification]);
 
   const handleWaterChange = async (delta: number) => {
     if (!data) return;
@@ -106,8 +130,10 @@ export default function TodayPage() {
     } catch {}
   };
 
-  const handleTrackingUpdated = (day: number, mealType: string, tracking: any) => {
+  const handleTrackingUpdated = async (day: number, mealType: string, tracking: any) => {
     if (!data) return;
+    const wasCompleted = data.todayMeals.find((m: any) => m.day === day && m.type === mealType)?.tracking?.completed;
+    const isNowCompleted = tracking?.completed;
     setData({
       ...data,
       todayMeals: data.todayMeals.map((m: any) =>
@@ -116,6 +142,23 @@ export default function TodayPage() {
     });
     if (selectedMeal && selectedMeal.day === day && selectedMeal.type === mealType) {
       setSelectedMeal({ ...selectedMeal, tracking });
+    }
+    if (!wasCompleted && isNowCompleted) {
+      try {
+        const xpRes = await apiRequest('POST', '/api/gamification/xp', { action: 'meal_completed' });
+        const xpResult = await xpRes.json();
+        const xpGained = XP_ACTIONS['meal_completed']?.xp || 10;
+        toast({
+          title: `+${xpGained} XP`,
+          description: XP_ACTIONS['meal_completed']?.label || 'Comida completada',
+        });
+        if (xpResult.leveledUp) {
+          toast({
+            title: '🎉 ¡Subiste de nivel!',
+            description: `¡Alcanzaste el nivel ${xpResult.newLevel}!`,
+          });
+        }
+      } catch {}
     }
     setTimeout(fetchToday, 500);
   };
@@ -141,6 +184,8 @@ export default function TodayPage() {
   const water = data?.water || { glasses: 0, goal: 8 };
   const compliance = data?.compliance;
   const settings = data?.settings;
+  const gamification = data?.gamification;
+  const activeChallenges = data?.activeChallenges || [];
 
   const showCycleCard = profile?.sex === 'F' && !profile?.noMenstruo && profile?.lastMenstruationDate;
   const cycleInfo = showCycleCard ? calculateCycleInfo(profile.lastMenstruationDate) : null;
@@ -156,6 +201,8 @@ export default function TodayPage() {
   const waterPct = water.goal > 0 ? Math.min(100, Math.round((water.glasses / water.goal) * 100)) : 0;
 
   const todayName = dayNames[new Date().getDay()];
+
+  const xpInfo = gamification ? getLevelForXp(gamification.totalXp || 0) : null;
 
   // Reminder banner
   let reminderBanner: string | null = null;
@@ -200,6 +247,51 @@ export default function TodayPage() {
               >
                 Completar Perfil
               </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {xpInfo && gamification && (
+        <Card className="glass-card border-none bg-primary/5" data-testid="card-xp-level">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Star className="w-4 h-4 text-primary" />
+                <span className="font-semibold text-sm">Nivel {xpInfo.level}</span>
+              </div>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                {(gamification.currentStreak || 0) > 0 && (
+                  <div className="flex items-center gap-1 text-orange-400" data-testid="text-xp-streak">
+                    <Flame className="w-3 h-3" />
+                    <span>{gamification.currentStreak} días</span>
+                  </div>
+                )}
+                {(gamification.bestStreak || 0) > 0 && (
+                  <div className="flex items-center gap-1 text-muted-foreground" data-testid="text-xp-best-streak">
+                    <Trophy className="w-3 h-3" />
+                    <span>Récord: {gamification.bestStreak}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-3 mb-2">
+              <div className="flex-1">
+                <div className="h-2.5 bg-white/5 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-primary rounded-full transition-all duration-700"
+                    style={{ width: `${Math.min(100, xpInfo.progress)}%` }}
+                    data-testid="bar-xp-progress"
+                  />
+                </div>
+              </div>
+              <div className="text-xs text-muted-foreground shrink-0" data-testid="text-xp-total">
+                {gamification.totalXp || 0} XP
+              </div>
+            </div>
+            <div className="flex justify-between text-[10px] text-muted-foreground">
+              <span>Nivel {xpInfo.level}</span>
+              <span>{xpInfo.nextThreshold} XP → Nivel {xpInfo.level + 1}</span>
             </div>
           </CardContent>
         </Card>
@@ -394,6 +486,81 @@ export default function TodayPage() {
           </div>
         </CardContent>
       </Card>
+
+      {activeChallenges.length > 0 && (
+        <div className="space-y-3" data-testid="section-active-challenges">
+          <h3 className="font-semibold text-sm flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" />
+            <span>Retos activos</span>
+          </h3>
+          {activeChallenges.map((assignment: any, idx: number) => {
+            const challenge = assignment.challenge;
+            const progressJson = assignment.progressJson || {};
+            const ruleResults = progressJson.ruleResults || [];
+            const progressPct = progressJson.progressPct ?? 0;
+            const isPartial = progressJson.partial;
+            const endsAt = assignment.endsAt ? new Date(assignment.endsAt) : null;
+            const daysRemaining = endsAt
+              ? Math.max(0, Math.ceil((endsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+              : null;
+
+            return (
+              <Card key={assignment.id || idx} className="glass-card border-none bg-primary/5" data-testid={`card-challenge-${assignment.id || idx}`}>
+                <CardContent className="p-4">
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <Trophy className="w-3.5 h-3.5 text-primary shrink-0" />
+                        <span className="font-semibold text-sm truncate" data-testid={`text-challenge-name-${idx}`}>
+                          {challenge?.name || 'Reto'}
+                        </span>
+                      </div>
+                      {challenge?.description && (
+                        <p className="text-[11px] text-muted-foreground">{challenge.description}</p>
+                      )}
+                    </div>
+                    <div className="flex flex-col items-end shrink-0 ml-2 gap-1">
+                      <span className="text-[11px] font-bold text-primary" data-testid={`text-challenge-pct-${idx}`}>{Math.round(progressPct)}%</span>
+                      {daysRemaining !== null && (
+                        <span className="text-[10px] text-muted-foreground">{daysRemaining}d restantes</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden mb-2">
+                    <div
+                      className="h-full bg-primary rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, progressPct)}%` }}
+                    />
+                  </div>
+                  {isPartial && (
+                    <p className="text-[10px] text-amber-400 mb-2">Progreso parcial</p>
+                  )}
+                  {ruleResults.length > 0 && (
+                    <div className="space-y-1 mt-2">
+                      {ruleResults.map((rule: any, rIdx: number) => (
+                        <div key={rIdx} className="flex items-center justify-between text-[10px]">
+                          <span className="text-muted-foreground">
+                            {CHALLENGE_RULE_LABELS[rule.ruleType as keyof typeof CHALLENGE_RULE_LABELS] || rule.ruleType}
+                          </span>
+                          <span className={rule.met ? 'text-primary font-medium' : 'text-muted-foreground'}>
+                            {rule.current ?? '—'} / {rule.target ?? '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {challenge?.xpReward && (
+                    <div className="flex items-center gap-1 mt-2 text-[10px] text-muted-foreground">
+                      <Zap className="w-3 h-3 text-primary" />
+                      <span>{challenge.xpReward} XP al completar</span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {plan ? (
         <div className="space-y-3">

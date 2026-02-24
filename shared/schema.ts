@@ -296,6 +296,11 @@ export const userSettings = pgTable("user_settings", {
   mealSchedule: jsonb("meal_schedule").$type<MealScheduleEntry[]>().default([]),
   waterGoalGlasses: integer("water_goal_glasses").default(8),
   enableReminders: boolean("enable_reminders").default(true),
+  totalXp: integer("total_xp").default(0),
+  level: integer("level").default(1),
+  currentStreak: integer("current_streak").default(0),
+  bestStreak: integer("best_streak").default(0),
+  lastStreakDate: text("last_streak_date"),
 });
 export type UserSettings = typeof userSettings.$inferSelect;
 
@@ -546,3 +551,139 @@ export const NOTE_TYPES: Record<string, string> = {
   milestone: "Hito",
   adjustment: "Ajuste",
 };
+
+// ─── GAMIFICATION: ACHIEVEMENTS ───
+export const achievements = pgTable("achievements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description").notNull(),
+  icon: text("icon").notNull().default("trophy"),
+  category: text("category").notNull().default("general"),
+  threshold: integer("threshold").default(1),
+  xpReward: integer("xp_reward").default(50),
+});
+export const insertAchievementSchema = createInsertSchema(achievements).omit({ id: true });
+export type InsertAchievement = z.infer<typeof insertAchievementSchema>;
+export type Achievement = typeof achievements.$inferSelect;
+
+export const userAchievements = pgTable("user_achievements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  achievementId: varchar("achievement_id").notNull(),
+  unlockedAt: timestamp("unlocked_at").defaultNow(),
+});
+export type UserAchievement = typeof userAchievements.$inferSelect;
+
+// ─── GAMIFICATION: CHALLENGES ───
+export const CHALLENGE_RULE_TYPES = [
+  "adherence_pct",
+  "meals_completed",
+  "max_substitutions",
+  "max_dislikes",
+  "checkins_completed",
+  "macros_within_pct",
+  "shopping_list_pct",
+  "max_away_events",
+] as const;
+export type ChallengeRuleType = typeof CHALLENGE_RULE_TYPES[number];
+
+export const CHALLENGE_RULE_LABELS: Record<ChallengeRuleType, string> = {
+  adherence_pct: "Adherencia >= X%",
+  meals_completed: "Comidas completadas >= N",
+  max_substitutions: "Sustituciones <= K",
+  max_dislikes: "Dislikes <= K",
+  checkins_completed: "Check-ins completados >= N",
+  macros_within_pct: "Macros dentro de +/-X%",
+  shopping_list_pct: "Lista de compras >= X%",
+  max_away_events: "Fuera de casa <= K veces",
+};
+
+export const challenges = pgTable("challenges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  createdBy: varchar("created_by").notNull(),
+  name: text("name").notNull(),
+  description: text("description").default(""),
+  audience: text("audience").notNull().default("all"),
+  audienceUserIds: jsonb("audience_user_ids").$type<string[]>().default([]),
+  durationDays: integer("duration_days").notNull().default(7),
+  xpReward: integer("xp_reward").default(100),
+  badgeAchievementId: varchar("badge_achievement_id"),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertChallengeSchema = createInsertSchema(challenges).omit({ id: true, createdAt: true });
+export type InsertChallenge = z.infer<typeof insertChallengeSchema>;
+export type Challenge = typeof challenges.$inferSelect;
+
+export const challengeRules = pgTable("challenge_rules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  challengeId: varchar("challenge_id").notNull(),
+  ruleType: text("rule_type").notNull(),
+  operator: text("operator").notNull().default(">="),
+  value: integer("value").notNull(),
+  durationDays: integer("duration_days"),
+});
+export const insertChallengeRuleSchema = createInsertSchema(challengeRules).omit({ id: true });
+export type InsertChallengeRule = z.infer<typeof insertChallengeRuleSchema>;
+export type ChallengeRule = typeof challengeRules.$inferSelect;
+
+export const challengeAssignments = pgTable("challenge_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  challengeId: varchar("challenge_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  status: text("status").notNull().default("active"),
+  progressJson: jsonb("progress_json").$type<Record<string, any>>().default({}),
+  startedAt: timestamp("started_at").defaultNow(),
+  endsAt: timestamp("ends_at"),
+  completedAt: timestamp("completed_at"),
+});
+export const insertChallengeAssignmentSchema = createInsertSchema(challengeAssignments).omit({ id: true, completedAt: true });
+export type InsertChallengeAssignment = z.infer<typeof insertChallengeAssignmentSchema>;
+export type ChallengeAssignment = typeof challengeAssignments.$inferSelect;
+
+// ─── XP CONFIG ───
+export const XP_ACTIONS: Record<string, { xp: number; label: string }> = {
+  meal_completed: { xp: 10, label: "Comida completada" },
+  day_adherence_80: { xp: 25, label: "Día con adherencia >80%" },
+  week_streak: { xp: 50, label: "Semana completa de racha" },
+  checkin_logged: { xp: 15, label: "Check-in registrado" },
+  shopping_list_done: { xp: 20, label: "Lista de compras completada" },
+  feedback_given: { xp: 5, label: "Feedback de comida" },
+  profile_completed: { xp: 30, label: "Perfil completado" },
+  challenge_completed: { xp: 0, label: "Reto completado" },
+};
+
+export const LEVEL_THRESHOLDS = [
+  0, 100, 250, 500, 850, 1300, 1900, 2600, 3500, 4600, 6000, 7800, 10000,
+];
+
+export function getLevelForXp(xp: number): { level: number; currentXp: number; nextThreshold: number; progress: number } {
+  let level = 1;
+  for (let i = 1; i < LEVEL_THRESHOLDS.length; i++) {
+    if (xp >= LEVEL_THRESHOLDS[i]) level = i + 1;
+    else break;
+  }
+  const currentThreshold = LEVEL_THRESHOLDS[level - 1] || 0;
+  const nextThreshold = LEVEL_THRESHOLDS[level] || LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1];
+  const progress = nextThreshold > currentThreshold ? ((xp - currentThreshold) / (nextThreshold - currentThreshold)) * 100 : 100;
+  return { level, currentXp: xp, nextThreshold, progress };
+}
+
+export const ACHIEVEMENT_CATALOG = [
+  { key: "streak_7", name: "7 días seguidos", description: "Completa todas las comidas 7 días consecutivos", icon: "flame", category: "streak", threshold: 7, xpReward: 100 },
+  { key: "streak_30", name: "30 días seguidos", description: "Racha de 30 días de adherencia perfecta", icon: "flame", category: "streak", threshold: 30, xpReward: 300 },
+  { key: "meals_100", name: "100 comidas completadas", description: "Has completado 100 comidas registradas", icon: "utensils", category: "meals", threshold: 100, xpReward: 200 },
+  { key: "meals_500", name: "500 comidas completadas", description: "Has completado 500 comidas registradas", icon: "utensils", category: "meals", threshold: 500, xpReward: 500 },
+  { key: "first_substitution", name: "Primera sustitución", description: "Realizaste tu primera sustitución de comida", icon: "repeat", category: "meals", threshold: 1, xpReward: 25 },
+  { key: "rare_free_week", name: "Semana sin raros", description: "Una semana sin ingredientes de disponibilidad rara", icon: "leaf", category: "nutrition", threshold: 1, xpReward: 75 },
+  { key: "macros_consistent_5", name: "Consistencia macros 5 días", description: "Macros dentro del +/-10% por 5 días", icon: "target", category: "nutrition", threshold: 5, xpReward: 150 },
+  { key: "first_checkin", name: "Primer check-in", description: "Registraste tu primer check-in corporal", icon: "scale", category: "body", threshold: 1, xpReward: 25 },
+  { key: "checkins_10", name: "10 check-ins", description: "Has registrado 10 check-ins de evolución", icon: "scale", category: "body", threshold: 10, xpReward: 100 },
+  { key: "water_champion", name: "Campeón del agua", description: "Alcanzaste tu meta de agua 7 días seguidos", icon: "droplets", category: "habits", threshold: 7, xpReward: 75 },
+  { key: "profile_complete", name: "Perfil completo", description: "Completaste todos los datos de tu perfil", icon: "user-check", category: "general", threshold: 1, xpReward: 30 },
+  { key: "first_plan", name: "Primer plan", description: "Generaste tu primer plan nutricional", icon: "calendar", category: "general", threshold: 1, xpReward: 25 },
+  { key: "level_5", name: "Nivel 5", description: "Alcanzaste el nivel 5", icon: "star", category: "xp", threshold: 5, xpReward: 100 },
+  { key: "level_10", name: "Nivel 10", description: "Alcanzaste el nivel 10", icon: "crown", category: "xp", threshold: 10, xpReward: 250 },
+  { key: "challenge_first", name: "Primer reto completado", description: "Completaste tu primer reto", icon: "flag", category: "challenges", threshold: 1, xpReward: 50 },
+];

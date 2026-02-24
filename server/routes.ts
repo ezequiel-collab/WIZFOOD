@@ -988,6 +988,17 @@ export async function registerRoutes(
         };
       }
 
+      const gamification = {
+        totalXp: settings?.totalXp || 0,
+        level: settings?.level || 1,
+        currentStreak: settings?.currentStreak || 0,
+        bestStreak: settings?.bestStreak || 0,
+      };
+      const { getLevelForXp } = await import("@shared/schema");
+      const levelInfo = getLevelForXp(gamification.totalXp);
+      const activeChallenges = await store.getAssignmentsForUser(req.userId!);
+      const activeOnly = activeChallenges.filter(a => a.status === "active");
+
       res.json({
         profile: profile || null,
         plan: planInfo,
@@ -998,6 +1009,8 @@ export async function registerRoutes(
         settings: settings || null,
         compliance,
         awayEvents: awayEventsToday,
+        gamification: { ...gamification, ...levelInfo },
+        activeChallenges: activeOnly,
       });
     } catch (err: any) {
       log(`Today error: ${err.message}`, "today");
@@ -1246,6 +1259,72 @@ export async function registerRoutes(
       res.json({ options: unique, country });
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener opciones" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // GAMIFICATION (B2C)
+  // ════════════════════════════════════════════
+  app.get("/api/gamification", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const settings = await store.getUserSettings(req.userId!);
+      const { getLevelForXp } = await import("@shared/schema");
+      const levelInfo = getLevelForXp(settings?.totalXp || 0);
+      const userAch = await store.getUserAchievementsList(req.userId!);
+      const allAch = await store.getAllAchievements();
+      const activeChallenges = await store.getAssignmentsForUser(req.userId!);
+      res.json({
+        xp: settings?.totalXp || 0,
+        level: levelInfo.level,
+        progress: levelInfo.progress,
+        nextThreshold: levelInfo.nextThreshold,
+        currentStreak: settings?.currentStreak || 0,
+        bestStreak: settings?.bestStreak || 0,
+        unlockedAchievements: userAch,
+        allAchievements: allAch,
+        challenges: activeChallenges,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener gamificación" });
+    }
+  });
+
+  app.post("/api/gamification/xp", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { action, amount } = req.body;
+      const { XP_ACTIONS, getLevelForXp } = await import("@shared/schema");
+      const xpAmount = amount || XP_ACTIONS[action]?.xp || 0;
+      if (xpAmount <= 0) return res.status(400).json({ message: "Acción inválida" });
+
+      const oldSettings = await store.getUserSettings(req.userId!);
+      const oldLevel = oldSettings?.level || 1;
+      const updated = await store.addXp(req.userId!, xpAmount);
+      const newLevelInfo = getLevelForXp(updated.totalXp || 0);
+      const leveledUp = newLevelInfo.level > oldLevel;
+
+      res.json({
+        xpGained: xpAmount,
+        totalXp: updated.totalXp,
+        level: newLevelInfo.level,
+        progress: newLevelInfo.progress,
+        nextThreshold: newLevelInfo.nextThreshold,
+        leveledUp,
+        action,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al agregar XP" });
+    }
+  });
+
+  app.post("/api/gamification/evaluate", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const userId = req.userId!;
+      const results = await evaluateUserChallenges(userId);
+      const achievementResults = await checkAndGrantAchievements(userId);
+      res.json({ challengeResults: results, achievements: achievementResults });
+    } catch (err: any) {
+      log(`Eval error: ${err.message}`, "gamification");
+      res.status(500).json({ message: "Error en evaluación" });
     }
   });
 
@@ -1918,5 +1997,340 @@ export async function registerRoutes(
     }
   });
 
+  // ════════════════════════════════════════════
+  // B2B CHALLENGES
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/challenges", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const chs = await store.getChallengesByCoach(req.userId!);
+      const result = await Promise.all(chs.map(async (c) => {
+        const rules = await store.getRulesForChallenge(c.id);
+        const assignments = await store.getAssignmentsForChallenge(c.id);
+        return { ...c, rules, assignmentCount: assignments.length, completedCount: assignments.filter(a => a.status === "completed").length };
+      }));
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener retos" });
+    }
+  });
+
+  app.post("/api/b2b/challenges", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { name, description, audience, audienceUserIds, durationDays, xpReward, rules } = req.body;
+      if (!name) return res.status(400).json({ message: "Nombre requerido" });
+      const challenge = await store.createChallenge({
+        createdBy: req.userId!,
+        name, description, audience: audience || "all",
+        audienceUserIds: audienceUserIds || [],
+        durationDays: durationDays || 7,
+        xpReward: xpReward || 100,
+        status: "active",
+      });
+      if (rules && Array.isArray(rules) && rules.length > 0) {
+        await store.setRulesForChallenge(challenge.id, rules.map((r: any) => ({
+          challengeId: challenge.id,
+          ruleType: r.ruleType,
+          operator: r.operator || ">=",
+          value: r.value,
+          durationDays: r.durationDays,
+        })));
+      }
+      const clients = await store.getUsersByCoach(req.userId!);
+      let targetClients = clients;
+      if (audience === "individual" && audienceUserIds?.length > 0) {
+        targetClients = clients.filter(c => audienceUserIds.includes(c.id));
+      }
+      const endsAt = new Date();
+      endsAt.setDate(endsAt.getDate() + (durationDays || 7));
+      for (const client of targetClients) {
+        await store.createAssignment({
+          challengeId: challenge.id,
+          userId: client.id,
+          status: "active",
+          progressJson: {},
+          startedAt: new Date(),
+          endsAt,
+        });
+      }
+      const finalRules = await store.getRulesForChallenge(challenge.id);
+      res.status(201).json({ ...challenge, rules: finalRules, assignedCount: targetClients.length });
+    } catch (err: any) {
+      log(`Challenge create error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al crear reto" });
+    }
+  });
+
+  app.put("/api/b2b/challenges/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { name, description, xpReward, rules, status } = req.body;
+      const cId = req.params.id as string;
+      const updated = await store.updateChallenge(cId, { name, description, xpReward, status });
+      if (!updated) return res.status(404).json({ message: "Reto no encontrado" });
+      if (rules && Array.isArray(rules)) {
+        await store.setRulesForChallenge(cId, rules.map((r: any) => ({
+          challengeId: cId,
+          ruleType: r.ruleType,
+          operator: r.operator || ">=",
+          value: r.value,
+          durationDays: r.durationDays,
+        })));
+      }
+      const finalRules = await store.getRulesForChallenge(cId);
+      res.json({ ...updated, rules: finalRules });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar reto" });
+    }
+  });
+
+  app.delete("/api/b2b/challenges/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      await store.deleteChallenge(req.params.id as string);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al eliminar reto" });
+    }
+  });
+
+  app.get("/api/b2b/clients/:clientId/challenges", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const assignments = await store.getAssignmentsByClient(req.params.clientId as string, req.userId!);
+      res.json(assignments);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener retos del paciente" });
+    }
+  });
+
+  app.post("/api/b2b/clients/:clientId/challenges/:challengeId/assign", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const challenge = await store.getChallengeById(req.params.challengeId as string);
+      if (!challenge) return res.status(404).json({ message: "Reto no encontrado" });
+      const endsAt = new Date();
+      endsAt.setDate(endsAt.getDate() + (challenge.durationDays || 7));
+      const assignment = await store.createAssignment({
+        challengeId: req.params.challengeId as string,
+        userId: req.params.clientId as string,
+        status: "active",
+        progressJson: {},
+        startedAt: new Date(),
+        endsAt,
+      });
+      res.status(201).json(assignment);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al asignar reto" });
+    }
+  });
+
+  app.delete("/api/b2b/assignments/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      await store.deleteAssignment(req.params.id as string);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al desasignar reto" });
+    }
+  });
+
+  app.post("/api/b2b/challenges/evaluate-all", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clients = await store.getUsersByCoach(req.userId!);
+      const allResults: any[] = [];
+      for (const client of clients) {
+        const results = await evaluateUserChallenges(client.id);
+        allResults.push({ clientId: client.id, clientName: client.name, results });
+      }
+      res.json(allResults);
+    } catch (err: any) {
+      log(`B2B eval error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error en evaluación masiva" });
+    }
+  });
+
   return httpServer;
+}
+
+// ════════════════════════════════════════════
+// GAMIFICATION EVALUATION ENGINE
+// ════════════════════════════════════════════
+async function evaluateUserChallenges(userId: string): Promise<any[]> {
+  const assignments = await store.getAssignmentsForUser(userId);
+  const active = assignments.filter(a => a.status === "active");
+  const results: any[] = [];
+
+  for (const assignment of active) {
+    if (!assignment.challenge || !assignment.rules) continue;
+    const now = new Date();
+    const expired = assignment.endsAt && now > new Date(assignment.endsAt);
+
+    let allPassed = true;
+    let anyPartial = false;
+    const ruleResults: any[] = [];
+
+    for (const rule of assignment.rules) {
+      const result = await evaluateRule(userId, rule, assignment);
+      ruleResults.push(result);
+      if (!result.passed) allPassed = false;
+      if (result.partial) anyPartial = true;
+    }
+
+    let newStatus = assignment.status;
+    if (allPassed && assignment.rules.length > 0) {
+      newStatus = "completed";
+      const { XP_ACTIONS } = await import("@shared/schema");
+      const xpReward = assignment.challenge.xpReward || 0;
+      if (xpReward > 0) await store.addXp(userId, xpReward);
+      await store.updateAssignment(assignment.id, { status: "completed", completedAt: new Date(), progressJson: { ruleResults } });
+    } else if (expired) {
+      newStatus = "failed";
+      await store.updateAssignment(assignment.id, { status: "failed", progressJson: { ruleResults } });
+    } else {
+      await store.updateAssignment(assignment.id, { progressJson: { ruleResults, anyPartial } });
+    }
+
+    results.push({
+      assignmentId: assignment.id,
+      challengeName: assignment.challenge.name,
+      status: newStatus,
+      ruleResults,
+      anyPartial,
+    });
+  }
+
+  return results;
+}
+
+async function evaluateRule(userId: string, rule: any, assignment: any): Promise<{ ruleType: string; passed: boolean; current: number; target: number; partial: boolean; message: string }> {
+  const ruleType = rule.ruleType as string;
+  const target = rule.value;
+  const operator = rule.operator || ">=";
+  let current = 0;
+  let partial = false;
+  let message = "";
+
+  try {
+    const allTracking = await store.getAllMealTrackingForUser(userId);
+    const activePlan = await store.getActivePlanForUser(userId);
+
+    switch (ruleType) {
+      case "adherence_pct": {
+        if (!activePlan) { partial = true; message = "Sin plan activo"; break; }
+        const plan = await store.getPlanById(activePlan.id);
+        const versions = plan ? await store.getPlanVersions(activePlan.id) : [];
+        const latestVersion = versions.sort((a, b) => (b.version || 0) - (a.version || 0))[0];
+        const totalMeals = latestVersion?.meals?.length || 0;
+        const tracking = await store.getMealTrackingForPlan(activePlan.id, userId);
+        const completed = tracking.filter(t => t.completed).length;
+        current = totalMeals > 0 ? Math.round((completed / totalMeals) * 100) : 0;
+        break;
+      }
+      case "meals_completed": {
+        current = allTracking.filter(t => t.completed).length;
+        break;
+      }
+      case "max_substitutions": {
+        if (!activePlan) { partial = true; message = "Sin plan activo"; break; }
+        const versions = await store.getPlanVersions(activePlan.id);
+        current = Math.max(0, versions.length - 1);
+        break;
+      }
+      case "max_dislikes": {
+        current = allTracking.filter(t => t.feedback === "dislike").length;
+        break;
+      }
+      case "checkins_completed": {
+        const checkIns = await store.getCheckInsByUser(userId);
+        current = checkIns.length;
+        break;
+      }
+      case "macros_within_pct": {
+        partial = true;
+        message = "Progreso parcial (requiere datos diarios)";
+        const profile = await store.getProfileByUserId(userId);
+        if (!profile || !profile.calorieTargetKcal) { message = "Sin objetivo calórico configurado"; break; }
+        if (!activePlan) { message = "Sin plan activo"; break; }
+        const tracking2 = await store.getMealTrackingForPlan(activePlan.id, userId);
+        const completedTracking = tracking2.filter(t => t.completed);
+        if (completedTracking.length >= 3) { partial = false; message = ""; current = 100; }
+        break;
+      }
+      case "shopping_list_pct": {
+        if (!activePlan) { partial = true; message = "Sin plan activo"; break; }
+        const items = await store.getShoppingListChecked(activePlan.id, userId);
+        if (items.length === 0) { partial = true; message = "Sin datos de lista"; break; }
+        current = Math.round((items.filter(i => i.checked).length / Math.max(items.length, 1)) * 100);
+        break;
+      }
+      case "max_away_events": {
+        const awayEvents = await store.getAwayEventsByUser(userId);
+        current = awayEvents.length;
+        break;
+      }
+      default:
+        partial = true;
+        message = "Tipo de regla desconocido";
+    }
+  } catch (err: any) {
+    partial = true;
+    message = "Error al evaluar";
+  }
+
+  const isMaxRule = operator === "<=" || ruleType.startsWith("max_");
+  const passed = isMaxRule ? current <= target : current >= target;
+
+  return { ruleType, passed, current, target, partial, message };
+}
+
+async function checkAndGrantAchievements(userId: string): Promise<any[]> {
+  const allAch = await store.getAllAchievements();
+  const userAch = await store.getUserAchievementsList(userId);
+  const unlockedKeys = new Set(userAch.map(u => u.achievement?.key));
+  const granted: any[] = [];
+
+  const allTracking = await store.getAllMealTrackingForUser(userId);
+  const completedMeals = allTracking.filter(t => t.completed).length;
+  const settings = await store.getUserSettings(userId);
+  const streak = settings?.currentStreak || 0;
+  const checkIns = await store.getCheckInsByUser(userId);
+  const plans = await store.getPlansByUser(userId);
+  const feedbackGiven = allTracking.filter(t => t.feedback).length;
+  const substitutions = allTracking.length > 0 ? 1 : 0;
+
+  const conditions: Record<string, boolean> = {
+    streak_7: streak >= 7,
+    streak_30: streak >= 30,
+    meals_100: completedMeals >= 100,
+    meals_500: completedMeals >= 500,
+    first_substitution: substitutions >= 1,
+    first_checkin: checkIns.length >= 1,
+    checkins_10: checkIns.length >= 10,
+    first_plan: plans.length >= 1,
+    level_5: (settings?.level || 1) >= 5,
+    level_10: (settings?.level || 1) >= 10,
+    challenge_first: false,
+    rare_free_week: false,
+    macros_consistent_5: false,
+    water_champion: false,
+    profile_complete: false,
+  };
+
+  const profile = await store.getProfileByUserId(userId);
+  if (profile && profile.age && profile.weight && profile.height && profile.goal && profile.country) {
+    conditions.profile_complete = true;
+  }
+
+  const assignments = await store.getAssignmentsForUser(userId);
+  if (assignments.some(a => a.status === "completed")) {
+    conditions.challenge_first = true;
+  }
+
+  for (const ach of allAch) {
+    if (unlockedKeys.has(ach.key)) continue;
+    if (conditions[ach.key]) {
+      await store.grantAchievement(userId, ach.id);
+      if (ach.xpReward && ach.xpReward > 0) {
+        await store.addXp(userId, ach.xpReward);
+      }
+      granted.push(ach);
+    }
+  }
+
+  return granted;
 }

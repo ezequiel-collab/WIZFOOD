@@ -1,16 +1,18 @@
 import { db } from "./db";
-import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions } from "@shared/schema";
+import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, achievements, ACHIEVEMENT_CATALOG } from "@shared/schema";
 import type { RecipeIngredient } from "@shared/schema";
 import { log } from "./index";
 import { sql } from "drizzle-orm";
+import { upsertAchievement } from "./storage";
 
 export async function seedDatabase() {
   log("Checking if seed data exists...", "seed");
 
   const existingFg = await db.select().from(foodGroups);
   if (existingFg.length > 0) {
-    log("Seed data already exists, skipping seed. Running tag migrations...", "seed");
+    log("Seed data already exists, skipping seed. Running migrations...", "seed");
     await migrateRecipeTags();
+    await seedAchievements();
     return;
   }
 
@@ -95,6 +97,7 @@ export async function seedDatabase() {
   log(`Seeded ${fgData.length} food groups, ${cData.length} conditions, ${recipeData.length} recipes.`, "seed");
 
   await migrateRecipeTags();
+  await seedAchievements();
 }
 
 async function migrateRecipeTags() {
@@ -102,4 +105,11 @@ async function migrateRecipeTags() {
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"redMeat": true}'::jsonb WHERE id = 'r6'`);
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"legumes": true}'::jsonb WHERE id = 'r14'`);
   log("Recipe tags migration applied.", "seed");
+}
+
+async function seedAchievements() {
+  for (const a of ACHIEVEMENT_CATALOG) {
+    await upsertAchievement(a);
+  }
+  log(`Seeded ${ACHIEVEMENT_CATALOG.length} achievements.`, "seed");
 }

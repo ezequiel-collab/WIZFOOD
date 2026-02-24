@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle } from 'lucide-react';
-import { COUNTRY_OPTIONS } from '@shared/schema';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown } from 'lucide-react';
+import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -754,6 +754,8 @@ export default function ClientDetail() {
 
       <CoachNotesPanel clientId={id!} />
 
+      <ChallengesPanel clientId={id!} />
+
       <div className="space-y-4 pt-2">
         <h3 className="font-semibold text-lg flex items-center gap-2">
           <FileText size={20} className="text-secondary" /> Planes Nutricionales
@@ -872,6 +874,221 @@ export default function ClientDetail() {
           <BarChart3 className="w-4 h-4 mr-2" /> Ver Reporte Completo
         </Button>
       </div>
+    </div>
+  );
+}
+
+function ChallengesPanel({ clientId }: { clientId: string }) {
+  const { toast } = useToast();
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [challenges, setChallenges] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const [showAssignDialog, setShowAssignDialog] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+
+  useEffect(() => {
+    if (!expanded) return;
+    setLoading(true);
+    Promise.all([
+      apiRequest('GET', `/api/b2b/clients/${clientId}/challenges`).then(r => r.json()),
+      apiRequest('GET', '/api/b2b/challenges').then(r => r.json()),
+    ])
+      .then(([asgns, chals]) => {
+        setAssignments(asgns);
+        setChallenges(chals);
+      })
+      .catch(() => toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los retos.' }))
+      .finally(() => setLoading(false));
+  }, [clientId, expanded, toast]);
+
+  const handleAssign = async (challengeId: string) => {
+    setAssigning(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/clients/${clientId}/challenges/${challengeId}/assign`);
+      const newAssignment = await res.json();
+      setAssignments(prev => [newAssignment, ...prev]);
+      setShowAssignDialog(false);
+      toast({ title: 'Reto asignado', description: 'El reto fue asignado al cliente.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo asignar el reto.' });
+    } finally {
+      setAssigning(false);
+    }
+  };
+
+  const handleUnassign = async (assignmentId: string) => {
+    try {
+      await apiRequest('DELETE', `/api/b2b/assignments/${assignmentId}`);
+      setAssignments(prev => prev.filter(a => a.id !== assignmentId));
+      toast({ title: 'Reto desasignado' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo desasignar el reto.' });
+    }
+  };
+
+  const statusBadge = (status: string) => {
+    if (status === 'completed') return 'bg-primary/20 text-primary';
+    if (status === 'failed') return 'bg-red-500/20 text-red-400';
+    return 'bg-secondary/20 text-secondary';
+  };
+
+  const statusLabel = (status: string) => {
+    if (status === 'completed') return 'Completado';
+    if (status === 'failed') return 'Fallido';
+    return 'Activo';
+  };
+
+  const assignedChallengeIds = new Set(assignments.map((a: any) => a.challengeId));
+  const availableChallenges = challenges.filter((c: any) => !assignedChallengeIds.has(c.id));
+
+  return (
+    <div className="space-y-3 pt-2">
+      <button
+        className="flex justify-between items-center w-full text-left"
+        onClick={() => setExpanded(v => !v)}
+        data-testid="button-toggle-challenges-panel"
+      >
+        <h3 className="font-semibold text-lg flex items-center gap-2">
+          <Trophy size={20} className="text-primary" /> Retos
+        </h3>
+        <ChevronDown size={18} className={`text-muted-foreground transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+
+      {expanded && (
+        <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-primary"
+              onClick={() => setShowAssignDialog(v => !v)}
+              data-testid="button-assign-challenge"
+            >
+              <Plus size={16} className="mr-1" /> Asignar reto
+            </Button>
+          </div>
+
+          {showAssignDialog && (
+            <Card className="glass-card border-none animate-in fade-in slide-in-from-top-2 duration-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Retos disponibles</CardTitle>
+                <CardDescription>Selecciona un reto para asignar a este cliente</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {availableChallenges.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-2">No hay retos disponibles para asignar.</p>
+                ) : (
+                  availableChallenges.map((ch: any) => (
+                    <div
+                      key={ch.id}
+                      className="flex items-center justify-between p-3 rounded-xl bg-background/40 border border-white/5"
+                      data-testid={`card-available-challenge-${ch.id}`}
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{ch.name}</div>
+                        {ch.description && <div className="text-xs text-muted-foreground truncate">{ch.description}</div>}
+                        <div className="text-xs text-primary mt-0.5">{ch.durationDays} días · {ch.xpReward} XP</div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="ml-2 shrink-0 rounded-xl bg-primary text-primary-foreground h-8 px-3"
+                        disabled={assigning}
+                        onClick={() => handleAssign(ch.id)}
+                        data-testid={`button-confirm-assign-challenge-${ch.id}`}
+                      >
+                        {assigning ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Asignar'}
+                      </Button>
+                    </div>
+                  ))
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-muted-foreground"
+                  onClick={() => setShowAssignDialog(false)}
+                  data-testid="button-close-assign-dialog"
+                >
+                  Cerrar
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {loading ? (
+            <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>
+          ) : assignments.length === 0 ? (
+            <p className="text-muted-foreground text-xs text-center py-3">Este cliente no tiene retos asignados.</p>
+          ) : (
+            <div className="space-y-2">
+              {assignments.map((asgn: any) => {
+                const ruleResults = asgn.progressJson?.ruleResults || [];
+                const progressPct = asgn.progressJson?.progressPct ?? null;
+                const endsAt = asgn.endsAt ? new Date(asgn.endsAt) : null;
+                const daysRemaining = endsAt ? Math.max(0, Math.ceil((endsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : null;
+
+                return (
+                  <Card key={asgn.id} className="glass-card border-none" data-testid={`card-challenge-assignment-${asgn.id}`}>
+                    <CardContent className="p-4 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-sm truncate">{asgn.challengeName || asgn.challenge?.name || 'Reto'}</div>
+                          <div className="flex gap-2 mt-1 flex-wrap">
+                            <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${statusBadge(asgn.status)}`}>
+                              {statusLabel(asgn.status)}
+                            </span>
+                            {daysRemaining !== null && asgn.status === 'active' && (
+                              <span className="text-[10px] text-muted-foreground">{daysRemaining} días restantes</span>
+                            )}
+                            {progressPct !== null && (
+                              <span className="text-[10px] text-primary font-medium">{Math.round(progressPct)}% progreso</span>
+                            )}
+                          </div>
+                        </div>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-red-400/50 hover:text-red-400 hover:bg-red-500/10 shrink-0"
+                          onClick={() => handleUnassign(asgn.id)}
+                          data-testid={`button-unassign-challenge-${asgn.id}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
+
+                      {progressPct !== null && (
+                        <div className="w-full bg-white/10 rounded-full h-1.5">
+                          <div
+                            className="bg-primary h-1.5 rounded-full transition-all"
+                            style={{ width: `${Math.min(100, Math.round(progressPct))}%` }}
+                          />
+                        </div>
+                      )}
+
+                      {ruleResults.length > 0 && (
+                        <div className="space-y-1 pt-1">
+                          {ruleResults.map((rule: any, idx: number) => (
+                            <div key={idx} className="flex items-center justify-between text-xs text-muted-foreground" data-testid={`text-rule-result-${asgn.id}-${idx}`}>
+                              <span>{(CHALLENGE_RULE_LABELS as Record<string, string>)[rule.ruleType] || rule.ruleType}</span>
+                              <span className={rule.met ? 'text-primary' : 'text-muted-foreground'}>
+                                {rule.current ?? '?'} / {rule.target ?? '?'} {rule.met ? '✓' : ''}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {asgn.progressJson?.partial && (
+                        <p className="text-xs text-amber-400">Progreso parcial</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
