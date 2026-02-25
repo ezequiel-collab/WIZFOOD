@@ -106,7 +106,102 @@ async function migrateRecipeTags() {
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"legumes": true}'::jsonb WHERE id = 'r14'`);
   await db.execute(sql`UPDATE recipes SET data_complete = true WHERE calories > 0 AND protein > 0 AND carbs > 0 AND fat > 0`);
   await db.execute(sql`UPDATE recipes SET serving_grams = 100 WHERE serving_grams IS NULL OR serving_grams = 0`);
+
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS steps jsonb DEFAULT '[]'`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS prep_time_min integer`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS difficulty text`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS batch_cooking_notes text`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS local_replacements jsonb DEFAULT '[]'`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS pathology_checks jsonb DEFAULT '{}'`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS meal_slot text`);
+
+  await migrateRecipeExtendedData();
   log("Recipe tags & nutrition migration applied.", "seed");
+}
+
+async function migrateRecipeExtendedData() {
+  const hasData = await db.execute(sql`SELECT meal_slot FROM recipes WHERE id = 'r1' LIMIT 1`);
+  if (hasData.rows?.[0]?.meal_slot) return;
+
+  const updates: Record<string, { mealSlot: string; difficulty: string; prepTimeMin: number; steps: string[]; batchCookingNotes: string; pathologyChecks: Record<string, boolean>; tags?: Record<string, boolean> }> = {
+    r1: { mealSlot: 'almuerzo', difficulty: 'fácil', prepTimeMin: 20, steps: ['Salpimentar la pechuga de pollo', 'Cocinar a la plancha 6 min por lado', 'Hervir brócoli al vapor 5 min', 'Servir con un hilo de aceite de oliva'], batchCookingNotes: 'Cocinar 3-4 pechugas y guardar en tupper. El brócoli se cocina fresco.', pathologyChecks: {}, tags: { isPollo: true } },
+    r2: { mealSlot: 'cena', difficulty: 'media', prepTimeMin: 25, steps: ['Precalentar horno a 200°C', 'Colocar salmón en bandeja con aceite y limón', 'Hornear 15 min', 'Preparar ensalada de aguacate y rúcula', 'Servir juntos'], batchCookingNotes: 'El salmón se puede hornear en batch para 3 días. El aguacate cortar al momento.', pathologyChecks: { notForGout: true } },
+    r3: { mealSlot: 'desayuno', difficulty: 'fácil', prepTimeMin: 10, steps: ['Calentar leche en olla', 'Agregar avena y cocinar 5 min revolviendo', 'Servir con plátano en rodajas, fresas y miel'], batchCookingNotes: 'Preparar overnight oats para 3 días en frascos.', pathologyChecks: { notForDiabetes2: true, notForLactoseIntolerance: true } },
+    r4: { mealSlot: 'desayuno', difficulty: 'fácil', prepTimeMin: 10, steps: ['Tostar pan integral', 'Revolver huevos con espinaca en sartén con aceite', 'Servir sobre tostadas'], batchCookingNotes: 'No aplica, mejor preparar fresco.', pathologyChecks: { notForCeliac: true } },
+    r5: { mealSlot: 'almuerzo', difficulty: 'fácil', prepTimeMin: 10, steps: ['Escurrir atún', 'Mezclar con espinaca, tomate cherry y cebolla', 'Aliñar con aceite de oliva'], batchCookingNotes: 'Preparar base de ensalada para 2 días. Agregar atún al momento.', pathologyChecks: {} },
+    r6: { mealSlot: 'almuerzo', difficulty: 'media', prepTimeMin: 30, steps: ['Cocinar arroz según instrucciones', 'Sofreír cebolla y pimiento en aceite', 'Agregar carne picada y dorar', 'Incorporar tomate triturado y cocinar 10 min', 'Servir arroz con la carne'], batchCookingNotes: 'Cocinar arroz y carne por separado en batch. Dura 3-4 días refrigerado.', pathologyChecks: {} },
+    r7: { mealSlot: 'merienda', difficulty: 'fácil', prepTimeMin: 5, steps: ['Agregar proteína whey al agua', 'Batir bien', 'Agregar almendras al vaso'], batchCookingNotes: 'No aplica, preparar al momento.', pathologyChecks: { notForLactoseIntolerance: true } },
+    r8: { mealSlot: 'almuerzo', difficulty: 'fácil', prepTimeMin: 15, steps: ['Grillar pechuga de pollo y cortar en tiras', 'Lavar y trocear lechuga romana', 'Rallar queso parmesano', 'Tostar trozos de pan', 'Mezclar todo con aceite y limón'], batchCookingNotes: 'Grillar pollo para 3 días. Ensamblar al momento.', pathologyChecks: {}, tags: { isPollo: true } },
+    r9: { mealSlot: 'desayuno', difficulty: 'fácil', prepTimeMin: 10, steps: ['Batir huevos', 'Cocinar revolviendo en sartén con aceite', 'Cortar aguacate en láminas', 'Servir con semillas de chía'], batchCookingNotes: 'No aplica, preparar fresco.', pathologyChecks: {} },
+    r10: { mealSlot: 'almuerzo', difficulty: 'media', prepTimeMin: 25, steps: ['Cocinar pasta integral al dente', 'Sofreír cebolla con aceite', 'Agregar pavo en trozos y dorar', 'Incorporar tomate natural y albahaca', 'Mezclar con la pasta'], batchCookingNotes: 'Cocinar salsa de pavo en batch para 3 porciones. Pasta cocinar al momento.', pathologyChecks: { notForCeliac: true } },
+    r11: { mealSlot: 'almuerzo', difficulty: 'fácil', prepTimeMin: 10, steps: ['Cocinar pollo a la plancha y cortar en tiras', 'Calentar tortilla', 'Rellenar con pollo, lechuga, tomate, pimiento', 'Agregar mostaza y enrollar'], batchCookingNotes: 'Cocinar pollo en batch. Armar wraps al momento.', pathologyChecks: { notForCeliac: true }, tags: { isPollo: true } },
+    r12: { mealSlot: 'almuerzo', difficulty: 'media', prepTimeMin: 30, steps: ['Cocinar quinoa en agua con sal', 'Cocinar salmón a la plancha', 'Cortar pepino en rodajas', 'Armar bowl: quinoa, salmón, pepino, edamame', 'Agregar salsa de soja y sésamo'], batchCookingNotes: 'Quinoa y salmón se pueden preparar para 2-3 días.', pathologyChecks: {} },
+    r13: { mealSlot: 'desayuno', difficulty: 'fácil', prepTimeMin: 10, steps: ['Batir huevos', 'Saltear espinaca en sartén', 'Verter huevos sobre espinaca', 'Agregar queso y doblar cuando cuaje', 'Cocinar 1 min más'], batchCookingNotes: 'No aplica, preparar fresco.', pathologyChecks: { notForLactoseIntolerance: true } },
+    r14: { mealSlot: 'almuerzo', difficulty: 'media', prepTimeMin: 40, steps: ['Remojar lentejas 1h o usar cocidas', 'Sofreír cebolla, zanahoria y apio', 'Agregar lentejas y cubrir con agua', 'Cocinar 25-30 min hasta tiernas', 'Agregar pimentón al final'], batchCookingNotes: 'Excelente para batch cooking: cocinar olla completa y porcionar para 4-5 días.', pathologyChecks: { notForGout: true } },
+    r15: { mealSlot: 'cena', difficulty: 'media', prepTimeMin: 35, steps: ['Precalentar horno a 190°C', 'Condimentar pavo con romero y ajo', 'Cortar verduras y colocar alrededor', 'Hornear 25-30 min'], batchCookingNotes: 'Hornear 2-3 pechugas de pavo juntas. Las verduras asadas duran 3 días.', pathologyChecks: {} },
+    r16: { mealSlot: 'merienda', difficulty: 'fácil', prepTimeMin: 5, steps: ['Servir yogur griego en bowl', 'Agregar nueces, miel y arándanos'], batchCookingNotes: 'No aplica, preparar al momento.', pathologyChecks: { notForDiabetes2: true, notForLactoseIntolerance: true } },
+    r17: { mealSlot: 'cena', difficulty: 'fácil', prepTimeMin: 15, steps: ['Cocinar espárragos a la plancha 3-4 min', 'Cocinar merluza a la plancha 4 min por lado', 'Exprimir limón sobre el pescado', 'Servir juntos'], batchCookingNotes: 'Merluza mejor fresca. Espárragos se pueden cocinar en batch.', pathologyChecks: {} },
+  };
+
+  const localReplacements: Record<string, Array<{ ingredient: string; replacement: string; country: string }>> = {
+    r2: [{ ingredient: 'Aguacate', replacement: 'Palta', country: 'AR' }, { ingredient: 'Aguacate', replacement: 'Palta', country: 'UY' }, { ingredient: 'Aguacate', replacement: 'Palta', country: 'CL' }],
+    r3: [{ ingredient: 'Plátano', replacement: 'Banana', country: 'AR' }, { ingredient: 'Plátano', replacement: 'Banana', country: 'UY' }],
+    r9: [{ ingredient: 'Aguacate', replacement: 'Palta', country: 'AR' }, { ingredient: 'Aguacate', replacement: 'Palta', country: 'CL' }],
+    r14: [{ ingredient: 'Pimentón', replacement: 'Páprika', country: 'MX' }],
+  };
+
+  const ingredientFoodGroups: Record<string, string> = {
+    'Pechuga de pollo': 'Proteínas Magras', 'Salmón fresco': 'Proteínas Magras', 'Atún en conserva': 'Proteínas Magras',
+    'Carne picada magra': 'Proteínas Magras', 'Pechuga de pavo': 'Proteínas Magras', 'Huevo': 'Proteínas Magras',
+    'Proteína whey': 'Proteínas Magras', 'Merluza': 'Proteínas Magras', 'Lentejas': 'Proteínas Magras',
+    'Edamame': 'Proteínas Magras', 'Queso parmesano': 'Lácteos', 'Queso bajo en grasa': 'Lácteos',
+    'Yogur griego natural': 'Lácteos', 'Leche entera': 'Lácteos',
+    'Arroz blanco': 'Carbohidratos Complejos', 'Pasta integral': 'Carbohidratos Complejos',
+    'Pan integral': 'Carbohidratos Complejos', 'Tortilla integral': 'Carbohidratos Complejos',
+    'Copos de avena': 'Carbohidratos Complejos', 'Quinoa': 'Carbohidratos Complejos', 'Pan tostado': 'Carbohidratos Complejos',
+    'Aceite de oliva': 'Grasas Saludables', 'Aguacate': 'Grasas Saludables', 'Nueces': 'Grasas Saludables',
+    'Almendras': 'Grasas Saludables', 'Semillas de chía': 'Grasas Saludables', 'Semillas de sésamo': 'Grasas Saludables',
+    'Miel': 'Grasas Saludables',
+    'Brócoli': 'Verduras Fibrosas', 'Espinaca fresca': 'Verduras Fibrosas', 'Lechuga romana': 'Verduras Fibrosas',
+    'Lechuga': 'Verduras Fibrosas', 'Rúcula': 'Verduras Fibrosas', 'Tomate': 'Verduras Fibrosas',
+    'Tomate cherry': 'Verduras Fibrosas', 'Tomate natural': 'Verduras Fibrosas', 'Tomate triturado': 'Verduras Fibrosas',
+    'Pimiento rojo': 'Verduras Fibrosas', 'Cebolla': 'Verduras Fibrosas', 'Cebolla morada': 'Verduras Fibrosas',
+    'Zanahoria': 'Verduras Fibrosas', 'Apio': 'Verduras Fibrosas', 'Pepino': 'Verduras Fibrosas',
+    'Calabacín': 'Verduras Fibrosas', 'Espárragos trigueros': 'Verduras Fibrosas', 'Albahaca fresca': 'Verduras Fibrosas',
+    'Mostaza': 'Verduras Fibrosas', 'Romero': 'Verduras Fibrosas', 'Ajo': 'Verduras Fibrosas',
+    'Plátano': 'Frutas', 'Fresas': 'Frutas', 'Arándanos': 'Frutas', 'Limón': 'Frutas',
+  };
+
+  for (const [id, data] of Object.entries(updates)) {
+    const mergedTags = data.tags || {};
+    await db.execute(sql`UPDATE recipes SET
+      meal_slot = ${data.mealSlot},
+      difficulty = ${data.difficulty},
+      prep_time_min = ${data.prepTimeMin},
+      steps = ${JSON.stringify(data.steps)}::jsonb,
+      batch_cooking_notes = ${data.batchCookingNotes},
+      pathology_checks = ${JSON.stringify(data.pathologyChecks)}::jsonb,
+      local_replacements = ${JSON.stringify(localReplacements[id] || [])}::jsonb,
+      tags = tags || ${JSON.stringify(mergedTags)}::jsonb
+    WHERE id = ${id}`);
+  }
+
+  const allRecipes = await db.execute(sql`SELECT id, ingredients FROM recipes`);
+  for (const row of allRecipes.rows) {
+    const ings = (row.ingredients as any[]) || [];
+    let changed = false;
+    for (const ing of ings) {
+      if (!ing.foodGroup && ingredientFoodGroups[ing.name]) {
+        ing.foodGroup = ingredientFoodGroups[ing.name];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await db.execute(sql`UPDATE recipes SET ingredients = ${JSON.stringify(ings)}::jsonb WHERE id = ${row.id}`);
+    }
+  }
+
+  log("Extended recipe data migration applied.", "seed");
 }
 
 async function seedAchievements() {

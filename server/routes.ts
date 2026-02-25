@@ -284,17 +284,28 @@ export async function registerRoutes(
 
   app.post("/api/recipes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients, country } = req.body;
-      if (!name) return res.status(400).json({ message: "Nombre es requerido" });
+      const b = req.body;
+      if (!b.name) return res.status(400).json({ message: "Nombre es requerido" });
       const recipe = await store.createRecipe({
-        name, description: description || "", calories: calories || 0,
-        protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
-        macroType: macroType || "BALANCED", image,
-        foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
+        name: b.name, description: b.description || "", calories: b.calories || 0,
+        protein: b.protein || 0, carbs: b.carbs || 0, fat: b.fat || 0,
+        macroType: b.macroType || "BALANCED", image: b.image,
+        foodGroupIds: b.foodGroupIds || [], contraindicatedConditionIds: b.contraindicatedConditionIds || [],
         createdBy: req.userId,
-        tags: tags || {},
-        micronutrients: micronutrients || {},
-        country: country || null,
+        tags: b.tags || {},
+        micronutrients: b.micronutrients || {},
+        country: b.country || null,
+        ingredients: b.ingredients || [],
+        servingGrams: b.servingGrams || 100,
+        nutriSource: b.nutriSource || null,
+        dataComplete: b.dataComplete ?? false,
+        steps: b.steps || [],
+        prepTimeMin: b.prepTimeMin ?? null,
+        difficulty: b.difficulty || null,
+        batchCookingNotes: b.batchCookingNotes || null,
+        localReplacements: b.localReplacements || [],
+        pathologyChecks: b.pathologyChecks || {},
+        mealSlot: b.mealSlot || null,
       });
       res.status(201).json(recipe);
     } catch (err: any) {
@@ -305,15 +316,26 @@ export async function registerRoutes(
 
   app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const { name, description, calories, protein, carbs, fat, macroType, image, foodGroupIds, contraindicatedConditionIds, tags, micronutrients, country } = req.body;
+      const b = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
-        name, description: description || "", calories: calories || 0,
-        protein: protein || 0, carbs: carbs || 0, fat: fat || 0,
-        macroType: macroType || "BALANCED", image,
-        foodGroupIds: foodGroupIds || [], contraindicatedConditionIds: contraindicatedConditionIds || [],
-        tags: tags || {},
-        micronutrients: micronutrients || {},
-        country: country !== undefined ? (country || null) : undefined,
+        name: b.name, description: b.description || "", calories: b.calories || 0,
+        protein: b.protein || 0, carbs: b.carbs || 0, fat: b.fat || 0,
+        macroType: b.macroType || "BALANCED", image: b.image,
+        foodGroupIds: b.foodGroupIds || [], contraindicatedConditionIds: b.contraindicatedConditionIds || [],
+        tags: b.tags || {},
+        micronutrients: b.micronutrients || {},
+        country: b.country !== undefined ? (b.country || null) : undefined,
+        ingredients: b.ingredients || [],
+        servingGrams: b.servingGrams || 100,
+        nutriSource: b.nutriSource || null,
+        dataComplete: b.dataComplete ?? false,
+        steps: b.steps || [],
+        prepTimeMin: b.prepTimeMin ?? null,
+        difficulty: b.difficulty || null,
+        batchCookingNotes: b.batchCookingNotes || null,
+        localReplacements: b.localReplacements || [],
+        pathologyChecks: b.pathologyChecks || {},
+        mealSlot: b.mealSlot || null,
       });
       res.json(recipe);
     } catch (err: any) {
@@ -402,6 +424,56 @@ export async function registerRoutes(
     if (count === 4) return [...base, "Merienda"];
     if (count === 5) return [...base, "Merienda", "Snack"];
     return [...base, "Merienda", "Snack", "Colación"];
+  }
+
+  function selectBatchRecipes(allRecipes: any[], macroType: string, warnings: string[]): { desayuno: any; merienda: any; almuerzos: any[]; cenas: any[] } | null {
+    const bySlot = (slot: string) => allRecipes.filter(r => r.mealSlot === slot);
+    const desayunoPool = bySlot('desayuno');
+    const meriendaPool = bySlot('merienda');
+    const almuerzoPool = bySlot('almuerzo');
+    const cenaPool = bySlot('cena');
+
+    const fallbackPool = allRecipes.filter(r => !r.mealSlot);
+
+    if (desayunoPool.length === 0 && fallbackPool.length === 0) { warnings.push('No hay recetas de desayuno disponibles.'); return null; }
+    if (almuerzoPool.length + fallbackPool.length < 3) { warnings.push('No hay suficientes recetas de almuerzo.'); return null; }
+    if (cenaPool.length + fallbackPool.length < 3) { warnings.push('No hay suficientes recetas de cena.'); return null; }
+
+    const preferMacro = (pool: any[]) => {
+      const matching = pool.filter(r => r.macroType === macroType);
+      return matching.length > 0 ? [...pool, ...matching] : pool;
+    };
+
+    const pickRandom = (pool: any[]) => pool[Math.floor(Math.random() * pool.length)];
+    const pickNUnique = (pool: any[], n: number, fallback: any[]): any[] => {
+      const combined = [...pool, ...fallback];
+      const weighted = preferMacro(combined);
+      const result: any[] = [];
+      const usedIds = new Set<string>();
+      let attempts = 0;
+      while (result.length < n && attempts < n * 10) {
+        const r = pickRandom(weighted);
+        if (r && !usedIds.has(r.id)) {
+          result.push(r);
+          usedIds.add(r.id);
+        }
+        attempts++;
+      }
+      if (result.length < n) {
+        for (const r of combined) {
+          if (!usedIds.has(r.id)) { result.push(r); usedIds.add(r.id); }
+          if (result.length >= n) break;
+        }
+      }
+      return result;
+    };
+
+    const desayuno = pickRandom(desayunoPool.length > 0 ? preferMacro(desayunoPool) : fallbackPool);
+    const merienda = pickRandom(meriendaPool.length > 0 ? preferMacro(meriendaPool) : fallbackPool);
+    const almuerzos = pickNUnique(almuerzoPool, 3, fallbackPool);
+    const cenas = pickNUnique(cenaPool, 3, fallbackPool);
+
+    return { desayuno, merienda, almuerzos, cenas };
   }
 
   function calculateDailyCalories(profile: any, warnings: string[]): number {
@@ -493,45 +565,48 @@ export async function registerRoutes(
     }
 
     const macroType = profile.macroType || "BALANCED";
-    const matching = allRecipes.filter(r => r.macroType === macroType);
-    const weighted = matching.length > 0
-      ? [...allRecipes, ...matching, ...matching]
-      : allRecipes;
-
-    if (matching.length === 0) {
-      warnings.push(`No hay recetas del tipo ${macroType}. Se usaron recetas mixtas.`);
-    }
 
     const dailyCalories = calculateDailyCalories(profile, warnings);
     const macros = calculateMacroGrams(dailyCalories, profile);
 
-    const mealsPerDay = Math.min(6, Math.max(3, profile.mealsPerDay || 3));
-    const mealTypes = getMealTypesForCount(mealsPerDay);
-    const meals: { day: number; type: string; recipeId: string; prescribedGrams: number }[] = [];
-    const MAX_ATTEMPTS = 5;
+    const mealsPerDay = 4;
+    const mealTypes = ["Desayuno", "Almuerzo", "Cena", "Merienda"];
     const targetCalPerMeal = dailyCalories > 0 ? Math.round(dailyCalories / mealsPerDay) : 0;
+
+    const batch = selectBatchRecipes(allRecipes, macroType, warnings);
+    if (!batch) {
+      return { error: null, plan: null, warnings };
+    }
+
+    const computePrescribed = (recipe: any) => {
+      const servBase = recipe.servingGrams || 100;
+      if (targetCalPerMeal > 0 && recipe.calories > 0) {
+        return Math.max(50, Math.min(Math.round((targetCalPerMeal / recipe.calories) * servBase), 800));
+      }
+      return servBase;
+    };
+
+    const batchRecipeIds = [batch.desayuno.id, batch.merienda.id, ...batch.almuerzos.map((r: any) => r.id), ...batch.cenas.map((r: any) => r.id)];
+    const uniqueIds = new Set(batchRecipeIds);
+    warnings.push(`Batch: ${uniqueIds.size} recetas únicas seleccionadas (1 desayuno, 1 merienda, 3 almuerzos, 3 cenas).`);
+
+    const meals: { day: number; type: string; recipeId: string; prescribedGrams: number }[] = [];
 
     for (let day = 1; day <= 7; day++) {
       if (Date.now() - startTime > MAX_TIME_MS) {
         warnings.push(`Timeout: se generaron solo ${day - 1} días.`);
         break;
       }
-      for (const type of mealTypes) {
-        let selected: typeof weighted[0] | undefined;
-        for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-          selected = weighted[Math.floor(Math.random() * weighted.length)];
-          if (selected) break;
-        }
-        if (selected) {
-          const servBase = selected.servingGrams || 100;
-          let prescribed = servBase;
-          if (targetCalPerMeal > 0 && selected.calories > 0) {
-            prescribed = Math.round((targetCalPerMeal / selected.calories) * servBase);
-            prescribed = Math.max(50, Math.min(prescribed, 800));
-          }
-          meals.push({ day, type, recipeId: selected.id, prescribedGrams: prescribed });
-        }
-      }
+
+      meals.push({ day, type: 'Desayuno', recipeId: batch.desayuno.id, prescribedGrams: computePrescribed(batch.desayuno) });
+
+      const almuerzo = batch.almuerzos[(day - 1) % batch.almuerzos.length];
+      meals.push({ day, type: 'Almuerzo', recipeId: almuerzo.id, prescribedGrams: computePrescribed(almuerzo) });
+
+      const cena = batch.cenas[(day - 1) % batch.cenas.length];
+      meals.push({ day, type: 'Cena', recipeId: cena.id, prescribedGrams: computePrescribed(cena) });
+
+      meals.push({ day, type: 'Merienda', recipeId: batch.merienda.id, prescribedGrams: computePrescribed(batch.merienda) });
     }
 
     const macrosApprox = dailyCalories > 0 ? {

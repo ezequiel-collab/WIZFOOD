@@ -107,6 +107,7 @@ export const RECIPE_TAG_LABELS: Record<string, string> = {
   isSeafood: "Es marisco",
   notForDiverticulosis: "No apto divertículos",
   pork: "Contiene cerdo",
+  isPollo: "Es pollo",
   redMeat: "Carne roja",
   legumes: "Legumbres",
   spicy: "Picante",
@@ -123,6 +124,7 @@ export interface RecipeTags {
   isSeafood?: boolean;
   notForDiverticulosis?: boolean;
   pork?: boolean;
+  isPollo?: boolean;
   redMeat?: boolean;
   legumes?: boolean;
   spicy?: boolean;
@@ -141,29 +143,90 @@ export interface RecipeMicronutrients {
   potassium?: number;
   sodium?: number;
   omega3?: number;
+  vitA?: number;
+  vitC?: number;
+  vitE?: number;
+  vitK?: number;
+  vitB1?: number;
+  vitB2?: number;
+  vitB3?: number;
+  vitB6?: number;
+  folate?: number;
+  cholesterol?: number;
 }
 
 export const MICRONUTRIENT_LABELS: Record<keyof RecipeMicronutrients, { label: string; unit: string }> = {
   fiber: { label: "Fibra", unit: "g" },
   iron: { label: "Hierro", unit: "mg" },
   calcium: { label: "Calcio", unit: "mg" },
+  vitA: { label: "Vitamina A", unit: "µg" },
+  vitC: { label: "Vitamina C", unit: "mg" },
   vitD: { label: "Vitamina D", unit: "µg" },
+  vitE: { label: "Vitamina E", unit: "mg" },
+  vitK: { label: "Vitamina K", unit: "µg" },
+  vitB1: { label: "Vitamina B1", unit: "mg" },
+  vitB2: { label: "Vitamina B2", unit: "mg" },
+  vitB3: { label: "Vitamina B3", unit: "mg" },
+  vitB6: { label: "Vitamina B6", unit: "mg" },
   vitB12: { label: "Vitamina B12", unit: "µg" },
+  folate: { label: "Folato", unit: "µg" },
   zinc: { label: "Zinc", unit: "mg" },
   magnesium: { label: "Magnesio", unit: "mg" },
   potassium: { label: "Potasio", unit: "mg" },
   sodium: { label: "Sodio", unit: "mg" },
   omega3: { label: "Omega-3", unit: "g" },
+  cholesterol: { label: "Colesterol", unit: "mg" },
 };
 
 export const MICRONUTRIENT_KEYS = Object.keys(MICRONUTRIENT_LABELS) as Array<keyof RecipeMicronutrients>;
+
+export const INGREDIENT_FOOD_GROUPS = [
+  'Proteínas Magras',
+  'Carbohidratos Complejos',
+  'Grasas Saludables',
+  'Verduras Fibrosas',
+  'Lácteos',
+  'Frutas',
+] as const;
+export type IngredientFoodGroup = typeof INGREDIENT_FOOD_GROUPS[number];
 
 export interface RecipeIngredient {
   name: string;
   quantity: number;
   unit: string;
   availability?: 'common' | 'medium' | 'rare';
+  foodGroup?: IngredientFoodGroup;
 }
+
+export interface RecipeLocalReplacement {
+  ingredient: string;
+  replacement: string;
+  country: string;
+}
+
+export interface RecipePathologyChecks {
+  notForDiabetes2?: boolean;
+  notForHypertension?: boolean;
+  notForCeliac?: boolean;
+  notForLactoseIntolerance?: boolean;
+  notForGout?: boolean;
+}
+
+export const PATHOLOGY_CHECK_LABELS: Record<keyof RecipePathologyChecks, string> = {
+  notForDiabetes2: "No apta para Diabetes Tipo 2",
+  notForHypertension: "No apta para Hipertensión",
+  notForCeliac: "No apta para Celiaquía",
+  notForLactoseIntolerance: "No apta para Intolerancia a Lactosa",
+  notForGout: "No apta para Hiperuricemia/Gota",
+};
+
+export const PATHOLOGY_CHECK_KEYS = Object.keys(PATHOLOGY_CHECK_LABELS) as Array<keyof RecipePathologyChecks>;
+
+export const MEAL_SLOTS = ['desayuno', 'almuerzo', 'cena', 'merienda'] as const;
+export type MealSlot = typeof MEAL_SLOTS[number];
+
+export const DIFFICULTY_LEVELS = ['fácil', 'media', 'difícil'] as const;
+export type DifficultyLevel = typeof DIFFICULTY_LEVELS[number];
 
 export const recipes = pgTable("recipes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -183,6 +246,13 @@ export const recipes = pgTable("recipes", {
   servingGrams: integer("serving_grams").notNull().default(100),
   nutriSource: text("nutri_source"),
   dataComplete: boolean("data_complete").default(false),
+  steps: jsonb("steps").$type<string[]>().default([]),
+  prepTimeMin: integer("prep_time_min"),
+  difficulty: text("difficulty").$type<DifficultyLevel>(),
+  batchCookingNotes: text("batch_cooking_notes"),
+  localReplacements: jsonb("local_replacements").$type<RecipeLocalReplacement[]>().default([]),
+  pathologyChecks: jsonb("pathology_checks").$type<RecipePathologyChecks>().default({}),
+  mealSlot: text("meal_slot").$type<MealSlot>(),
 });
 export type Recipe = typeof recipes.$inferSelect;
 

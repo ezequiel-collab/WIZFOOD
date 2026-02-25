@@ -63,6 +63,26 @@ Full-stack nutrition management app with React frontend and Node/Express backend
   - dataComplete=false badge: "⚠ Datos nutricionales estimados"
   - Ingredient count badges on meal cards (plan-detail, today, coach-plan-detail)
   - userCountry passed to MealBottomSheet from all parent pages
+- 2026-02-25: Voice recognition for meal logging:
+  - useSpeechRecognition hook with country-specific locales (es-MX, es-AR, pt-BR, etc.)
+  - parseVoiceCommand: grams, complete/uncomplete, like/dislike, away, substitute
+  - Dual-buffer (final + interim) transcript processing prevents false "no se detectó voz" errors
+  - Mic button in meal bottom sheet header with listening animation
+  - Voice command examples shown on unknown command
+- 2026-02-25: Expanded recipe batch generator (8 recipes per request):
+  - Fixed distribution: 1 desayuno, 1 merienda, 3 almuerzos, 3 cenas
+  - selectBatchRecipes() picks from mealSlot-tagged recipes with macro preference weighting
+  - 7-day plan rotates the 8 recipes across days
+  - New recipe fields: steps (string[]), prepTimeMin, difficulty (fácil/media/difícil), batchCookingNotes, localReplacements, pathologyChecks, mealSlot
+  - RecipePathologyChecks: notForDiabetes2, notForHypertension, notForCeliac, notForLactoseIntolerance, notForGout
+  - isPollo tag added to RecipeTags
+  - RecipeIngredient.foodGroup: per-ingredient classification (Proteínas Magras / Carbohidratos Complejos / Grasas Saludables / Verduras Fibrosas / Lácteos / Frutas)
+  - Extended micronutrients: vitA, vitC, vitE, vitK, vitB1, vitB2, vitB3, vitB6, folate, cholesterol (20 total)
+  - RecipeLocalReplacement: ingredient→replacement per country
+  - Seed data: all 17 recipes updated with steps, difficulty, prepTime, batchCookingNotes, pathologyChecks, mealSlots, ingredient foodGroups, localReplacements
+  - Recipe forms (new + edit) updated with all new fields
+  - Meal bottom sheet: shows steps (collapsible), prepTime + difficulty, ingredient foodGroup badges, batch cooking notes, local replacements (filtered by userCountry), pathology warning badges
+  - Plan detail: shows prepTime + difficulty on meal cards
 - 2026-02-24: Added full gamification system:
   - B2C: XP + Levels (13 thresholds), streak tracking (current/best), achievement badges (15 in catalog)
   - B2C Today page: XP/level progress bar, streak widget, active challenges section with rule progress

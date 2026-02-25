@@ -3,10 +3,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed, Clock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, scaleNutrition, computeDelta } from '@shared/schema';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, type RecipeLocalReplacement, type RecipePathologyChecks, scaleNutrition, computeDelta } from '@shared/schema';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 
 interface MealRecipe {
@@ -22,6 +22,13 @@ interface MealRecipe {
   servingGrams?: number | null;
   dataComplete?: boolean;
   ingredients?: RecipeIngredient[];
+  steps?: string[];
+  prepTimeMin?: number | null;
+  difficulty?: string | null;
+  batchCookingNotes?: string | null;
+  localReplacements?: RecipeLocalReplacement[];
+  pathologyChecks?: RecipePathologyChecks;
+  mealSlot?: string | null;
 }
 
 interface MealTrackingData {
@@ -287,12 +294,31 @@ export default function PlanDetailPage() {
                         {meal.prescribedGrams && (
                           <div className="text-[10px] text-primary font-semibold mt-0.5">{meal.prescribedGrams}g prescritos</div>
                         )}
-                        {meal.recipe?.ingredients && meal.recipe.ingredients.length > 0 && (
-                          <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1" data-testid={`text-ingredient-count-${day}-${idx}`}>
-                            <UtensilsCrossed size={10} />
-                            {meal.recipe.ingredients.length} ingrediente{meal.recipe.ingredients.length !== 1 ? 's' : ''}
-                          </div>
-                        )}
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          {meal.recipe?.ingredients && meal.recipe.ingredients.length > 0 && (
+                            <div className="text-[10px] text-muted-foreground flex items-center gap-1" data-testid={`text-ingredient-count-${day}-${idx}`}>
+                              <UtensilsCrossed size={10} />
+                              {meal.recipe.ingredients.length} ing.
+                            </div>
+                          )}
+                          {meal.recipe?.prepTimeMin && (
+                            <div className="text-[10px] text-muted-foreground flex items-center gap-1" data-testid={`text-prep-time-${day}-${idx}`}>
+                              <Clock size={10} />
+                              {meal.recipe.prepTimeMin}m
+                            </div>
+                          )}
+                          {meal.recipe?.difficulty && (
+                            <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${
+                              meal.recipe.difficulty === 'fácil'
+                                ? 'bg-green-500/15 text-green-400'
+                                : meal.recipe.difficulty === 'media'
+                                  ? 'bg-yellow-500/15 text-yellow-400'
+                                  : 'bg-red-500/15 text-red-400'
+                            }`} data-testid={`badge-difficulty-${day}-${idx}`}>
+                              {meal.recipe.difficulty}
+                            </span>
+                          )}
+                        </div>
                         {meal.tracking?.gramsConsumed != null && (
                           <div className="text-[10px] text-muted-foreground mt-0.5">
                             {meal.tracking.gramsConsumed}g consumidos

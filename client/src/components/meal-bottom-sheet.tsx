@@ -7,10 +7,11 @@ import {
   Loader2, Flame, Beef, Wheat, Droplets,
   Minus, Plus, ArrowLeft, CheckCircle2, Utensils,
   MapPin, Lightbulb, AlertCircle, Mic, MicOff,
+  ChefHat, Clock, BookOpen, ChevronDown, ChevronUp, Globe, ShieldAlert,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta, getIngredientName, RecipeIngredient, RecipeMicronutrients } from '@shared/schema';
+import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta, getIngredientName, RecipeIngredient, RecipeMicronutrients, RecipeLocalReplacement, RecipePathologyChecks, PATHOLOGY_CHECK_KEYS, PATHOLOGY_CHECK_LABELS } from '@shared/schema';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocation } from 'wouter';
 import { useSpeechRecognition, parseVoiceCommand, getSpeechLang, type VoiceCommand } from '@/hooks/use-speech-recognition';
@@ -30,6 +31,12 @@ interface MealRecipe {
   dataComplete?: boolean;
   ingredients?: RecipeIngredient[];
   micronutrients?: RecipeMicronutrients;
+  steps?: string[];
+  prepTimeMin?: number | null;
+  difficulty?: string | null;
+  batchCookingNotes?: string | null;
+  localReplacements?: RecipeLocalReplacement[];
+  pathologyChecks?: RecipePathologyChecks;
 }
 
 interface MealTrackingData {
@@ -86,6 +93,7 @@ export default function MealBottomSheet({
   const [loadingAway, setLoadingAway] = useState(false);
   const [awayCountry, setAwayCountry] = useState<string>('');
   const [voiceConfirm, setVoiceConfirm] = useState<{ command: VoiceCommand; label: string } | null>(null);
+  const [stepsExpanded, setStepsExpanded] = useState(false);
 
   const speechLang = getSpeechLang(userCountry || undefined);
   const handleVoiceResult = (transcript: string) => {
@@ -147,6 +155,7 @@ export default function MealBottomSheet({
     setPortionUnit(tracking?.portionUnit || 'g');
     setPortionQty(tracking?.portionQty?.toString() ?? '');
     setVoiceConfirm(null);
+    setStepsExpanded(false);
     speech.clear();
   }, [tracking, recipe, open]);
 
@@ -439,6 +448,50 @@ export default function MealBottomSheet({
               </div>
 
               {(() => {
+                const pathChecks = recipe.pathologyChecks;
+                const activeWarnings = pathChecks ? PATHOLOGY_CHECK_KEYS.filter(k => pathChecks[k]) : [];
+                if (activeWarnings.length === 0) return null;
+                return (
+                  <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30" data-testid="section-pathology-checks">
+                    <div className="flex items-center gap-2 mb-2">
+                      <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+                      <span className="text-xs font-semibold text-red-400 uppercase tracking-wider">Advertencias de salud</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeWarnings.map(key => (
+                        <span key={key} className="text-[10px] font-medium bg-red-500/20 text-red-300 border border-red-500/30 px-2 py-0.5 rounded-full" data-testid={`badge-pathology-${key}`}>
+                          {PATHOLOGY_CHECK_LABELS[key]}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {(recipe.prepTimeMin || recipe.difficulty) && (
+                <div className="flex items-center gap-3 mb-4" data-testid="section-recipe-meta">
+                  {recipe.prepTimeMin && (
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5" data-testid="badge-prep-time">
+                      <Clock className="w-3.5 h-3.5 text-primary" />
+                      <span>{recipe.prepTimeMin} min</span>
+                    </div>
+                  )}
+                  {recipe.difficulty && (
+                    <div className={`flex items-center gap-1.5 text-xs border rounded-lg px-2.5 py-1.5 ${
+                      recipe.difficulty === 'fácil'
+                        ? 'text-green-400 bg-green-500/10 border-green-500/30'
+                        : recipe.difficulty === 'media'
+                          ? 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30'
+                          : 'text-red-400 bg-red-500/10 border-red-500/30'
+                    }`} data-testid="badge-difficulty">
+                      <ChefHat className="w-3.5 h-3.5" />
+                      <span className="capitalize">{recipe.difficulty}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(() => {
                 const servingBase = recipe.servingGrams || 100;
                 const displayGrams = prescribedGrams || servingBase;
                 const scaleFactor = displayGrams / servingBase;
@@ -457,14 +510,87 @@ export default function MealBottomSheet({
                           const scaledQty = Math.round(ing.quantity * scaleFactor * 10) / 10;
                           const displayName = userCountry ? getIngredientName(ing.name, userCountry) : ing.name;
                           return (
-                            <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-white/5 last:border-0" data-testid={`ingredient-row-${idx}`}>
-                              <span className="text-white/80">{displayName}</span>
-                              <span className="text-muted-foreground font-medium">{scaledQty} {ing.unit}</span>
+                            <div key={idx} className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0" data-testid={`ingredient-row-${idx}`}>
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <span className="text-white/80 truncate">{displayName}</span>
+                                {ing.foodGroup && (
+                                  <span className="text-[9px] font-medium bg-primary/10 text-primary/80 border border-primary/20 px-1.5 py-0.5 rounded-full shrink-0" data-testid={`badge-food-group-${idx}`}>
+                                    {ing.foodGroup}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-muted-foreground font-medium shrink-0 ml-2">{scaledQty} {ing.unit}</span>
                             </div>
                           );
                         })}
                       </div>
                     )}
+                  </div>
+                );
+              })()}
+
+              {recipe.steps && recipe.steps.length > 0 && (
+                <div className="mb-4" data-testid="section-steps">
+                  <button
+                    type="button"
+                    className="flex items-center justify-between w-full text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 hover:text-foreground transition-colors"
+                    onClick={() => setStepsExpanded(v => !v)}
+                    data-testid="toggle-steps"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Preparación ({recipe.steps.length} pasos)</span>
+                    </div>
+                    {stepsExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </button>
+                  {stepsExpanded && (
+                    <div className="space-y-2" data-testid="list-steps">
+                      {recipe.steps.map((step, idx) => (
+                        <div key={idx} className="flex gap-2.5 text-xs" data-testid={`step-${idx}`}>
+                          <span className="flex-shrink-0 w-5 h-5 rounded-full bg-primary/20 text-primary flex items-center justify-center text-[10px] font-bold mt-0.5">
+                            {idx + 1}
+                          </span>
+                          <span className="text-white/80 leading-relaxed">{step}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {recipe.batchCookingNotes && (
+                <div className="mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20" data-testid="section-batch-cooking">
+                  <div className="flex items-start gap-2">
+                    <ChefHat className="w-3.5 h-3.5 text-blue-400 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-blue-400 mb-1">Batch cooking</p>
+                      <p className="text-xs text-white/70">{recipe.batchCookingNotes}</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {recipe.localReplacements && recipe.localReplacements.length > 0 && (() => {
+                const relevantReplacements = userCountry
+                  ? recipe.localReplacements!.filter(r => r.country === userCountry || r.country === 'GLOBAL')
+                  : recipe.localReplacements;
+                if (!relevantReplacements || relevantReplacements.length === 0) return null;
+                return (
+                  <div className="mb-4" data-testid="section-local-replacements">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <Globe className="w-3.5 h-3.5 text-cyan-400" />
+                      <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Reemplazos locales</h4>
+                    </div>
+                    <div className="space-y-1.5">
+                      {relevantReplacements.map((r, idx) => (
+                        <div key={idx} className="flex items-center gap-2 text-xs p-2 rounded-lg bg-white/5 border border-white/10" data-testid={`replacement-${idx}`}>
+                          <span className="text-muted-foreground">{r.ingredient}</span>
+                          <span className="text-white/30">→</span>
+                          <span className="text-cyan-400 font-medium">{r.replacement}</span>
+                          <span className="ml-auto text-[10px] text-muted-foreground/60">{getCountryFlag(r.country)}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 );
               })()}

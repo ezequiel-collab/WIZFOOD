@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Save, Loader2, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient } from '@shared/schema';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS } from '@shared/schema';
 import { Plus as PlusIcon, Trash2 } from 'lucide-react';
 
 interface FoodGroup {
@@ -50,12 +50,19 @@ export default function RecipeNew() {
     ingredients: [] as RecipeIngredient[],
     servingGrams: '100',
     nutriSource: '',
+    steps: [] as string[],
+    prepTimeMin: '' as string,
+    difficulty: '' as string,
+    batchCookingNotes: '',
+    localReplacements: [] as RecipeLocalReplacement[],
+    pathologyChecks: {} as RecipePathologyChecks,
+    mealSlot: '' as string,
   });
 
   const addIngredient = () => {
     setFormData(prev => ({
       ...prev,
-      ingredients: [...prev.ingredients, { name: '', quantity: 0, unit: 'g', availability: 'common' }],
+      ingredients: [...prev.ingredients, { name: '', quantity: 0, unit: 'g', availability: 'common', foodGroup: undefined }],
     }));
   };
 
@@ -70,6 +77,33 @@ export default function RecipeNew() {
     setFormData(prev => ({
       ...prev,
       ingredients: prev.ingredients.map((ing, i) => i === index ? { ...ing, [field]: field === 'quantity' ? Number(value) : value } : ing),
+    }));
+  };
+
+  const addStep = () => {
+    setFormData(prev => ({ ...prev, steps: [...prev.steps, ''] }));
+  };
+
+  const removeStep = (index: number) => {
+    setFormData(prev => ({ ...prev, steps: prev.steps.filter((_, i) => i !== index) }));
+  };
+
+  const updateStep = (index: number, value: string) => {
+    setFormData(prev => ({ ...prev, steps: prev.steps.map((s, i) => i === index ? value : s) }));
+  };
+
+  const addLocalReplacement = () => {
+    setFormData(prev => ({ ...prev, localReplacements: [...prev.localReplacements, { ingredient: '', replacement: '', country: '' }] }));
+  };
+
+  const removeLocalReplacement = (index: number) => {
+    setFormData(prev => ({ ...prev, localReplacements: prev.localReplacements.filter((_, i) => i !== index) }));
+  };
+
+  const updateLocalReplacement = (index: number, field: keyof RecipeLocalReplacement, value: string) => {
+    setFormData(prev => ({
+      ...prev,
+      localReplacements: prev.localReplacements.map((lr, i) => i === index ? { ...lr, [field]: value } : lr),
     }));
   };
 
@@ -147,6 +181,13 @@ export default function RecipeNew() {
         servingGrams: Number(formData.servingGrams) || 100,
         nutriSource: formData.nutriSource || null,
         dataComplete,
+        steps: formData.steps.filter(s => s.trim() !== ''),
+        prepTimeMin: formData.prepTimeMin ? Number(formData.prepTimeMin) : null,
+        difficulty: formData.difficulty || null,
+        batchCookingNotes: formData.batchCookingNotes || null,
+        localReplacements: formData.localReplacements.filter(lr => lr.ingredient.trim() !== ''),
+        pathologyChecks: formData.pathologyChecks,
+        mealSlot: formData.mealSlot || null,
       });
 
       toast({
@@ -194,6 +235,7 @@ export default function RecipeNew() {
                 placeholder="Ej. Salmón con espárragos"
                 className="bg-background/50 border-white/10"
                 required
+                data-testid="input-recipe-name"
               />
             </div>
             
@@ -204,6 +246,56 @@ export default function RecipeNew() {
                 onChange={e => setFormData({...formData, description: e.target.value})}
                 placeholder="Breve descripción del plato..."
                 className="bg-background/50 border-white/10 resize-none h-20"
+                data-testid="textarea-description"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Slot de Comida</Label>
+                <Select value={formData.mealSlot || ''} onValueChange={v => setFormData({...formData, mealSlot: v === 'NONE' ? '' : v})} data-testid="select-meal-slot">
+                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-meal-slot-trigger">
+                    <SelectValue placeholder="Sin slot específico" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Sin slot específico</SelectItem>
+                    {MEAL_SLOTS.map(slot => (
+                      <SelectItem key={slot} value={slot} data-testid={`option-meal-slot-${slot}`}>
+                        {slot.charAt(0).toUpperCase() + slot.slice(1)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Dificultad</Label>
+                <Select value={formData.difficulty || ''} onValueChange={v => setFormData({...formData, difficulty: v === 'NONE' ? '' : v})} data-testid="select-difficulty">
+                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-difficulty-trigger">
+                    <SelectValue placeholder="Sin especificar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Sin especificar</SelectItem>
+                    {DIFFICULTY_LEVELS.map(level => (
+                      <SelectItem key={level} value={level} data-testid={`option-difficulty-${level}`}>
+                        {level.charAt(0).toUpperCase() + level.slice(1)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Tiempo de Preparación (min)</Label>
+              <Input
+                type="number"
+                min="0"
+                value={formData.prepTimeMin}
+                onChange={e => setFormData({...formData, prepTimeMin: e.target.value})}
+                placeholder="Ej. 30"
+                className="bg-background/50 border-white/10"
+                data-testid="input-prep-time"
               />
             </div>
 
@@ -252,51 +344,167 @@ export default function RecipeNew() {
               <p className="text-sm text-muted-foreground">No hay ingredientes. Presiona "Agregar" para añadir.</p>
             )}
             {formData.ingredients.map((ing, index) => (
-              <div key={index} className="flex gap-2 items-end flex-wrap" data-testid={`ingredient-row-${index}`}>
-                <div className="flex-1 min-w-[120px] space-y-1">
-                  <Label className="text-xs">Nombre</Label>
-                  <Input
-                    value={ing.name}
-                    onChange={e => updateIngredient(index, 'name', e.target.value)}
-                    placeholder="Ej. Pollo"
-                    className="bg-background/50 border-white/10"
-                  />
-                </div>
-                <div className="w-20 space-y-1">
-                  <Label className="text-xs">Cantidad</Label>
-                  <Input
-                    type="number"
-                    value={ing.quantity || ''}
-                    onChange={e => updateIngredient(index, 'quantity', e.target.value)}
-                    className="bg-background/50 border-white/10"
-                  />
-                </div>
-                <div className="w-20 space-y-1">
-                  <Label className="text-xs">Unidad</Label>
-                  <Input
-                    value={ing.unit}
-                    onChange={e => updateIngredient(index, 'unit', e.target.value)}
-                    placeholder="g"
-                    className="bg-background/50 border-white/10"
-                  />
+              <div key={index} className="space-y-2 p-3 bg-background/30 rounded-lg border border-white/5" data-testid={`ingredient-row-${index}`}>
+                <div className="flex gap-2 items-end flex-wrap">
+                  <div className="flex-1 min-w-[120px] space-y-1">
+                    <Label className="text-xs">Nombre</Label>
+                    <Input
+                      value={ing.name}
+                      onChange={e => updateIngredient(index, 'name', e.target.value)}
+                      placeholder="Ej. Pollo"
+                      className="bg-background/50 border-white/10"
+                    />
+                  </div>
+                  <div className="w-20 space-y-1">
+                    <Label className="text-xs">Cantidad</Label>
+                    <Input
+                      type="number"
+                      value={ing.quantity || ''}
+                      onChange={e => updateIngredient(index, 'quantity', e.target.value)}
+                      className="bg-background/50 border-white/10"
+                    />
+                  </div>
+                  <div className="w-20 space-y-1">
+                    <Label className="text-xs">Unidad</Label>
+                    <Input
+                      value={ing.unit}
+                      onChange={e => updateIngredient(index, 'unit', e.target.value)}
+                      placeholder="g"
+                      className="bg-background/50 border-white/10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Disponibilidad</Label>
+                    <Select
+                      value={ing.availability || 'common'}
+                      onValueChange={v => updateIngredient(index, 'availability', v)}
+                    >
+                      <SelectTrigger className="bg-background/50 border-white/10 w-28">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="common">Común</SelectItem>
+                        <SelectItem value="medium">Medio</SelectItem>
+                        <SelectItem value="rare">Raro</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" onClick={() => removeIngredient(index)}>
+                    <Trash2 size={16} />
+                  </Button>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Disponibilidad</Label>
+                  <Label className="text-xs">Grupo de Alimento</Label>
                   <Select
-                    value={ing.availability || 'common'}
-                    onValueChange={v => updateIngredient(index, 'availability', v)}
+                    value={ing.foodGroup || 'NONE'}
+                    onValueChange={v => updateIngredient(index, 'foodGroup', v === 'NONE' ? undefined : v)}
                   >
-                    <SelectTrigger className="bg-background/50 border-white/10 w-28">
-                      <SelectValue />
+                    <SelectTrigger className="bg-background/50 border-white/10" data-testid={`select-ingredient-foodgroup-${index}`}>
+                      <SelectValue placeholder="Sin clasificar" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="common">Común</SelectItem>
-                      <SelectItem value="medium">Medio</SelectItem>
-                      <SelectItem value="rare">Raro</SelectItem>
+                      <SelectItem value="NONE">Sin clasificar</SelectItem>
+                      {INGREDIENT_FOOD_GROUPS.map(fg => (
+                        <SelectItem key={fg} value={fg}>{fg}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
-                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" onClick={() => removeIngredient(index)}>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-lg">Pasos de Preparación</h3>
+              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addStep} data-testid="btn-add-step">
+                <PlusIcon size={14} className="mr-1" /> Agregar paso
+              </Button>
+            </div>
+            {formData.steps.length === 0 && (
+              <p className="text-sm text-muted-foreground">No hay pasos. Presiona "Agregar paso" para añadir.</p>
+            )}
+            {formData.steps.map((step, index) => (
+              <div key={index} className="flex gap-2 items-start" data-testid={`step-row-${index}`}>
+                <span className="text-sm text-muted-foreground mt-2 w-6 shrink-0">{index + 1}.</span>
+                <Textarea
+                  value={step}
+                  onChange={e => updateStep(index, e.target.value)}
+                  placeholder={`Paso ${index + 1}...`}
+                  className="bg-background/50 border-white/10 resize-none h-16 flex-1"
+                  data-testid={`input-step-${index}`}
+                />
+                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10 mt-1" onClick={() => removeStep(index)}>
+                  <Trash2 size={16} />
+                </Button>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <h3 className="font-semibold text-lg">Notas de Batch Cooking</h3>
+            <Textarea
+              value={formData.batchCookingNotes}
+              onChange={e => setFormData({...formData, batchCookingNotes: e.target.value})}
+              placeholder="Notas para preparación en lote, conservación, etc."
+              className="bg-background/50 border-white/10 resize-none h-24"
+              data-testid="textarea-batch-cooking-notes"
+            />
+          </CardContent>
+        </Card>
+
+        <Card className="glass-card border-none">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-lg">Reemplazos Locales</h3>
+              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addLocalReplacement} data-testid="btn-add-local-replacement">
+                <PlusIcon size={14} className="mr-1" /> Agregar
+              </Button>
+            </div>
+            {formData.localReplacements.length === 0 && (
+              <p className="text-sm text-muted-foreground">No hay reemplazos locales definidos.</p>
+            )}
+            {formData.localReplacements.map((lr, index) => (
+              <div key={index} className="flex gap-2 items-end flex-wrap" data-testid={`local-replacement-row-${index}`}>
+                <div className="flex-1 min-w-[100px] space-y-1">
+                  <Label className="text-xs">Ingrediente original</Label>
+                  <Input
+                    value={lr.ingredient}
+                    onChange={e => updateLocalReplacement(index, 'ingredient', e.target.value)}
+                    placeholder="Ej. Aguacate"
+                    className="bg-background/50 border-white/10"
+                  />
+                </div>
+                <div className="flex-1 min-w-[100px] space-y-1">
+                  <Label className="text-xs">Reemplazo</Label>
+                  <Input
+                    value={lr.replacement}
+                    onChange={e => updateLocalReplacement(index, 'replacement', e.target.value)}
+                    placeholder="Ej. Palta"
+                    className="bg-background/50 border-white/10"
+                  />
+                </div>
+                <div className="w-36 space-y-1">
+                  <Label className="text-xs">País</Label>
+                  <Select
+                    value={lr.country || ''}
+                    onValueChange={v => updateLocalReplacement(index, 'country', v)}
+                  >
+                    <SelectTrigger className="bg-background/50 border-white/10">
+                      <SelectValue placeholder="País" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+                        <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" onClick={() => removeLocalReplacement(index)}>
                   <Trash2 size={16} />
                 </Button>
               </div>
@@ -482,6 +690,30 @@ export default function RecipeNew() {
                 ))}
               </div>
             </div>
+
+            <div className="space-y-3">
+              <Label className="text-base font-semibold text-orange-400">Checks de Patología</Label>
+              <p className="text-xs text-muted-foreground -mt-2 mb-2">Indica si esta receta NO es apta para las siguientes patologías.</p>
+              <div className="space-y-2 p-4 bg-orange-500/10 rounded-xl border border-orange-500/20">
+                {PATHOLOGY_CHECK_KEYS.map(key => (
+                  <div key={key} className="flex items-center space-x-2">
+                    <Checkbox
+                      id={`pc-${key}`}
+                      checked={!!(formData.pathologyChecks as any)?.[key]}
+                      onCheckedChange={(checked) => setFormData(prev => ({
+                        ...prev,
+                        pathologyChecks: { ...prev.pathologyChecks, [key]: !!checked },
+                      }))}
+                      className="border-white/20 data-[state=checked]:bg-orange-500 data-[state=checked]:text-white data-[state=checked]:border-orange-500"
+                      data-testid={`checkbox-pathology-${key}`}
+                    />
+                    <Label htmlFor={`pc-${key}`} className="font-normal cursor-pointer text-sm">
+                      {PATHOLOGY_CHECK_LABELS[key]}
+                    </Label>
+                  </div>
+                ))}
+              </div>
+            </div>
           </CardContent>
         </Card>
 
@@ -489,6 +721,7 @@ export default function RecipeNew() {
           type="submit" 
           disabled={loading}
           className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+          data-testid="btn-save-recipe"
         >
           {loading ? (
             <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>

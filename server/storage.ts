@@ -121,6 +121,17 @@ export async function createRecipe(data: {
   tags?: Record<string, boolean>;
   micronutrients?: RecipeMicronutrients;
   country?: string | null;
+  ingredients?: any[];
+  servingGrams?: number;
+  nutriSource?: string | null;
+  dataComplete?: boolean;
+  steps?: string[];
+  prepTimeMin?: number | null;
+  difficulty?: string | null;
+  batchCookingNotes?: string | null;
+  localReplacements?: any[];
+  pathologyChecks?: Record<string, boolean>;
+  mealSlot?: string | null;
 }) {
   const [recipe] = await db.insert(recipes).values({
     name: data.name, description: data.description,
@@ -131,6 +142,17 @@ export async function createRecipe(data: {
     tags: data.tags || {},
     micronutrients: data.micronutrients || {},
     country: data.country || null,
+    ingredients: data.ingredients || [],
+    servingGrams: data.servingGrams || 100,
+    nutriSource: data.nutriSource || null,
+    dataComplete: data.dataComplete ?? false,
+    steps: data.steps || [],
+    prepTimeMin: data.prepTimeMin ?? null,
+    difficulty: (data.difficulty as any) ?? null,
+    batchCookingNotes: data.batchCookingNotes || null,
+    localReplacements: data.localReplacements || [],
+    pathologyChecks: data.pathologyChecks || {},
+    mealSlot: (data.mealSlot as any) ?? null,
   }).returning();
 
   if (data.foodGroupIds.length > 0) {
@@ -153,6 +175,17 @@ export async function updateRecipe(id: string, data: {
   tags?: Record<string, boolean>;
   micronutrients?: RecipeMicronutrients;
   country?: string | null;
+  ingredients?: any[];
+  servingGrams?: number;
+  nutriSource?: string | null;
+  dataComplete?: boolean;
+  steps?: string[];
+  prepTimeMin?: number | null;
+  difficulty?: string | null;
+  batchCookingNotes?: string | null;
+  localReplacements?: any[];
+  pathologyChecks?: Record<string, boolean>;
+  mealSlot?: string | null;
 }) {
   await db.update(recipes).set({
     name: data.name, description: data.description,
@@ -162,6 +195,17 @@ export async function updateRecipe(id: string, data: {
     tags: data.tags || {},
     micronutrients: data.micronutrients || {},
     country: data.country !== undefined ? (data.country || null) : undefined,
+    ingredients: data.ingredients || [],
+    servingGrams: data.servingGrams || 100,
+    nutriSource: data.nutriSource || null,
+    dataComplete: data.dataComplete ?? false,
+    steps: data.steps || [],
+    prepTimeMin: data.prepTimeMin ?? null,
+    difficulty: (data.difficulty as any) ?? null,
+    batchCookingNotes: data.batchCookingNotes || null,
+    localReplacements: data.localReplacements || [],
+    pathologyChecks: data.pathologyChecks || {},
+    mealSlot: (data.mealSlot as any) ?? null,
   }).where(eq(recipes.id, id));
 
   await db.delete(recipeFoodGroups).where(eq(recipeFoodGroups.recipeId, id));
