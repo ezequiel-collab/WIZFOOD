@@ -54,6 +54,15 @@ Full-stack nutrition management app with React frontend and Node/Express backend
   - Plan detail + Coach plan detail: prescribedGrams per meal with scaled macros
   - /api/today and /api/insights endpoints: use scaleNutrition for accurate consumed totals
   - Micronutrient day totals scaled by prescribedGrams in plan detail
+- 2026-02-25: Added ingredient display & country aliases:
+  - INGREDIENT_ALIASES dictionary for AR, MX, UY, CL, BR, PE, CO with 15-20 entries each
+  - getIngredientName(canonical, country) helper with case-preserving fallback
+  - Meal bottom sheet: shows ingredient list with country-aliased names, scaled quantities by prescribedGrams
+  - Old plans without prescribedGrams: amber warning banner + CTA "Generar plan nuevo" on today, plan-detail, coach-plan-detail
+  - Missing ingredients/nutrition: "Sin datos" warnings with AlertCircle icons
+  - dataComplete=false badge: "⚠ Datos nutricionales estimados"
+  - Ingredient count badges on meal cards (plan-detail, today, coach-plan-detail)
+  - userCountry passed to MealBottomSheet from all parent pages
 - 2026-02-24: Added full gamification system:
   - B2C: XP + Levels (13 thresholds), streak tracking (current/best), achievement badges (15 in catalog)
   - B2C Today page: XP/level progress bar, streak widget, active challenges section with rule progress

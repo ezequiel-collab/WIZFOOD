@@ -3,10 +3,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, scaleNutrition, computeDelta } from '@shared/schema';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, scaleNutrition, computeDelta } from '@shared/schema';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 
 interface MealRecipe {
@@ -21,6 +21,7 @@ interface MealRecipe {
   description?: string;
   servingGrams?: number | null;
   dataComplete?: boolean;
+  ingredients?: RecipeIngredient[];
 }
 
 interface MealTrackingData {
@@ -171,11 +172,36 @@ export default function PlanDetailPage() {
   const totalCalories = plan.enrichedMeals.reduce((sum, m) => sum + (m.recipe?.calories || 0), 0);
   const avgCalories = days.length > 0 ? Math.round(totalCalories / days.length) : 0;
 
+  const hasAnyPrescribedGrams = plan.enrichedMeals.some(m => m.prescribedGrams);
+  const userCountry = (user as any)?.profile?.country as string | undefined;
+
   return (
     <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
       <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation('/plans')}>
         <ArrowLeft className="mr-2" size={18} /> Volver a Planes
       </Button>
+
+      {!hasAnyPrescribedGrams && plan.enrichedMeals.length > 0 && (
+        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-no-prescribed-grams">
+          <CardContent className="p-4 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-amber-300 mb-1">Plan sin gramos prescritos</p>
+              <p className="text-xs text-muted-foreground mb-3">
+                Este plan fue generado sin gramos prescritos. Genera un plan nuevo para mayor precisión.
+              </p>
+              <Button
+                size="sm"
+                className="bg-amber-500 hover:bg-amber-400 text-white rounded-xl"
+                onClick={() => setLocation('/plans')}
+                data-testid="button-go-to-plans"
+              >
+                Ir a Planes
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="space-y-2">
         <div className="flex justify-between items-start">
@@ -260,6 +286,12 @@ export default function PlanDetailPage() {
                         <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>
                         {meal.prescribedGrams && (
                           <div className="text-[10px] text-primary font-semibold mt-0.5">{meal.prescribedGrams}g prescritos</div>
+                        )}
+                        {meal.recipe?.ingredients && meal.recipe.ingredients.length > 0 && (
+                          <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1" data-testid={`text-ingredient-count-${day}-${idx}`}>
+                            <UtensilsCrossed size={10} />
+                            {meal.recipe.ingredients.length} ingrediente{meal.recipe.ingredients.length !== 1 ? 's' : ''}
+                          </div>
                         )}
                         {meal.tracking?.gramsConsumed != null && (
                           <div className="text-[10px] text-muted-foreground mt-0.5">
@@ -350,6 +382,7 @@ export default function PlanDetailPage() {
         prescribedGrams={selectedMeal?.prescribedGrams}
         onPlanUpdated={handlePlanUpdated}
         onTrackingUpdated={handleTrackingUpdated}
+        userCountry={userCountry}
       />
     </div>
   );

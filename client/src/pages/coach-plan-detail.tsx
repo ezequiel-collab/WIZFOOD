@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, Edit3, Send, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Loader2, Edit3, Send, ChevronDown, ChevronUp, AlertCircle, UtensilsCrossed } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -164,6 +164,20 @@ export default function CoachPlanDetail() {
         <p className="text-sm text-muted-foreground">Revisión y edición de comidas.</p>
       </div>
 
+      {plan.enrichedMeals && plan.enrichedMeals.length > 0 && !plan.enrichedMeals.some((m: any) => m.prescribedGrams) && (
+        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-coach-no-prescribed-grams">
+          <CardContent className="p-4 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="text-sm font-medium text-amber-300 mb-1">Plan sin gramos prescritos</p>
+              <p className="text-xs text-muted-foreground">
+                Este plan no incluye gramos prescritos. Considera generar un nuevo plan con mayor precisión.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="space-y-6 mt-6">
         {sortedDays.length === 0 ? (
           <p className="text-muted-foreground text-sm text-center py-4">Este plan no tiene comidas asignadas.</p>
@@ -179,6 +193,12 @@ export default function CoachPlanDetail() {
                       <div className="font-medium text-foreground group-hover:text-primary transition-colors">{meal.recipe?.name || 'Receta Desconocida'}</div>
                       {meal.prescribedGrams && (
                         <div className="text-[10px] text-primary font-semibold mt-0.5">{meal.prescribedGrams}g prescritos</div>
+                      )}
+                      {meal.recipe?.ingredients && meal.recipe.ingredients.length > 0 && (
+                        <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1" data-testid={`text-coach-ingredient-count-${day}-${idx}`}>
+                          <UtensilsCrossed size={10} />
+                          {meal.recipe.ingredients.length} ingrediente{meal.recipe.ingredients.length !== 1 ? 's' : ''}
+                        </div>
                       )}
                       <div className="text-xs text-muted-foreground mt-1.5 flex gap-2">
                         {(() => {

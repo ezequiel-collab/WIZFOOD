@@ -6,12 +6,13 @@ import {
   X, Check, ThumbsUp, ThumbsDown, RefreshCw,
   Loader2, Flame, Beef, Wheat, Droplets,
   Minus, Plus, ArrowLeft, CheckCircle2, Utensils,
-  MapPin, Lightbulb,
+  MapPin, Lightbulb, AlertCircle,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta } from '@shared/schema';
+import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta, getIngredientName, RecipeIngredient, RecipeMicronutrients } from '@shared/schema';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useLocation } from 'wouter';
 
 interface MealRecipe {
   id: string;
@@ -25,6 +26,8 @@ interface MealRecipe {
   description?: string;
   servingGrams?: number | null;
   dataComplete?: boolean;
+  ingredients?: RecipeIngredient[];
+  micronutrients?: RecipeMicronutrients;
 }
 
 interface MealTrackingData {
@@ -47,6 +50,7 @@ interface MealBottomSheetProps {
   prescribedGrams?: number;
   onPlanUpdated: (updatedPlan: any) => void;
   onTrackingUpdated: (day: number, mealType: string, tracking: MealTrackingData) => void;
+  userCountry?: string;
 }
 
 interface AlternativeRecipe extends MealRecipe {
@@ -57,10 +61,11 @@ interface AlternativeRecipe extends MealRecipe {
 
 export default function MealBottomSheet({
   open, onClose, planId, day, mealType, recipe,
-  tracking, originalRecipeId, prescribedGrams, onPlanUpdated, onTrackingUpdated,
+  tracking, originalRecipeId, prescribedGrams, onPlanUpdated, onTrackingUpdated, userCountry,
 }: MealBottomSheetProps) {
   const { toast } = useToast();
   const sheetRef = useRef<HTMLDivElement>(null);
+  const [, navigate] = useLocation();
 
   const [completed, setCompleted] = useState(tracking?.completed ?? false);
   const [grams, setGrams] = useState<string>(tracking?.gramsConsumed?.toString() ?? '');
@@ -248,6 +253,24 @@ export default function MealBottomSheet({
 
           {!showAlternatives && !showAwayMode ? (
             <>
+              {!prescribedGrams && (
+                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2" data-testid="banner-no-prescribed-grams">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-amber-300 font-medium">Este plan no incluye gramos prescritos. Genera un nuevo plan para mayor precisión.</p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="mt-1.5 h-7 text-xs text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 px-2 -ml-2"
+                      onClick={() => { onClose(); navigate('/plans'); }}
+                      data-testid="button-generate-new-plan"
+                    >
+                      Generar plan nuevo →
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               <div className="flex gap-4 mb-5">
                 {recipe.image ? (
                   <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-white/5">
@@ -299,8 +322,44 @@ export default function MealBottomSheet({
                       </div>
                     );
                   })()}
+                  {recipe.dataComplete === false && (
+                    <div className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium text-yellow-400 bg-yellow-500/10 border border-yellow-500/20 px-2 py-0.5 rounded-full" data-testid="badge-estimated-data">
+                      ⚠ Datos nutricionales estimados
+                    </div>
+                  )}
                 </div>
               </div>
+
+              {(() => {
+                const servingBase = recipe.servingGrams || 100;
+                const displayGrams = prescribedGrams || servingBase;
+                const scaleFactor = displayGrams / servingBase;
+                const ingredients = recipe.ingredients;
+                return (
+                  <div className="mb-4" data-testid="section-ingredients">
+                    <h4 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Ingredientes</h4>
+                    {(!ingredients || ingredients.length === 0) ? (
+                      <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2" data-testid="warning-no-ingredients">
+                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>Sin datos de ingredientes</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-1" data-testid="list-ingredients">
+                        {ingredients.map((ing, idx) => {
+                          const scaledQty = Math.round(ing.quantity * scaleFactor * 10) / 10;
+                          const displayName = userCountry ? getIngredientName(ing.name, userCountry) : ing.name;
+                          return (
+                            <div key={idx} className="flex items-center justify-between text-xs py-1 border-b border-white/5 last:border-0" data-testid={`ingredient-row-${idx}`}>
+                              <span className="text-white/80">{displayName}</span>
+                              <span className="text-muted-foreground font-medium">{scaledQty} {ing.unit}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-3 mb-4">
                 <button

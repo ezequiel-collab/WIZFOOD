@@ -446,6 +446,162 @@ export function convertToGrams(unit: string, qty: number): number {
   return Math.round((u?.gramsDefault ?? 1) * qty);
 }
 
+// ─── COUNTRY-SPECIFIC INGREDIENT ALIASES ───
+export const INGREDIENT_ALIASES: Record<string, Record<string, string>> = {
+  AR: {
+    'aguacate': 'palta',
+    'banana': 'banana',
+    'plátano': 'banana',
+    'judías': 'porotos',
+    'frijoles': 'porotos',
+    'alubias': 'porotos',
+    'maíz': 'choclo',
+    'melocotón': 'durazno',
+    'patata': 'papa',
+    'pimiento': 'morrón',
+    'pimiento rojo': 'morrón rojo',
+    'zumo': 'jugo',
+    'mantequilla': 'manteca',
+    'nata': 'crema',
+    'cacahuete': 'maní',
+    'calabacín': 'zapallito',
+    'calabaza': 'zapallo',
+    'judías verdes': 'chauchas',
+    'tomate cherry': 'tomate cherry',
+    'fresas': 'frutillas',
+    'pomelo': 'pomelo',
+    'cerdo': 'cerdo',
+    'cebolla morada': 'cebolla morada',
+  },
+  MX: {
+    'patata': 'papa',
+    'judías': 'frijoles',
+    'alubias': 'frijoles',
+    'melocotón': 'durazno',
+    'plátano': 'plátano',
+    'zumo': 'jugo',
+    'mantequilla': 'mantequilla',
+    'nata': 'crema',
+    'cacahuete': 'cacahuate',
+    'calabacín': 'calabacita',
+    'pimiento rojo': 'chile morrón',
+    'pimiento': 'chile morrón',
+    'fresas': 'fresas',
+    'judías verdes': 'ejotes',
+    'maíz': 'elote',
+    'calabaza': 'calabaza',
+  },
+  UY: {
+    'aguacate': 'palta',
+    'plátano': 'banana',
+    'judías': 'porotos',
+    'frijoles': 'porotos',
+    'maíz': 'choclo',
+    'melocotón': 'durazno',
+    'patata': 'papa',
+    'pimiento rojo': 'morrón rojo',
+    'pimiento': 'morrón',
+    'zumo': 'jugo',
+    'mantequilla': 'manteca',
+    'nata': 'crema',
+    'cacahuete': 'maní',
+    'calabacín': 'zapallito',
+    'calabaza': 'zapallo',
+    'judías verdes': 'chauchas',
+    'fresas': 'frutillas',
+  },
+  CL: {
+    'aguacate': 'palta',
+    'plátano': 'plátano',
+    'judías': 'porotos',
+    'frijoles': 'porotos',
+    'maíz': 'choclo',
+    'melocotón': 'durazno',
+    'patata': 'papa',
+    'pimiento rojo': 'pimentón rojo',
+    'pimiento': 'pimentón',
+    'zumo': 'jugo',
+    'mantequilla': 'mantequilla',
+    'cacahuete': 'maní',
+    'calabacín': 'zapallo italiano',
+    'calabaza': 'zapallo',
+    'judías verdes': 'porotos verdes',
+    'fresas': 'frutillas',
+  },
+  BR: {
+    'aguacate': 'abacate',
+    'plátano': 'banana',
+    'judías': 'feijão',
+    'frijoles': 'feijão',
+    'maíz': 'milho',
+    'melocotón': 'pêssego',
+    'patata': 'batata',
+    'pimiento rojo': 'pimentão vermelho',
+    'pimiento': 'pimentão',
+    'zumo': 'suco',
+    'mantequilla': 'manteiga',
+    'nata': 'creme de leite',
+    'cacahuete': 'amendoim',
+    'calabacín': 'abobrinha',
+    'calabaza': 'abóbora',
+    'fresas': 'morangos',
+    'pollo': 'frango',
+    'huevo': 'ovo',
+    'arroz': 'arroz',
+    'leche': 'leite',
+  },
+  PE: {
+    'aguacate': 'palta',
+    'plátano': 'plátano',
+    'judías': 'frijoles',
+    'maíz': 'choclo',
+    'melocotón': 'durazno',
+    'patata': 'papa',
+    'pimiento rojo': 'ají panca',
+    'pimiento': 'ají',
+    'zumo': 'jugo',
+    'mantequilla': 'mantequilla',
+    'cacahuete': 'maní',
+    'calabacín': 'zapallito',
+    'calabaza': 'zapallo',
+    'fresas': 'fresas',
+    'judías verdes': 'vainitas',
+    'camote': 'camote',
+  },
+  CO: {
+    'aguacate': 'aguacate',
+    'plátano': 'banano',
+    'judías': 'fríjoles',
+    'frijoles': 'fríjoles',
+    'maíz': 'mazorca',
+    'melocotón': 'durazno',
+    'patata': 'papa',
+    'pimiento rojo': 'pimentón rojo',
+    'pimiento': 'pimentón',
+    'zumo': 'jugo',
+    'mantequilla': 'mantequilla',
+    'cacahuete': 'maní',
+    'calabacín': 'calabacín',
+    'calabaza': 'ahuyama',
+    'fresas': 'fresas',
+    'judías verdes': 'habichuelas',
+  },
+};
+
+export function getIngredientName(canonicalName: string, country: string): string {
+  if (!country || country === 'GLOBAL') return canonicalName;
+  const aliases = INGREDIENT_ALIASES[country];
+  if (!aliases) return canonicalName;
+  const lower = canonicalName.toLowerCase().trim();
+  const alias = aliases[lower];
+  if (alias) {
+    return canonicalName[0] === canonicalName[0].toUpperCase()
+      ? alias.charAt(0).toUpperCase() + alias.slice(1)
+      : alias;
+  }
+  return canonicalName;
+}
+
 // ─── COUNTRY-SPECIFIC AWAY-FROM-HOME OPTIONS ───
 export interface AwayOption {
   name: string;

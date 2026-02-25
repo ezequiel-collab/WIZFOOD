@@ -574,6 +574,28 @@ export default function TodayPage() {
             </Button>
           </div>
 
+          {todayMeals.length > 0 && !todayMeals.some((m: any) => m.prescribedGrams) && (
+            <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-today-no-prescribed-grams">
+              <CardContent className="p-4 flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-amber-300 mb-1">Plan sin gramos prescritos</p>
+                  <p className="text-xs text-muted-foreground mb-3">
+                    Este plan fue generado sin gramos prescritos. Genera un plan nuevo para mayor precisión.
+                  </p>
+                  <Button
+                    size="sm"
+                    className="bg-amber-500 hover:bg-amber-400 text-white rounded-xl"
+                    onClick={() => setLocation('/plans')}
+                    data-testid="button-today-go-to-plans"
+                  >
+                    Ir a Planes
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {todayMeals.length === 0 ? (
             <Card className="glass-card border-none">
               <CardContent className="p-4 text-center text-muted-foreground text-sm">
@@ -626,6 +648,11 @@ export default function TodayPage() {
                                   <span>G:{scaled.fat}g</span>
                                   {meal.prescribedGrams && (
                                     <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
+                                  )}
+                                  {meal.recipe.ingredients && meal.recipe.ingredients.length > 0 && (
+                                    <span className="text-muted-foreground" data-testid={`text-today-ingredient-count-${idx}`}>
+                                      · {meal.recipe.ingredients.length} ingr.
+                                    </span>
                                   )}
                                 </>
                               );
@@ -692,6 +719,7 @@ export default function TodayPage() {
           prescribedGrams={selectedMeal?.prescribedGrams}
           onPlanUpdated={handlePlanUpdated}
           onTrackingUpdated={handleTrackingUpdated}
+          userCountry={(user as any)?.profile?.country}
         />
       )}
     </div>
