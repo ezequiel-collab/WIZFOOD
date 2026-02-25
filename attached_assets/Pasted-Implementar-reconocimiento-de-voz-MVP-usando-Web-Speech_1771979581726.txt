@@ -1,0 +1,61 @@
+Implementar reconocimiento de voz (MVP) usando Web Speech API (SpeechRecognition) con fallback.
+
+Dónde:
+1) B2C: agregar botón de micrófono en el bottom-sheet de la comida (la interfaz horizontal al tocar una comida).
+2) Opcional: agregar micrófono en la pantalla “Hoy” para comandos generales.
+
+Compatibilidad:
+- Usar window.SpeechRecognition || window.webkitSpeechRecognition.
+- Si no existe (Safari/iOS u otros), deshabilitar el botón y mostrar tooltip: “Tu navegador no soporta voz”.
+- No romper flujos existentes.
+
+Idioma:
+- Por defecto es-ES.
+- Si profile.country es MX, usar es-MX.
+- Si profile.country es AR, usar es-AR.
+- Para el resto de Sudamérica usar es-ES o es-419 (si el navegador lo soporta).
+- Permitir override manual en Settings (MVP opcional).
+
+UX:
+- Modo push-to-talk (mantener apretado) o toggle “Escuchar” (elegir uno; preferible toggle).
+- Mostrar estados: “Escuchando…”, “Procesando…”, “No te entendí”.
+- Mostrar SIEMPRE la transcripción en un cuadro antes de ejecutar acciones (“texto reconocido:”).
+- Para acciones sensibles (sustitución), pedir confirmación con botón “Aplicar”.
+
+Comandos soportados (en español):
+Acciones sobre la comida seleccionada (bottom-sheet):
+1) “Marcar completa” / “Completar comida” => set completed=true
+2) “Desmarcar” => completed=false
+3) “Comí X gramos” / “Consumí X g” / “X gramos” => set gramsConsumed=X y recalcular delta vs prescribedGrams
+4) “Me gustó” => like=true, dislike=false
+5) “No me gustó” / “Dislike” => dislike=true, like=false
+6) “Fuera de casa” => abrir panel away mode
+7) “Cambiar por {texto}” / “Reemplazar por {texto}”
+   - Abrir alternativas y filtrar por el texto (match por nombre de receta/ingrediente).
+   - No aplicar sin confirmación.
+
+Comandos generales (Hoy) (opcional):
+- “Abrir lista de compras”
+- “Ir a perfil”
+- “Generar plan” (si country falta debe guiar a elegir país)
+
+Implementación técnica:
+- Crear un hook/useSpeechRecognition.ts que:
+  - detecte soporte
+  - administre start/stop
+  - exponga transcript, isListening, error
+- Crear un parser simple (regex) para detectar intentos:
+  - gramos: /(\d+)\s*(g|gramos)\b/
+  - cambiar por: /(cambiar|reemplazar)\s+por\s+(.+)/i
+  - me gustó/no me gustó
+- Integrar con las funciones existentes (update MealLog, open modals, etc.)
+- Manejar cancelación/timeout: si no hay resultado en 8–10s, stop y mostrar mensaje.
+
+Testing manual:
+- Probar en Chrome: mic funciona y ejecuta “Comí 180 gramos”.
+- Probar en iPhone Safari: botón deshabilitado con tooltip.
+
+Entregables:
+- Archivos tocados
+- Instrucciones para probar
+- No introducir dependencias pagas ni APIs externas (solo Web Speech API).

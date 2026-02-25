@@ -6,13 +6,15 @@ import {
   X, Check, ThumbsUp, ThumbsDown, RefreshCw,
   Loader2, Flame, Beef, Wheat, Droplets,
   Minus, Plus, ArrowLeft, CheckCircle2, Utensils,
-  MapPin, Lightbulb, AlertCircle,
+  MapPin, Lightbulb, AlertCircle, Mic, MicOff,
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta, getIngredientName, RecipeIngredient, RecipeMicronutrients } from '@shared/schema';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLocation } from 'wouter';
+import { useSpeechRecognition, parseVoiceCommand, getSpeechLang, type VoiceCommand } from '@/hooks/use-speech-recognition';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface MealRecipe {
   id: string;
@@ -83,6 +85,57 @@ export default function MealBottomSheet({
   const [awayOptions, setAwayOptions] = useState<any[]>([]);
   const [loadingAway, setLoadingAway] = useState(false);
   const [awayCountry, setAwayCountry] = useState<string>('');
+  const [voiceConfirm, setVoiceConfirm] = useState<{ command: VoiceCommand; label: string } | null>(null);
+
+  const speechLang = getSpeechLang(userCountry || undefined);
+  const handleVoiceResult = (transcript: string) => {
+    const cmd = parseVoiceCommand(transcript);
+    executeVoiceCommand(cmd);
+  };
+  const speech = useSpeechRecognition({ lang: speechLang, timeoutMs: 10000, onResult: handleVoiceResult });
+
+  const executeVoiceCommand = (cmd: VoiceCommand) => {
+    switch (cmd.type) {
+      case 'complete':
+        if (!completed) { setCompleted(true); saveTracking({ completed: true }); }
+        toast({ title: 'Comida completada', description: `"${cmd.raw}"` });
+        break;
+      case 'uncomplete':
+        if (completed) { setCompleted(false); saveTracking({ completed: false }); }
+        toast({ title: 'Comida desmarcada', description: `"${cmd.raw}"` });
+        break;
+      case 'grams':
+        if (cmd.value != null) {
+          setGrams(cmd.value.toString());
+          setPortionUnit('g');
+          saveTracking({ gramsConsumed: cmd.value });
+          toast({ title: `${cmd.value}g registrados`, description: `"${cmd.raw}"` });
+        }
+        break;
+      case 'like':
+        setFeedback('like');
+        saveTracking({ feedback: 'like' });
+        toast({ title: 'Me gustó', description: `"${cmd.raw}"` });
+        break;
+      case 'dislike':
+        setFeedback('dislike');
+        saveTracking({ feedback: 'dislike' });
+        toast({ title: 'No me gustó', description: `"${cmd.raw}"` });
+        break;
+      case 'away':
+        setShowAwayMode(true);
+        toast({ title: 'Fuera de casa', description: `"${cmd.raw}"` });
+        break;
+      case 'substitute':
+        setVoiceConfirm({ command: cmd, label: cmd.text || '' });
+        loadAlternatives();
+        toast({ title: 'Buscando alternativas...', description: `"${cmd.raw}"` });
+        break;
+      case 'unknown':
+        toast({ title: 'No te entendí', description: `"${cmd.raw}"`, variant: 'destructive' });
+        break;
+    }
+  };
 
   useEffect(() => {
     setCompleted(tracking?.completed ?? false);
@@ -93,6 +146,8 @@ export default function MealBottomSheet({
     setAlternatives([]);
     setPortionUnit(tracking?.portionUnit || 'g');
     setPortionQty(tracking?.portionQty?.toString() ?? '');
+    setVoiceConfirm(null);
+    speech.clear();
   }, [tracking, recipe, open]);
 
   useEffect(() => {
@@ -246,10 +301,63 @@ export default function MealBottomSheet({
               <span>{mealType}</span>
               <span className="text-muted-foreground font-normal">· Día {day}</span>
             </div>
-            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose} data-testid="button-close-sheet">
-              <X className="w-4 h-4" />
-            </Button>
+            <div className="flex items-center gap-1">
+              {speech.isSupported ? (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className={`h-8 w-8 transition-all ${
+                    speech.status === 'listening'
+                      ? 'bg-red-500/20 text-red-400 animate-pulse'
+                      : 'text-muted-foreground hover:text-primary'
+                  }`}
+                  onClick={speech.toggle}
+                  data-testid="button-mic"
+                >
+                  {speech.status === 'listening' ? <Mic className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </Button>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground/40 cursor-not-allowed" disabled data-testid="button-mic-disabled">
+                      <MicOff className="w-4 h-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">
+                    <p className="text-xs">Tu navegador no soporta voz</p>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              <Button size="icon" variant="ghost" className="h-8 w-8" onClick={onClose} data-testid="button-close-sheet">
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
           </div>
+
+          {(speech.status !== 'idle' || speech.transcript || speech.error) && (
+            <div className="mb-3 p-3 rounded-xl border border-white/10 bg-white/[0.03]" data-testid="section-voice">
+              <div className="flex items-center gap-2 mb-1">
+                <Mic className="w-3 h-3 text-primary shrink-0" />
+                <span className="text-[10px] uppercase tracking-wider font-bold text-primary">
+                  {speech.status === 'listening' ? 'Escuchando…' : speech.status === 'processing' ? 'Procesando…' : speech.error ? 'Error' : 'Voz'}
+                </span>
+                {speech.status === 'listening' && (
+                  <div className="flex gap-0.5 ml-auto">
+                    <div className="w-1 h-3 bg-primary rounded-full animate-pulse" style={{ animationDelay: '0ms' }} />
+                    <div className="w-1 h-4 bg-primary rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
+                    <div className="w-1 h-2 bg-primary rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                    <div className="w-1 h-5 bg-primary rounded-full animate-pulse" style={{ animationDelay: '100ms' }} />
+                  </div>
+                )}
+              </div>
+              {speech.transcript && (
+                <p className="text-sm text-white/80 italic" data-testid="text-voice-transcript">"{speech.transcript}"</p>
+              )}
+              {speech.error && (
+                <p className="text-xs text-red-400" data-testid="text-voice-error">{speech.error}</p>
+              )}
+            </div>
+          )}
 
           {!showAlternatives && !showAwayMode ? (
             <>
@@ -599,7 +707,16 @@ export default function MealBottomSheet({
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[50vh] overflow-y-auto">
-                  {alternatives.map((alt) => (
+                  {voiceConfirm && (
+                    <div className="mb-2 p-2 rounded-lg bg-secondary/10 border border-secondary/20 text-xs text-secondary" data-testid="voice-confirm-filter">
+                      Buscando: "{voiceConfirm.label}"
+                      <Button size="sm" variant="ghost" className="ml-2 h-5 text-[10px] px-1 text-muted-foreground" onClick={() => setVoiceConfirm(null)}>Limpiar</Button>
+                    </div>
+                  )}
+                  {(voiceConfirm
+                    ? alternatives.filter(a => !a.discardReason && a.name.toLowerCase().includes(voiceConfirm.label.toLowerCase()))
+                    : alternatives
+                  ).map((alt) => (
                     <Card
                       key={alt.id}
                       className={`bg-white/5 border-white/10 hover:border-primary/30 transition-all cursor-pointer ${alt.discardReason ? 'opacity-40' : ''}`}
