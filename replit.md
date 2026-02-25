@@ -30,6 +30,9 @@ The application is built as a full-stack solution. The frontend is developed wit
     - **Dashboard:** B2B dashboard with risk scoring, client compliance, and alert summaries.
 - **Settings:** User-configurable settings for meal schedules, water goals, and reminders.
 - **Away-from-home Mode:** Context registration (restaurant, work, social, travel) for meals with country-specific meal catalogs and restriction filtering.
+- **Fridge Scan (AI Vision):** B2C users can photograph their fridge contents; GPT-4o vision detects ingredients with confidence scores and category hints. A 4-step UI flow (capture → ingredient review → meal preferences → recipe recommendations) lets users pick detected ingredients, choose meal slot and cooking time, then receive scored recipe recommendations from the existing library. If fewer than 3 matches exist, an AI-generated recipe is created as a fallback. Rate limited to 10 scans/day/user.
+  - Backend: `server/fridge-vision.ts` (analyzeIngredients), endpoints `POST /api/vision/fridge` and `POST /api/recipes/recommend-from-fridge` in `server/routes.ts`
+  - Frontend: `client/src/pages/fridge-scan.tsx`, accessible from today.tsx via "Escanear refrigerador" button
 
 ## External Dependencies
 - PostgreSQL (Database)

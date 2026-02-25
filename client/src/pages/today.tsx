@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
   AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
-  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target,
+  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation } from 'wouter';
@@ -225,9 +225,21 @@ export default function TodayPage() {
 
   return (
     <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold tracking-tight" data-testid="text-greeting">Hola, {user?.name} 👋</h2>
-        <p className="text-muted-foreground text-sm">{todayName} · Tu día nutricional</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h2 className="text-2xl font-bold tracking-tight" data-testid="text-greeting">Hola, {user?.name} 👋</h2>
+          <p className="text-muted-foreground text-sm">{todayName} · Tu día nutricional</p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="shrink-0 rounded-xl border-border flex items-center gap-1.5"
+          onClick={() => setLocation('/fridge-scan')}
+          data-testid="button-fridge-scan"
+        >
+          <Camera className="w-4 h-4" />
+          <span className="text-xs">Escanear refrigerador</span>
+        </Button>
       </div>
 
       {!user?.profileComplete && (

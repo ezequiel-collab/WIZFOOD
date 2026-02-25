@@ -8,6 +8,8 @@ import { authMiddleware, requireRole, hashPassword, comparePassword, generateTok
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
+import { analyzeIngredients } from "./fridge-vision";
+import { openai } from "./replit_integrations/image/client";
 
 const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
 if (!fs.existsSync(uploadsDir)) {
@@ -2335,6 +2337,199 @@ export async function registerRoutes(
     } catch (err: any) {
       log(`B2B eval error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error en evaluación masiva" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // FRIDGE VISION
+  // ════════════════════════════════════════════
+  const fridgeScanRateLimit = new Map<string, { count: number; resetAt: number }>();
+  const FRIDGE_SCAN_MAX_PER_DAY = 10;
+
+  const checkFridgeScanRateLimit = (userId: string): boolean => {
+    const now = Date.now();
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    const entry = fridgeScanRateLimit.get(userId);
+    if (!entry || now >= entry.resetAt) {
+      fridgeScanRateLimit.set(userId, { count: 1, resetAt: startOfDay.getTime() + 24 * 60 * 60 * 1000 });
+      return true;
+    }
+    if (entry.count >= FRIDGE_SCAN_MAX_PER_DAY) return false;
+    entry.count++;
+    return true;
+  };
+
+  const fridgeImageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+      if (allowed.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Formato no permitido. Usa JPEG, PNG o WebP.'));
+      }
+    },
+  });
+
+  app.post("/api/vision/fridge", authMiddleware, (req: AuthRequest, res) => {
+    fridgeImageUpload.single('image')(req, res, async (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
+        }
+        return res.status(400).json({ message: err.message || 'Error al subir imagen.' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: 'No se recibió ninguna imagen.' });
+      }
+
+      if (!checkFridgeScanRateLimit(req.userId!)) {
+        return res.status(429).json({ message: 'Has alcanzado el límite de 10 escaneos por día. Intenta mañana.' });
+      }
+
+      try {
+        const imageBase64 = req.file.buffer.toString('base64');
+        const ingredients = await analyzeIngredients(imageBase64);
+        res.json({ ingredients });
+      } catch (err: any) {
+        log(`Fridge vision error: ${err.message}`, "vision");
+        res.status(500).json({ message: 'Error al analizar la imagen.' });
+      }
+    });
+  });
+
+  app.post("/api/recipes/recommend-from-fridge", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { detectedIngredients, preferredIngredient, mealSlot, timeAvailableMin } = req.body;
+
+      if (!Array.isArray(detectedIngredients) || !mealSlot || !timeAvailableMin) {
+        return res.status(400).json({ message: 'detectedIngredients, mealSlot y timeAvailableMin son requeridos.' });
+      }
+
+      const profile = await store.getProfileByUserId(req.userId!);
+      const userCountry = profile?.country || null;
+      const userConditions = profile?.conditions || [];
+
+      const allRecipes = await store.getAllRecipes();
+      const exclusions = getCulturalExclusions(profile);
+
+      const conditionToPathologyKey: Record<string, string> = {
+        'Diabetes Tipo 2': 'notForDiabetes2',
+        'Hipertensión': 'notForHypertension',
+        'Celiaquía': 'notForCeliac',
+        'Intolerancia a Lactosa': 'notForLactoseIntolerance',
+        'Hiperuricemia / Gota': 'notForGout',
+      };
+
+      const detectedNames = detectedIngredients.map((i: any) => (i.name || '').toLowerCase());
+
+      const filtered = allRecipes.filter((recipe: any) => {
+        if (recipe.prepTimeMin != null && recipe.prepTimeMin > timeAvailableMin) return false;
+
+        if (recipe.country && recipe.country !== 'GLOBAL' && userCountry && recipe.country !== userCountry) return false;
+
+        if (recipeViolatesPrefs(recipe, exclusions)) return false;
+
+        const pathChecks = (recipe.pathologyChecks || {}) as Record<string, boolean>;
+        for (const cond of userConditions) {
+          const key = conditionToPathologyKey[cond as string];
+          if (key && pathChecks[key]) return false;
+        }
+
+        return true;
+      });
+
+      function scoreRecipe(recipe: any): number {
+        let score = 0;
+        const recipeIngredients = (recipe.ingredients || []) as any[];
+        const recipeIngredientNames = recipeIngredients.map((i: any) => (i.name || '').toLowerCase());
+
+        for (const detected of detectedNames) {
+          if (recipeIngredientNames.some((rn: string) => rn.includes(detected) || detected.includes(rn))) {
+            score += 2;
+          }
+        }
+
+        if (preferredIngredient) {
+          const preferred = preferredIngredient.toLowerCase();
+          if (recipeIngredientNames.some((rn: string) => rn.includes(preferred) || preferred.includes(rn))) {
+            score += 3;
+          }
+        }
+
+        if (profile?.calorieTargetKcal && profile?.mealsPerDay) {
+          const targetPerMeal = profile.calorieTargetKcal / (profile.mealsPerDay || 3);
+          const calDiff = Math.abs((recipe.calories || 0) - targetPerMeal);
+          const calScore = Math.max(0, 5 - Math.floor(calDiff / 100));
+          score += calScore;
+        }
+
+        return score;
+      }
+
+      const scored = filtered.map((r: any) => ({ recipe: r, score: scoreRecipe(r) }));
+      scored.sort((a, b) => b.score - a.score);
+
+      const top3 = scored.slice(0, 3).map(s => s.recipe);
+      const mainRecipe = top3[0] || null;
+      const alternatives = top3.slice(1);
+
+      let generatedRecipe: any = null;
+
+      if (top3.length < 3) {
+        try {
+          const ingredientsList = detectedIngredients.map((i: any) => i.name).join(', ');
+          const response = await openai.chat.completions.create({
+            model: "gpt-4o",
+            messages: [
+              {
+                role: "user",
+                content: `Genera una receta nutritiva para ${mealSlot} usando estos ingredientes principales del refrigerador: ${ingredientsList}.
+${preferredIngredient ? `Preferiblemente incluye: ${preferredIngredient}.` : ''}
+Tiempo máximo de preparación: ${timeAvailableMin} minutos.
+${userCountry ? `País del usuario: ${userCountry}. Adapta la receta a la cocina local.` : ''}
+
+Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
+{
+  "name": "Nombre de la receta",
+  "description": "Descripción breve",
+  "prepTimeMin": número,
+  "difficulty": "fácil|media|difícil",
+  "calories": número estimado,
+  "protein": número en gramos,
+  "carbs": número en gramos,
+  "fat": número en gramos,
+  "ingredients": [{"name": "ingrediente", "quantity": número, "unit": "unidad"}],
+  "steps": ["paso 1", "paso 2"],
+  "isGenerated": true
+}`,
+              },
+            ],
+            max_tokens: 1000,
+          });
+
+          const content = response.choices[0]?.message?.content?.trim() || "{}";
+          let parsed: any = {};
+          try {
+            parsed = JSON.parse(content);
+          } catch {
+            const match = content.match(/\{[\s\S]*\}/);
+            if (match) parsed = JSON.parse(match[0]);
+          }
+          if (parsed.name) {
+            generatedRecipe = { ...parsed, id: `generated_${Date.now()}`, isGenerated: true };
+          }
+        } catch (genErr: any) {
+          log(`Recipe generation error: ${genErr.message}`, "vision");
+        }
+      }
+
+      res.json({ mainRecipe, alternatives, generatedRecipe });
+    } catch (err: any) {
+      log(`Recommend from fridge error: ${err.message}`, "vision");
+      res.status(500).json({ message: 'Error al generar recomendaciones.' });
     }
   });
 

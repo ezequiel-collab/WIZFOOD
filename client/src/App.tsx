@@ -31,6 +31,7 @@ import B2BTemplates from "@/pages/b2b-templates";
 import B2BAlerts from "@/pages/b2b-alerts";
 import B2BReports from "@/pages/b2b-reports";
 import B2BChallenges from "@/pages/b2b-challenges";
+import FridgeScanPage from "@/pages/fridge-scan";
 
 
 // Protected Route Component
@@ -138,6 +139,10 @@ function Router() {
         </Route>
         <Route path="/recipes/:id/edit">
           <ProtectedRoute component={RecipeEdit} />
+        </Route>
+
+        <Route path="/fridge-scan">
+          <ProtectedRoute component={FridgeScanPage} />
         </Route>
 
         <Route component={NotFound} />
