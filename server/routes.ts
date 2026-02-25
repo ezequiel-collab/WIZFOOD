@@ -2578,6 +2578,111 @@ export async function registerRoutes(
     }
   });
 
+  // ─── B2B TASK EVENTS ───
+  app.post("/api/b2b/tasks", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { clientId, type, scheduledAt, notes } = req.body;
+      if (!clientId || !type || !scheduledAt) {
+        return res.status(400).json({ message: "clientId, type y scheduledAt son obligatorios" });
+      }
+      const validTypes = ["FOLLOW_UP", "CALL", "ADJUSTMENT"];
+      if (!validTypes.includes(type)) {
+        return res.status(400).json({ message: `type debe ser uno de: ${validTypes.join(", ")}` });
+      }
+      const event = await store.createTaskEvent({
+        clientId,
+        nutritionistId: req.userId!,
+        type,
+        scheduledAt: new Date(scheduledAt),
+        notes: notes ?? null,
+      });
+      res.status(201).json(event);
+    } catch (err: any) {
+      log(`Create task event error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al crear tarea" });
+    }
+  });
+
+  app.get("/api/b2b/tasks", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { from, to, status, type, clientId } = req.query as Record<string, string>;
+      if (!from || !to) {
+        return res.status(400).json({ message: "from y to son obligatorios" });
+      }
+      const events = await store.listTaskEvents({
+        nutritionistId: req.userId!,
+        from: new Date(from),
+        to: new Date(to),
+        status: status as any,
+        type: type as any,
+        clientId,
+      });
+      res.json(events);
+    } catch (err: any) {
+      log(`List task events error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al listar tareas" });
+    }
+  });
+
+  app.patch("/api/b2b/tasks/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { scheduledAt, status, notes } = req.body;
+      const updateData: any = {};
+      if (scheduledAt !== undefined) updateData.scheduledAt = new Date(scheduledAt);
+      if (status !== undefined) {
+        const validStatuses = ["SCHEDULED", "DONE", "CANCELLED"];
+        if (!validStatuses.includes(status)) {
+          return res.status(400).json({ message: `status debe ser uno de: ${validStatuses.join(", ")}` });
+        }
+        updateData.status = status;
+      }
+      if (notes !== undefined) updateData.notes = notes;
+      const event = await store.updateTaskEvent(req.params.id, updateData);
+      if (!event) return res.status(404).json({ message: "Tarea no encontrada" });
+      res.json(event);
+    } catch (err: any) {
+      log(`Update task event error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al actualizar tarea" });
+    }
+  });
+
+  // ─── B2B ALERTS DASHBOARD ───
+  app.get("/api/b2b/alerts", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const now = new Date();
+      const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const clients = await store.getUsersByCoach(req.userId!);
+      const accessHours = await store.getUnverifiedAccessHours();
+
+      const pendingVerifications = clients
+        .filter(c => !c.staffVerified)
+        .map(c => {
+          const deadline = c.createdAt ? new Date(c.createdAt.getTime() + accessHours * 3600000) : null;
+          const hoursRemaining = deadline ? Math.max(0, (deadline.getTime() - now.getTime()) / 3600000) : null;
+          return { id: c.id, name: c.name, email: c.email, createdAt: c.createdAt, hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null, expired: hoursRemaining !== null && hoursRemaining <= 0 };
+        });
+
+      const dueTasks = await store.listTaskEvents({
+        nutritionistId: req.userId!,
+        from: new Date(0),
+        to: now,
+        status: "SCHEDULED",
+      });
+
+      const upcomingTasks = await store.listTaskEvents({
+        nutritionistId: req.userId!,
+        from: now,
+        to: in24h,
+        status: "SCHEDULED",
+      });
+
+      res.json({ pendingVerifications, dueTasks, upcomingTasks });
+    } catch (err: any) {
+      log(`B2B alerts error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener alertas" });
+    }
+  });
+
   app.post("/api/b2b/challenges/evaluate-all", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clients = await store.getUsersByCoach(req.userId!);
