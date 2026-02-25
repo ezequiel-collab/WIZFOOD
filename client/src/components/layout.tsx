@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock, CalendarClock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -15,6 +15,7 @@ function formatRemaining(ms: number): string {
 }
 
 const B2B_MORE_ITEMS = [
+  { icon: CalendarClock, label: 'Agenda', href: '/b2b/agenda' },
   { icon: FileText, label: 'Plantillas', href: '/templates' },
   { icon: Bell, label: 'Alertas', href: '/alerts' },
   { icon: BarChart3, label: 'Reportes', href: '/reports' },

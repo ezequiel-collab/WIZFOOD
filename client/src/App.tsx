@@ -34,6 +34,7 @@ import B2BAlerts from "@/pages/b2b-alerts";
 import B2BReports from "@/pages/b2b-reports";
 import B2BChallenges from "@/pages/b2b-challenges";
 import B2BReviews from "@/pages/b2b-reviews";
+import B2BAgenda from "@/pages/b2b-agenda";
 import FridgeScanPage from "@/pages/fridge-scan";
 
 
@@ -165,6 +166,9 @@ function Router() {
         </Route>
         <Route path="/reports/:clientId">
           <ProtectedRoute component={B2BReports} />
+        </Route>
+        <Route path="/b2b/agenda">
+          <ProtectedRoute component={B2BAgenda} />
         </Route>
         <Route path="/b2b/challenges">
           <ProtectedRoute component={B2BChallenges} />

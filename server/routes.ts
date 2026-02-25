@@ -2627,7 +2627,13 @@ export async function registerRoutes(
         type: type as any,
         clientId,
       });
-      res.json(events);
+      const clients = await store.getUsersByCoach(req.userId!);
+      const clientMap = new Map(clients.map(c => [c.id, c]));
+      const enriched = events.map(e => ({
+        ...e,
+        clientName: clientMap.get(e.clientId)?.name || e.clientId,
+      }));
+      res.json(enriched);
     } catch (err: any) {
       log(`List task events error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al listar tareas" });
