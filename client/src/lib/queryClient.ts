@@ -7,11 +7,13 @@ function getToken(): string | null {
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     let text = '';
+    let errorCode = '';
     try {
       const body = await res.text();
       try {
         const json = JSON.parse(body);
         text = json.message || body;
+        errorCode = json.errorCode || '';
       } catch {
         text = body;
         console.error('[API non-JSON response]', body);
@@ -19,8 +21,12 @@ async function throwIfResNotOk(res: Response) {
     } catch {
       text = res.statusText;
     }
+    if (res.status === 403 && errorCode === 'UNVERIFIED_EXPIRED') {
+      window.dispatchEvent(new Event('access-expired'));
+    }
     const err = new Error(text || res.statusText);
     (err as any).status = res.status;
+    (err as any).errorCode = errorCode;
     throw err;
   }
 }

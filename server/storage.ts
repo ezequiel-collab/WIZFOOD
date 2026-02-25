@@ -5,7 +5,7 @@ import {
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
-  planTemplates, coachNotes, alerts, reviewTasks,
+  planTemplates, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
@@ -23,6 +23,7 @@ import {
   type ChallengeRule, type InsertChallengeRule,
   type ChallengeAssignment, type InsertChallengeAssignment,
   type ReviewTask, type InsertReviewTask,
+  type AppConfig, DEFAULT_UNVERIFIED_ACCESS_HOURS,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -821,4 +822,34 @@ export async function getPendingReviewPlans(nutritionistId: string): Promise<(Pl
     clientName: clientMap.get(p.userId)?.name,
     clientEmail: clientMap.get(p.userId)?.email,
   }));
+}
+
+// ─── STAFF VERIFICATION ───
+export async function verifyUser(userId: string, verifiedByUserId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    staffVerified: true,
+    staffVerifiedAt: new Date(),
+    staffVerifiedByUserId: verifiedByUserId,
+  }).where(eq(users.id, userId)).returning();
+  return user;
+}
+
+// ─── APP CONFIG ───
+export async function getConfigValue(key: string): Promise<string | null> {
+  const [row] = await db.select().from(appConfig).where(eq(appConfig.key, key));
+  return row?.value ?? null;
+}
+
+export async function setConfigValue(key: string, value: string): Promise<void> {
+  const existing = await db.select().from(appConfig).where(eq(appConfig.key, key));
+  if (existing.length > 0) {
+    await db.update(appConfig).set({ value, updatedAt: new Date() }).where(eq(appConfig.key, key));
+  } else {
+    await db.insert(appConfig).values({ key, value });
+  }
+}
+
+export async function getUnverifiedAccessHours(): Promise<number> {
+  const val = await getConfigValue("unverifiedAccessHours");
+  return val ? parseInt(val, 10) : DEFAULT_UNVERIFIED_ACCESS_HOURS;
 }

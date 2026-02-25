@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -32,6 +32,7 @@ export default function ClientDetail() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [clientProfileComplete, setClientProfileComplete] = useState(false);
   const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
 
@@ -253,6 +254,24 @@ export default function ClientDetail() {
     }
   };
 
+  const handleVerify = async () => {
+    setVerifying(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/clients/${id}/verify`);
+      const updated = await res.json();
+      setClient((prev: any) => ({ ...prev, staffVerified: updated.staffVerified ?? true }));
+      toast({
+        title: 'Usuario verificado',
+        description: 'El cliente ha sido validado correctamente.',
+        className: 'bg-primary border-primary text-primary-foreground',
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo verificar el usuario.' });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 
   if (loading) return (
@@ -281,7 +300,7 @@ export default function ClientDetail() {
         <div className="space-y-1">
           <h2 className="text-3xl font-bold tracking-tight">{client.name}</h2>
           <p className="text-muted-foreground">{client.email}</p>
-          <div className="flex gap-2 mt-2">
+          <div className="flex flex-wrap gap-2 mt-2">
             <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold bg-primary/20 text-primary">
               {status.toUpperCase()}
             </span>
@@ -290,19 +309,43 @@ export default function ClientDetail() {
                 PERFIL COMPLETO
               </span>
             )}
+            {client.staffVerified ? (
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold bg-green-500/20 text-green-400" data-testid="badge-verified">
+                <ShieldCheck size={10} /> VERIFICADO
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400" data-testid="badge-unverified">
+                <ShieldAlert size={10} /> SIN VERIFICAR
+              </span>
+            )}
           </div>
         </div>
-        {!editing && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="border-primary/30 text-primary hover:bg-primary/10"
-            onClick={() => setEditing(true)}
-            data-testid="button-edit-client"
-          >
-            <Pencil size={14} className="mr-1" /> Editar
-          </Button>
-        )}
+        <div className="flex flex-col gap-2 items-end">
+          {!editing && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-primary/30 text-primary hover:bg-primary/10"
+              onClick={() => setEditing(true)}
+              data-testid="button-edit-client"
+            >
+              <Pencil size={14} className="mr-1" /> Editar
+            </Button>
+          )}
+          {!client.staffVerified && !editing && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-green-500/30 text-green-400 hover:bg-green-500/10"
+              onClick={handleVerify}
+              disabled={verifying}
+              data-testid="button-verify-client"
+            >
+              {verifying ? <Loader2 size={14} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
+              Validar usuario
+            </Button>
+          )}
+        </div>
       </div>
 
       {editing && (

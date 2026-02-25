@@ -5,7 +5,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
-import React from "react";
+import React, { useEffect } from "react";
+import { ShieldAlert } from "lucide-react";
 
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth";
@@ -36,6 +37,45 @@ import B2BReviews from "@/pages/b2b-reviews";
 import FridgeScanPage from "@/pages/fridge-scan";
 
 
+function BlockedScreen() {
+  const { user, logout } = useAuth();
+  const handleLogout = () => {
+    logout();
+    window.location.href = '/auth';
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background p-6" data-testid="blocked-screen">
+      <div className="bg-card border border-border rounded-xl p-8 max-w-md w-full text-center space-y-5">
+        <div className="flex justify-center">
+          <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center">
+            <ShieldAlert className="w-8 h-8 text-amber-500" />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold text-foreground" data-testid="text-blocked-title">
+            Acceso en espera de validación
+          </h2>
+          <p className="text-sm text-muted-foreground" data-testid="text-blocked-message">
+            Tu período de prueba finalizó. Un nutricionista debe validar tu cuenta para continuar.
+          </p>
+        </div>
+        {user?.coachId && (
+          <p className="text-sm text-muted-foreground bg-muted rounded-lg px-4 py-3" data-testid="text-blocked-coach-info">
+            Contactá a tu nutricionista para solicitar la validación de tu cuenta.
+          </p>
+        )}
+        <button
+          onClick={handleLogout}
+          className="w-full px-4 py-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-sm font-medium transition-colors"
+          data-testid="button-blocked-logout"
+        >
+          Cerrar sesión
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // Protected Route Component
 function ProtectedRoute({ component: Component, ...rest }: any) {
   const { user, isLoading } = useAuth();
@@ -61,9 +101,23 @@ function HomeRouter() {
 }
 
 function Router() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, updateProfile } = useAuth();
+
+  useEffect(() => {
+    const handleAccessExpired = () => {
+      if (user && user.role === 'B2C') {
+        updateProfile({ accessExpired: true });
+      }
+    };
+    window.addEventListener('access-expired', handleAccessExpired);
+    return () => window.removeEventListener('access-expired', handleAccessExpired);
+  }, [user, updateProfile]);
 
   if (isLoading) return null;
+
+  if (user && user.role === 'B2C' && user.accessExpired) {
+    return <BlockedScreen />;
+  }
 
   return (
     <Layout>

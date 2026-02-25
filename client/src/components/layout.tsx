@@ -1,10 +1,18 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+
+function formatRemaining(ms: number): string {
+  if (ms <= 0) return '0h 0m';
+  const totalMinutes = Math.floor(ms / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours}h ${minutes}m`;
+}
 
 const B2B_MORE_ITEMS = [
   { icon: FileText, label: 'Plantillas', href: '/templates' },
@@ -22,6 +30,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [showMenu, setShowMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [reviewCount, setReviewCount] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const isB2CUnverified = user?.role === 'B2C' && user?.staffVerified === false && user?.trialDeadline && !user?.accessExpired;
+    if (!isB2CUnverified) return;
+    const interval = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(interval);
+  }, [user]);
 
   useEffect(() => {
     if (user?.role !== 'B2B') return;
@@ -67,8 +83,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const isMoreActive = isB2B && B2B_MORE_ITEMS.some(m => location === m.href || location.startsWith(m.href));
 
+  const showTrialBanner = user?.role === 'B2C' && user?.staffVerified === false && !!user?.trialDeadline && !user?.accessExpired;
+  const trialRemaining = showTrialBanner ? (new Date(user!.trialDeadline!).getTime() - now) : 0;
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-20">
+      {showTrialBanner && trialRemaining > 0 && (
+        <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-center gap-2 text-sm text-amber-600 dark:text-amber-400" data-testid="banner-trial">
+          <Clock size={14} />
+          <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
+        </div>
+      )}
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">

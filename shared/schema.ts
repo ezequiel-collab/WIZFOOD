@@ -9,8 +9,12 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   password: text("password").notNull(),
-  role: text("role").notNull().default("B2C"), // B2C | B2B
+  role: text("role").notNull().default("B2C"),
   coachId: varchar("coach_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  staffVerified: boolean("staff_verified").default(false),
+  staffVerifiedAt: timestamp("staff_verified_at"),
+  staffVerifiedByUserId: varchar("staff_verified_by_user_id"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
@@ -821,6 +825,17 @@ export const insertReviewTaskSchema = createInsertSchema(reviewTasks).omit({ id:
 export type InsertReviewTask = z.infer<typeof insertReviewTaskSchema>;
 export type ReviewTask = typeof reviewTasks.$inferSelect;
 export type ReviewTaskStatus = "UNREAD" | "READ" | "DONE";
+
+// ─── APP CONFIG (global settings) ───
+export const appConfig = pgTable("app_config", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export type AppConfig = typeof appConfig.$inferSelect;
+
+export const DEFAULT_UNVERIFIED_ACCESS_HOURS = 24;
 
 export const ALERT_TYPES: Record<string, { label: string; icon: string; color: string }> = {
   low_compliance: { label: "Baja adherencia", icon: "trending-down", color: "red" },

@@ -129,15 +129,44 @@ export async function registerRoutes(
       const user = await store.getUserById(req.userId!);
       if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
       const profile = await store.getProfileByUserId(user.id);
+      let trialDeadline: string | null = null;
+      let accessExpired = false;
+      if (user.role === "B2C" && !user.staffVerified && user.createdAt) {
+        const accessHours = await store.getUnverifiedAccessHours();
+        const deadline = new Date(user.createdAt.getTime() + accessHours * 60 * 60 * 1000);
+        trialDeadline = deadline.toISOString();
+        accessExpired = Date.now() > deadline.getTime();
+      }
       res.json({
         id: user.id, email: user.email, name: user.name, role: user.role,
         profileComplete: !!profile?.age,
         profile: profile || null,
+        staffVerified: user.staffVerified ?? false,
+        createdAt: user.createdAt ? user.createdAt.toISOString() : null,
+        trialDeadline,
+        accessExpired,
       });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
     }
   });
+
+  async function checkVerification(req: AuthRequest, res: any): Promise<boolean> {
+    if (req.userRole !== "B2C") return false;
+    const user = await store.getUserById(req.userId!);
+    if (!user || user.staffVerified) return false;
+    if (!user.createdAt) return false;
+    const accessHours = await store.getUnverifiedAccessHours();
+    const deadline = new Date(user.createdAt.getTime() + accessHours * 60 * 60 * 1000);
+    if (Date.now() > deadline.getTime()) {
+      res.status(403).json({
+        message: "Tu acceso temporal expiró. Esperá la validación del staff.",
+        errorCode: "UNVERIFIED_EXPIRED",
+      });
+      return true;
+    }
+    return false;
+  }
 
   // ════════════════════════════════════════════
   // PASSWORD RESET
@@ -208,6 +237,7 @@ export async function registerRoutes(
   // PROFILE
   // ════════════════════════════════════════════
   app.get("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const profile = await store.getProfileByUserId(req.userId!);
       res.json(profile || null);
@@ -286,6 +316,7 @@ export async function registerRoutes(
   }
 
   app.post("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const result = sanitizeProfileBody(req.body, req.userId!);
       if (result.error) return res.status(400).json({ message: result.error });
@@ -297,6 +328,7 @@ export async function registerRoutes(
   });
 
   app.put("/api/profile", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const result = sanitizeProfileBody(req.body, req.userId!);
       if (result.error) return res.status(400).json({ message: result.error });
@@ -473,6 +505,7 @@ export async function registerRoutes(
   // CHECK-INS (B2C)
   // ════════════════════════════════════════════
   app.get("/api/check-ins", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const checkIns = await store.getCheckInsByUser(req.userId!);
       res.json(checkIns);
@@ -482,6 +515,7 @@ export async function registerRoutes(
   });
 
   app.post("/api/check-ins", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const { date, weight, fatMassKg, muscleMassKg, waistCm, hipCm, notes } = req.body;
       if (!date) return res.status(400).json({ message: "La fecha es requerida" });
@@ -504,6 +538,7 @@ export async function registerRoutes(
   });
 
   app.put("/api/check-ins/:id", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const { date, weight, fatMassKg, muscleMassKg, waistCm, hipCm, notes } = req.body;
       const toReal = (v: any) => { const n = parseFloat(v); return isNaN(n) ? null : n; };
@@ -524,6 +559,7 @@ export async function registerRoutes(
   });
 
   app.delete("/api/check-ins/:id", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       await store.deleteCheckIn(req.params.id as string, req.userId!);
       res.json({ ok: true });
@@ -744,6 +780,7 @@ export async function registerRoutes(
   // PLAN GENERATOR (B2C)
   // ════════════════════════════════════════════
   app.post("/api/plans/generate", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     const warnings: string[] = [];
     try {
       log(`Plan generation started for user ${req.userId}`, "plans");
@@ -795,6 +832,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/plans", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const userPlans = await store.getPlansByUser(req.userId!);
       // B2C only sees PUBLISHED plans
@@ -808,6 +846,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/plans/:id", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const plan = await store.getPlanById(req.params.id as string);
       if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
@@ -840,6 +879,7 @@ export async function registerRoutes(
   // MEAL TRACKING & SUBSTITUTION (B2C)
   // ════════════════════════════════════════════
   app.put("/api/plans/:planId/meals/track", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const { day, mealType, completed, gramsConsumed, feedback, portionUnit, portionQty } = req.body;
       if (!day || !mealType) return res.status(400).json({ message: "day y mealType son requeridos" });
@@ -1077,6 +1117,7 @@ export async function registerRoutes(
   // TODAY (B2C Dashboard data)
   // ════════════════════════════════════════════
   app.get("/api/today", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const profile = await store.getProfileByUserId(req.userId!);
       const activePlan = await store.getActivePlanForUser(req.userId!);
@@ -1428,6 +1469,7 @@ export async function registerRoutes(
   // AWAY FROM HOME EVENTS
   // ════════════════════════════════════════════
   app.post("/api/away-events", authMiddleware, async (req: AuthRequest, res) => {
+    if (await checkVerification(req, res)) return;
     try {
       const { planId, date, day, mealType, context, chosenOption, notes } = req.body;
       if (!context) return res.status(400).json({ message: "Contexto es requerido" });
@@ -2496,6 +2538,43 @@ export async function registerRoutes(
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: "Error al desasignar reto" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B VERIFICATION & SETTINGS
+  // ════════════════════════════════════════════
+  app.post("/api/b2b/clients/:id/verify", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.id as string;
+      const updated = await store.verifyUser(clientId, req.userId!);
+      if (!updated) return res.status(404).json({ message: "Cliente no encontrado" });
+      res.json(updated);
+    } catch (err: any) {
+      log(`Verify user error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al verificar usuario" });
+    }
+  });
+
+  app.get("/api/b2b/settings/access-hours", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const hours = await store.getUnverifiedAccessHours();
+      res.json({ hours });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener configuración" });
+    }
+  });
+
+  app.put("/api/b2b/settings/access-hours", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { hours } = req.body;
+      if (hours === undefined || typeof hours !== "number" || hours < 1) {
+        return res.status(400).json({ message: "hours debe ser un número mayor a 0" });
+      }
+      await store.setConfigValue("unverifiedAccessHours", String(hours));
+      res.json({ hours });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar configuración" });
     }
   });
 

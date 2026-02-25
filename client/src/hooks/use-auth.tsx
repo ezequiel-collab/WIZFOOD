@@ -10,6 +10,11 @@ export interface User {
   role: Role;
   profileComplete: boolean;
   avatar?: string;
+  coachId?: string;
+  staffVerified?: boolean;
+  createdAt?: string;
+  trialDeadline?: string;
+  accessExpired?: boolean;
 }
 
 interface AuthContextType {
@@ -44,6 +49,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             name: data.name,
             role: data.role as Role,
             profileComplete: data.profileComplete,
+            coachId: data.coachId,
+            staffVerified: data.staffVerified,
+            createdAt: data.createdAt,
+            trialDeadline: data.trialDeadline,
+            accessExpired: data.accessExpired,
           });
         })
         .catch(() => {
@@ -78,7 +88,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         if (meRes.ok) {
           const meData = await meRes.json();
-          setUser(prev => prev ? { ...prev, profileComplete: meData.profileComplete } : null);
+          setUser(prev => prev ? {
+            ...prev,
+            profileComplete: meData.profileComplete,
+            coachId: meData.coachId,
+            staffVerified: meData.staffVerified,
+            createdAt: meData.createdAt,
+            trialDeadline: meData.trialDeadline,
+            accessExpired: meData.accessExpired,
+          } : null);
         }
       } catch {}
       return null;

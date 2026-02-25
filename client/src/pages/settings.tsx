@@ -3,7 +3,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Loader2, Clock, Droplet, Bell, Plus, X, ArrowLeft, Save } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Loader2, Clock, Droplet, Bell, Plus, X, ArrowLeft, Save, ShieldCheck } from 'lucide-react';
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -13,6 +14,13 @@ const DEFAULT_SCHEDULE: MealScheduleEntry[] = [
   { mealType: 'Desayuno', time: '08:00' },
   { mealType: 'Almuerzo', time: '13:00' },
   { mealType: 'Cena', time: '20:00' },
+];
+
+const ACCESS_HOURS_OPTIONS = [
+  { value: '24', label: '24 horas' },
+  { value: '48', label: '48 horas' },
+  { value: '72', label: '72 horas' },
+  { value: 'custom', label: 'Personalizado' },
 ];
 
 export default function SettingsPage() {
@@ -26,6 +34,12 @@ export default function SettingsPage() {
   const [waterGoal, setWaterGoal] = useState(8);
   const [enableReminders, setEnableReminders] = useState(true);
 
+  const isB2B = user?.role === 'B2B';
+  const [accessHours, setAccessHours] = useState(48);
+  const [accessHoursSelect, setAccessHoursSelect] = useState('48');
+  const [accessHoursCustom, setAccessHoursCustom] = useState('');
+  const [savingAccessHours, setSavingAccessHours] = useState(false);
+
   useEffect(() => {
     const fetchSettings = async () => {
       try {
@@ -38,8 +52,27 @@ export default function SettingsPage() {
         setLoading(false);
       }
     };
-    if (user) fetchSettings();
-  }, [user]);
+    const fetchAccessHours = async () => {
+      if (!isB2B) return;
+      try {
+        const res = await apiRequest('GET', '/api/b2b/settings/access-hours');
+        const data = await res.json();
+        const h = data.hours ?? 48;
+        setAccessHours(h);
+        const known = ACCESS_HOURS_OPTIONS.find(o => o.value !== 'custom' && Number(o.value) === h);
+        if (known) {
+          setAccessHoursSelect(known.value);
+        } else {
+          setAccessHoursSelect('custom');
+          setAccessHoursCustom(String(h));
+        }
+      } catch {}
+    };
+    if (user) {
+      fetchSettings();
+      fetchAccessHours();
+    }
+  }, [user, isB2B]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -70,6 +103,31 @@ export default function SettingsPage() {
     const used = new Set(mealSchedule.map(s => s.mealType));
     const next = types.find(t => !used.has(t)) || `Comida ${mealSchedule.length + 1}`;
     setMealSchedule(prev => [...prev, { mealType: next, time: '16:00' }]);
+  };
+
+  const handleAccessHoursSelectChange = (val: string) => {
+    setAccessHoursSelect(val);
+    if (val !== 'custom') {
+      setAccessHours(Number(val));
+    }
+  };
+
+  const handleSaveAccessHours = async () => {
+    const hours = accessHoursSelect === 'custom' ? Number(accessHoursCustom) : Number(accessHoursSelect);
+    if (!hours || isNaN(hours) || hours < 1) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Ingresa un valor de horas válido.' });
+      return;
+    }
+    setSavingAccessHours(true);
+    try {
+      await apiRequest('PUT', '/api/b2b/settings/access-hours', { hours });
+      setAccessHours(hours);
+      toast({ title: 'Guardado', description: `Acceso sin verificar: ${hours}h.` });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo guardar.' });
+    } finally {
+      setSavingAccessHours(false);
+    }
   };
 
   if (loading) {
@@ -197,6 +255,53 @@ export default function SettingsPage() {
         {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
         Guardar configuración
       </Button>
+
+      {isB2B && (
+        <Card className="bg-card border border-border" data-testid="card-access-hours">
+          <CardContent className="p-4 space-y-4">
+            <div className="flex items-center gap-2 mb-1">
+              <ShieldCheck className="w-4 h-4 text-green-400" />
+              <h3 className="font-semibold text-sm">Horas de acceso sin verificar</h3>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Tiempo que un usuario B2C tiene acceso antes de requerir validación del staff. Actualmente: <span className="font-semibold text-foreground">{accessHours}h</span>
+            </p>
+            <Select value={accessHoursSelect} onValueChange={handleAccessHoursSelectChange}>
+              <SelectTrigger className="bg-card border-border" data-testid="select-access-hours">
+                <SelectValue placeholder="Selecciona duración" />
+              </SelectTrigger>
+              <SelectContent>
+                {ACCESS_HOURS_OPTIONS.map(opt => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {accessHoursSelect === 'custom' && (
+              <div className="flex items-center gap-2">
+                <Input
+                  type="number"
+                  min="1"
+                  placeholder="Horas personalizadas"
+                  value={accessHoursCustom}
+                  onChange={e => setAccessHoursCustom(e.target.value)}
+                  className="bg-card border-border"
+                  data-testid="input-access-hours-custom"
+                />
+                <span className="text-sm text-muted-foreground whitespace-nowrap">horas</span>
+              </div>
+            )}
+            <Button
+              className="w-full rounded-xl h-10"
+              onClick={handleSaveAccessHours}
+              disabled={savingAccessHours}
+              data-testid="button-save-access-hours"
+            >
+              {savingAccessHours ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+              Guardar horas de acceso
+            </Button>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
