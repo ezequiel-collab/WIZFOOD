@@ -32,6 +32,7 @@ import B2BTemplates from "@/pages/b2b-templates";
 import B2BAlerts from "@/pages/b2b-alerts";
 import B2BReports from "@/pages/b2b-reports";
 import B2BChallenges from "@/pages/b2b-challenges";
+import B2BReviews from "@/pages/b2b-reviews";
 import FridgeScanPage from "@/pages/fridge-scan";
 
 
@@ -113,6 +114,9 @@ function Router() {
         </Route>
         <Route path="/b2b/challenges">
           <ProtectedRoute component={B2BChallenges} />
+        </Route>
+        <Route path="/b2b/reviews">
+          <ProtectedRoute component={B2BReviews} />
         </Route>
         <Route path="/b2b/plans/:id">
           <ProtectedRoute component={CoachPlanDetail} />

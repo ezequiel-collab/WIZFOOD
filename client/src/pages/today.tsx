@@ -581,12 +581,28 @@ export default function TodayPage() {
               <span>Comidas de hoy</span>
               <span className="text-xs text-muted-foreground font-normal">· {plan.name}</span>
             </h3>
-            <Button variant="link" className="text-primary text-xs p-0 h-auto" onClick={() => setLocation(`/plans/${plan.id}`)}>
-              Ver plan completo
-            </Button>
+            {plan.status !== 'PENDING_REVIEW' && (
+              <Button variant="link" className="text-primary text-xs p-0 h-auto" onClick={() => setLocation(`/plans/${plan.id}`)}>
+                Ver plan completo
+              </Button>
+            )}
           </div>
 
-          {todayMeals.length > 0 && !todayMeals.some((m: any) => m.prescribedGrams) && (
+          {(plan.status === 'PENDING_REVIEW') && (
+            <Card className="bg-card border border-amber-500/30 bg-amber-500/10" data-testid="banner-plan-pending-review">
+              <CardContent className="p-4 flex items-start gap-3">
+                <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-amber-300 mb-1">Plan en revisión</p>
+                  <p className="text-xs text-muted-foreground">
+                    Tu plan está siendo revisado por tu nutricionista. Recibirás una notificación cuando sea aprobado (~24h).
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {plan.status !== 'PENDING_REVIEW' && todayMeals.length > 0 && !todayMeals.some((m: any) => m.prescribedGrams) && (
             <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20" data-testid="banner-today-no-prescribed-grams">
               <CardContent className="p-4 flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
@@ -608,7 +624,7 @@ export default function TodayPage() {
             </Card>
           )}
 
-          {todayMeals.length === 0 ? (
+          {plan.status !== 'PENDING_REVIEW' && (todayMeals.length === 0 ? (
             <Card className="bg-card border border-border">
               <CardContent className="p-4 text-center text-muted-foreground text-sm">
                 No hay comidas planificadas para hoy.
@@ -685,7 +701,7 @@ export default function TodayPage() {
                 </Card>
               );
             })
-          )}
+          ))}
         </div>
       ) : (
         <Card className="bg-card border border-border">

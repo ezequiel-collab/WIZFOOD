@@ -17,7 +17,7 @@ The application is built as a full-stack solution. The frontend is developed wit
 **Key Features and Implementations:**
 - **User Management:** Supports B2C and B2B roles with JWT authentication (register, login, password reset).
 - **Profile Management:** Users can track body composition (fat mass, muscle mass, waist, hip measurements) and cultural/regional preferences.
-- **Meal Planning:** Dynamic plan generation considering user preferences, conditions, and cultural tags. Includes prescribed grams system, local portion units, and country-specific ingredient aliases.
+- **Meal Planning:** Dynamic plan generation with two modes: instant (AI, immediately active) or supervised (pending nutritionist review). Plans have statuses: DRAFT, PENDING_REVIEW, APPROVED, REJECTED. Supervised mode creates a review task for the assigned nutritionist. Includes prescribed grams system, local portion units, and country-specific ingredient aliases.
 - **Recipe Management:** Recipes include detailed nutritional information (macros and 20 micronutrients), steps, preparation time, difficulty, batch cooking notes, and pathology checks. CSV import and image upload (multer, max 5MB, JPEG/PNG/WebP) functionality available for B2B users. Images stored in /public/uploads/recipes/ and served via /uploads/ static route.
 - **Meal Tracking & Interaction:** An interactive meal bottom sheet allows for completion toggling, gram adjustments, feedback (like/dislike), and smart meal substitution based on user profiles and availability. Includes voice recognition for logging.
 - **Progress Tracking:** Check-ins system for body evolution tracking with CRUD operations and visual charts. "Today" dashboard for B2C users shows daily meals, macro targets, water tracking, compliance, and cycle-aware tips. "Insights" page provides weekly compliance, calorie vs. target charts, and macro breakdowns.
@@ -27,6 +27,7 @@ The application is built as a full-stack solution. The frontend is developed wit
     - **Plan Templating:** Nutritionists can create, manage, and apply plan templates to clients.
     - **Coach Notes:** Workflow system for internal notes.
     - **Alerts & Triggers:** Automated risk scanning and alerts with severity levels.
+    - **Plan Reviews:** B2B nutritionists can review, approve, or reject client-submitted plans via `/b2b/reviews`. Review tasks tracked in `review_tasks` table with notification badge on nav.
     - **Dashboard:** B2B dashboard with risk scoring, client compliance, and alert summaries.
 - **Settings:** User-configurable settings for meal schedules, water goals, and reminders.
 - **Away-from-home Mode:** Context registration (restaurant, work, social, travel) for meals with country-specific meal catalogs and restriction filtering.

@@ -213,8 +213,16 @@ export default function PlanDetailPage() {
       <div className="space-y-2">
         <div className="flex justify-between items-start">
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-plan-name">{plan.name}</h2>
-          <div className={`px-2 py-1 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`} data-testid="text-plan-status">
-            {plan.status === 'DRAFT' ? 'BORRADOR' : 'PUBLICADO'}
+          <div className={`px-2 py-1 rounded-full text-[10px] font-bold ${
+            plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' :
+            plan.status === 'PENDING_REVIEW' ? 'bg-amber-500/20 text-amber-400' :
+            plan.status === 'REJECTED' ? 'bg-destructive/20 text-destructive' :
+            'bg-primary/20 text-primary'
+          }`} data-testid="text-plan-status">
+            {plan.status === 'DRAFT' ? 'BORRADOR' :
+             plan.status === 'PENDING_REVIEW' ? 'EN REVISIÓN' :
+             plan.status === 'REJECTED' ? 'RECHAZADO' :
+             'ACTIVO'}
           </div>
         </div>
         <p className="text-sm text-muted-foreground">

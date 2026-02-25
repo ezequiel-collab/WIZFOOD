@@ -5,7 +5,7 @@ import {
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
-  planTemplates, coachNotes, alerts,
+  planTemplates, coachNotes, alerts, reviewTasks,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
@@ -22,6 +22,7 @@ import {
   type Challenge, type InsertChallenge,
   type ChallengeRule, type InsertChallengeRule,
   type ChallengeAssignment, type InsertChallengeAssignment,
+  type ReviewTask, type InsertReviewTask,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -767,4 +768,57 @@ export async function deleteAssignment(id: string): Promise<boolean> {
 
 export async function getActiveAssignmentsForEvaluation(): Promise<ChallengeAssignment[]> {
   return db.select().from(challengeAssignments).where(eq(challengeAssignments.status, "active"));
+}
+
+// ─── REVIEW TASKS ───
+export async function createReviewTask(data: InsertReviewTask): Promise<ReviewTask> {
+  const [task] = await db.insert(reviewTasks).values(data).returning();
+  return task;
+}
+
+export async function getReviewTasksByNutritionist(nutritionistId: string, status?: string): Promise<ReviewTask[]> {
+  if (status) {
+    return db.select().from(reviewTasks).where(and(eq(reviewTasks.nutritionistId, nutritionistId), eq(reviewTasks.status, status))).orderBy(desc(reviewTasks.createdAt));
+  }
+  return db.select().from(reviewTasks).where(eq(reviewTasks.nutritionistId, nutritionistId)).orderBy(desc(reviewTasks.createdAt));
+}
+
+export async function getUnreadReviewCount(nutritionistId: string): Promise<number> {
+  const rows = await db.select().from(reviewTasks).where(and(eq(reviewTasks.nutritionistId, nutritionistId), eq(reviewTasks.status, "UNREAD")));
+  return rows.length;
+}
+
+export async function updateReviewTaskStatus(id: string, status: string): Promise<ReviewTask | undefined> {
+  const [task] = await db.update(reviewTasks).set({ status }).where(eq(reviewTasks.id, id)).returning();
+  return task;
+}
+
+export async function getReviewTaskByPlanId(planId: string): Promise<ReviewTask | undefined> {
+  const [task] = await db.select().from(reviewTasks).where(eq(reviewTasks.planId, planId));
+  return task;
+}
+
+export async function updatePlanStatus(planId: string, status: string, reviewerUserId?: string, reviewNotes?: string): Promise<Plan | undefined> {
+  const updateData: any = { status };
+  if (status === "PENDING_REVIEW") updateData.submittedAt = new Date();
+  if (status === "APPROVED" || status === "REJECTED") {
+    updateData.reviewedAt = new Date();
+    if (reviewerUserId) updateData.reviewerUserId = reviewerUserId;
+    if (reviewNotes !== undefined) updateData.reviewNotes = reviewNotes;
+  }
+  const [plan] = await db.update(plans).set(updateData).where(eq(plans.id, planId)).returning();
+  return plan;
+}
+
+export async function getPendingReviewPlans(nutritionistId: string): Promise<(Plan & { clientName?: string; clientEmail?: string })[]> {
+  const clients = await getUsersByCoach(nutritionistId);
+  const clientIds = clients.map(c => c.id);
+  if (clientIds.length === 0) return [];
+  const pendingPlans = await db.select().from(plans).where(and(inArray(plans.userId, clientIds), eq(plans.status, "PENDING_REVIEW"))).orderBy(desc(plans.createdAt));
+  const clientMap = new Map(clients.map(c => [c.id, c]));
+  return pendingPlans.map(p => ({
+    ...p,
+    clientName: clientMap.get(p.userId)?.name,
+    clientEmail: clientMap.get(p.userId)?.email,
+  }));
 }

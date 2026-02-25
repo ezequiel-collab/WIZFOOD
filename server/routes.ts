@@ -756,6 +756,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Debes seleccionar tu país en el perfil antes de generar un plan", requiresCountry: true });
       }
 
+      const mode: "instant" | "supervised" = req.body?.mode === "supervised" ? "supervised" : "instant";
+
       const result = await generatePlanForProfile(profile, req.userId!, "", warnings);
       if (result.error) {
         return res.status(400).json({ message: result.error, warnings: result.warnings });
@@ -764,8 +766,28 @@ export async function registerRoutes(
         return res.status(200).json({ plan: null, warnings: result.warnings });
       }
 
-      log(`Plan generated with ${warnings.length} warning(s)`, "plans");
-      res.status(201).json({ plan: result.plan, warnings: result.warnings, macrosApprox: result.macrosApprox });
+      if (mode === "supervised") {
+        const user = await store.getUserById(req.userId!);
+        if (!user?.coachId) {
+          const fallbackPlan = await store.updatePlanStatus(result.plan.id, "APPROVED");
+          log(`Supervised requested but no coach. Falling back to instant.`, "plans");
+          return res.status(201).json({ plan: fallbackPlan, warnings: [...result.warnings, "No tienes nutricionista asignado. El plan fue generado como instantáneo."], macrosApprox: result.macrosApprox, fallbackToInstant: true });
+        }
+        const updatedPlan = await store.updatePlanStatus(result.plan.id, "PENDING_REVIEW");
+        await store.createReviewTask({
+          planId: result.plan.id,
+          clientId: req.userId!,
+          nutritionistId: user.coachId,
+          status: "UNREAD",
+          type: "PLAN_REVIEW",
+        });
+        log(`Plan submitted for review (supervised mode), coachId=${user.coachId}`, "plans");
+        return res.status(201).json({ plan: updatedPlan, warnings: result.warnings, macrosApprox: result.macrosApprox });
+      } else {
+        const updatedPlan = await store.updatePlanStatus(result.plan.id, "APPROVED");
+        log(`Plan generated with ${warnings.length} warning(s) (instant mode)`, "plans");
+        return res.status(201).json({ plan: updatedPlan, warnings: result.warnings, macrosApprox: result.macrosApprox });
+      }
     } catch (err: any) {
       log(`Plan generation error: ${err.message}`, "plans");
       res.status(500).json({ message: "Error al generar plan", warnings });
@@ -1070,39 +1092,52 @@ export async function registerRoutes(
       if (activePlan) {
         const plan = await store.getPlanById(activePlan.id);
         if (plan) {
-          const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
-          if (latestVersion) {
-            const dayOfWeek = new Date().getDay(); // 0=Sun, 1=Mon...
-            const planDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+          const isPendingReview = plan.status === "PENDING_REVIEW";
 
-            const allRecipes = await store.getAllRecipes();
-            const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
-            const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
-            const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
-            allTrackingForPlan = tracking;
-
-            const allMeals = latestVersion.meals as any[];
-            todayMeals = allMeals
-              .filter(m => m.day === planDay)
-              .map(m => ({
-                ...m,
-                recipe: recipeMap.get(m.recipeId) || null,
-                tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
-              }));
-
+          if (isPendingReview) {
             planInfo = {
               id: plan.id,
               name: plan.name,
               status: plan.status,
               macroType: plan.macroType,
-              totalDays: new Set(allMeals.map((m: any) => m.day)).size,
-              totalMealsPerDay: todayMeals.length,
-              allMeals: allMeals.map(m => ({
-                ...m,
-                recipe: recipeMap.get(m.recipeId) || null,
-                tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
-              })),
+              submittedAt: plan.submittedAt,
+              pendingReview: true,
             };
+          } else {
+            const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+            if (latestVersion) {
+              const dayOfWeek = new Date().getDay(); // 0=Sun, 1=Mon...
+              const planDay = dayOfWeek === 0 ? 7 : dayOfWeek;
+
+              const allRecipes = await store.getAllRecipes();
+              const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+              const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
+              const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
+              allTrackingForPlan = tracking;
+
+              const allMeals = latestVersion.meals as any[];
+              todayMeals = allMeals
+                .filter(m => m.day === planDay)
+                .map(m => ({
+                  ...m,
+                  recipe: recipeMap.get(m.recipeId) || null,
+                  tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
+                }));
+
+              planInfo = {
+                id: plan.id,
+                name: plan.name,
+                status: plan.status,
+                macroType: plan.macroType,
+                totalDays: new Set(allMeals.map((m: any) => m.day)).size,
+                totalMealsPerDay: todayMeals.length,
+                allMeals: allMeals.map(m => ({
+                  ...m,
+                  recipe: recipeMap.get(m.recipeId) || null,
+                  tracking: trackingMap.get(`${m.day}-${m.type}`) || null,
+                })),
+              };
+            }
           }
         }
       }
@@ -1753,6 +1788,133 @@ export async function registerRoutes(
       res.json(plan);
     } catch (err: any) {
       res.status(500).json({ message: "Error al publicar plan" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B NOTIFICATIONS
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/notifications", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const status = req.query.status as string | undefined;
+      const tasks = await store.getReviewTasksByNutritionist(req.userId!, status);
+      res.json(tasks);
+    } catch (err: any) {
+      log(`B2B notifications error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener notificaciones" });
+    }
+  });
+
+  app.get("/api/b2b/notifications/count", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const count = await store.getUnreadReviewCount(req.userId!);
+      res.json({ count });
+    } catch (err: any) {
+      log(`B2B notifications count error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener conteo de notificaciones" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // B2B PLAN REVIEWS
+  // ════════════════════════════════════════════
+  app.get("/api/b2b/plan-reviews", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const pendingPlans = await store.getPendingReviewPlans(req.userId!);
+      res.json(pendingPlans);
+    } catch (err: any) {
+      log(`B2B plan reviews error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener planes pendientes de revisión" });
+    }
+  });
+
+  app.get("/api/b2b/plan-reviews/:planId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const planId = req.params.planId as string;
+      const plan = await store.getPlanById(planId);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+
+      const clients = await store.getUsersByCoach(req.userId!);
+      const clientIds = new Set(clients.map(c => c.id));
+      if (!clientIds.has(plan.userId)) {
+        return res.status(403).json({ message: "No tienes acceso a este plan" });
+      }
+
+      const allRecipes = await store.getAllRecipes();
+      const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+      const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      const enrichedMeals = latestVersion
+        ? (latestVersion.meals as any[]).map(m => ({
+            ...m,
+            recipe: recipeMap.get(m.recipeId) || null,
+          }))
+        : [];
+
+      const client = clients.find(c => c.id === plan.userId);
+      res.json({ ...plan, enrichedMeals, clientName: client?.name, clientEmail: client?.email });
+    } catch (err: any) {
+      log(`B2B plan review detail error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener detalle del plan" });
+    }
+  });
+
+  app.post("/api/b2b/plan-reviews/:planId/approve", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const planId = req.params.planId as string;
+      const plan = await store.getPlanById(planId);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+
+      const clients = await store.getUsersByCoach(req.userId!);
+      const clientIds = new Set(clients.map(c => c.id));
+      if (!clientIds.has(plan.userId)) {
+        return res.status(403).json({ message: "No tienes acceso a este plan" });
+      }
+
+      const { notes } = req.body;
+      const updatedPlan = await store.updatePlanStatus(planId, "APPROVED", req.userId!, notes || undefined);
+
+      const task = await store.getReviewTaskByPlanId(planId);
+      if (task) {
+        await store.updateReviewTaskStatus(task.id, "DONE");
+      }
+
+      log(`Plan ${planId} approved by nutritionist ${req.userId}`, "b2b");
+      res.json(updatedPlan);
+    } catch (err: any) {
+      log(`Plan approve error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al aprobar plan" });
+    }
+  });
+
+  app.post("/api/b2b/plan-reviews/:planId/reject", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const planId = req.params.planId as string;
+      const plan = await store.getPlanById(planId);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+
+      const clients = await store.getUsersByCoach(req.userId!);
+      const clientIds = new Set(clients.map(c => c.id));
+      if (!clientIds.has(plan.userId)) {
+        return res.status(403).json({ message: "No tienes acceso a este plan" });
+      }
+
+      const { notes } = req.body;
+      if (!notes || !notes.trim()) {
+        return res.status(400).json({ message: "Se requiere un motivo de rechazo" });
+      }
+
+      const updatedPlan = await store.updatePlanStatus(planId, "REJECTED", req.userId!, notes);
+
+      const task = await store.getReviewTaskByPlanId(planId);
+      if (task) {
+        await store.updateReviewTaskStatus(task.id, "DONE");
+      }
+
+      log(`Plan ${planId} rejected by nutritionist ${req.userId}`, "b2b");
+      res.json(updatedPlan);
+    } catch (err: any) {
+      log(`Plan reject error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al rechazar plan" });
     }
   });
 

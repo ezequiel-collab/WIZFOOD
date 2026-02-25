@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { apiRequest } from '@/lib/queryClient';
 
 const B2B_MORE_ITEMS = [
   { icon: FileText, label: 'Plantillas', href: '/templates' },
   { icon: Bell, label: 'Alertas', href: '/alerts' },
   { icon: BarChart3, label: 'Reportes', href: '/reports' },
   { icon: Trophy, label: 'Retos', href: '/b2b/challenges' },
+  { icon: ClipboardCheck, label: 'Revisiones', href: '/b2b/reviews' },
   { icon: Settings, label: 'Ajustes', href: '/settings' },
 ];
 
@@ -19,6 +21,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { toast } = useToast();
   const [showMenu, setShowMenu] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [reviewCount, setReviewCount] = useState(0);
+
+  useEffect(() => {
+    if (user?.role !== 'B2B') return;
+    const fetchCount = async () => {
+      try {
+        const res = await apiRequest('GET', '/api/b2b/notifications/count');
+        const data = await res.json();
+        setReviewCount(data.count || 0);
+      } catch {}
+    };
+    fetchCount();
+    const interval = setInterval(fetchCount, 60000);
+    return () => clearInterval(interval);
+  }, [user]);
 
   const handleLogout = () => {
     logout();
@@ -154,10 +171,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   data-testid="button-nav-more"
                 >
                   <div className={cn(
-                    "p-1.5 rounded-xl transition-colors duration-200",
+                    "p-1.5 rounded-xl transition-colors duration-200 relative",
                     isMoreActive || showMoreMenu ? "bg-primary/10" : ""
                   )}>
                     <MoreHorizontal className="w-5 h-5" strokeWidth={isMoreActive || showMoreMenu ? 2.5 : 1.8} />
+                    {reviewCount > 0 && (
+                      <span
+                        className="absolute -top-1 -right-1 min-w-[16px] h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center px-0.5"
+                        data-testid="badge-review-count"
+                      >
+                        {reviewCount > 99 ? '99+' : reviewCount}
+                      </span>
+                    )}
                   </div>
                   <span className="text-[10px] font-medium">Más</span>
                 </button>

@@ -284,11 +284,16 @@ export const plans = pgTable("plans", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull(),
   name: text("name").notNull(),
-  status: text("status").notNull().default("DRAFT"), // DRAFT | PUBLISHED
+  status: text("status").notNull().default("DRAFT"),
   macroType: text("macro_type"),
   createdAt: timestamp("created_at").defaultNow(),
+  submittedAt: timestamp("submitted_at"),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewerUserId: varchar("reviewer_user_id"),
+  reviewNotes: text("review_notes"),
 });
 export type Plan = typeof plans.$inferSelect;
+export type PlanStatus = "DRAFT" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";
 
 // ─── PLAN VERSIONS ───
 export const planVersions = pgTable("plan_versions", {
@@ -801,6 +806,21 @@ export const alerts = pgTable("alerts", {
 export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true, createdAt: true, resolvedAt: true });
 export type InsertAlert = z.infer<typeof insertAlertSchema>;
 export type Alert = typeof alerts.$inferSelect;
+
+// ─── REVIEW TASKS ───
+export const reviewTasks = pgTable("review_tasks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  type: text("type").notNull().default("PLAN_REVIEW"),
+  planId: varchar("plan_id").notNull(),
+  clientId: varchar("client_id").notNull(),
+  nutritionistId: varchar("nutritionist_id").notNull(),
+  status: text("status").notNull().default("UNREAD"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertReviewTaskSchema = createInsertSchema(reviewTasks).omit({ id: true, createdAt: true });
+export type InsertReviewTask = z.infer<typeof insertReviewTaskSchema>;
+export type ReviewTask = typeof reviewTasks.$inferSelect;
+export type ReviewTaskStatus = "UNREAD" | "READ" | "DONE";
 
 export const ALERT_TYPES: Record<string, { label: string; icon: string; color: string }> = {
   low_compliance: { label: "Baja adherencia", icon: "trending-down", color: "red" },
