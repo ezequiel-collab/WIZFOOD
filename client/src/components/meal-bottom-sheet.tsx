@@ -132,7 +132,7 @@ export default function MealBottomSheet({
         toast({ title: 'Buscando alternativas...', description: `"${cmd.raw}"` });
         break;
       case 'unknown':
-        toast({ title: 'No te entendí', description: `"${cmd.raw}"`, variant: 'destructive' });
+        toast({ title: 'No entendí el comando', description: `"${cmd.raw}" — Prueba: "comí 200 gramos", "marcar hecha", "me gustó"`, variant: 'destructive' });
         break;
     }
   };

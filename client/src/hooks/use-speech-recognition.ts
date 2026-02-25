@@ -39,6 +39,7 @@ function getSpeechLang(country?: string): string {
     case 'PE': return 'es-PE';
     case 'UY': return 'es-UY';
     case 'BR': return 'pt-BR';
+    case 'PY': return 'es-PY';
     default: return 'es-ES';
   }
 }
@@ -63,6 +64,10 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
   const onResultRef = useRef(onResult);
   onResultRef.current = onResult;
 
+  const finalBufRef = useRef('');
+  const interimBufRef = useRef('');
+  const processedRef = useRef(false);
+
   const cleanup = useCallback(() => {
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
@@ -70,12 +75,32 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     }
   }, []);
 
+  const processTranscript = useCallback(() => {
+    if (processedRef.current) return;
+    processedRef.current = true;
+    cleanup();
+
+    const transcriptToUse = finalBufRef.current.trim().length > 0
+      ? finalBufRef.current.trim()
+      : interimBufRef.current.trim();
+
+    if (transcriptToUse.length > 0) {
+      setTranscript(transcriptToUse);
+      setStatus('processing');
+      if (onResultRef.current) {
+        onResultRef.current(transcriptToUse);
+      }
+    } else {
+      setError('No se detectó voz. Intenta de nuevo.');
+      setStatus('error');
+    }
+  }, [cleanup]);
+
   const stop = useCallback(() => {
     cleanup();
     if (recognitionRef.current) {
       try { recognitionRef.current.stop(); } catch {}
     }
-    setStatus('idle');
   }, [cleanup]);
 
   const start = useCallback(() => {
@@ -87,6 +112,9 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     setError(null);
     setTranscript('');
     setStatus('listening');
+    finalBufRef.current = '';
+    interimBufRef.current = '';
+    processedRef.current = false;
 
     const recognition = new SpeechRecognitionAPI();
     recognition.lang = lang;
@@ -96,31 +124,47 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
     recognitionRef.current = recognition;
 
     recognition.onresult = (event: SpeechRecognitionEvent) => {
-      let finalTranscript = '';
-      let interimTranscript = '';
+      let sessionFinal = '';
+      let sessionInterim = '';
 
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      for (let i = 0; i < event.results.length; i++) {
         const result = event.results[i];
+        const chunk = result[0].transcript;
         if (result.isFinal) {
-          finalTranscript += result[0].transcript;
+          sessionFinal += chunk + ' ';
         } else {
-          interimTranscript += result[0].transcript;
+          sessionInterim += chunk;
         }
       }
 
-      if (finalTranscript) {
-        setTranscript(finalTranscript.trim());
-        setStatus('processing');
-        cleanup();
-        if (onResultRef.current) {
-          onResultRef.current(finalTranscript.trim());
-        }
-      } else if (interimTranscript) {
-        setTranscript(interimTranscript.trim());
+      finalBufRef.current = sessionFinal.trim();
+      interimBufRef.current = sessionInterim.trim();
+
+      const displayText = finalBufRef.current.length > 0
+        ? (finalBufRef.current + (interimBufRef.current ? ' ' + interimBufRef.current : '')).trim()
+        : interimBufRef.current;
+
+      if (displayText) {
+        setTranscript(displayText);
+      }
+
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[speech]', { resultIndex: event.resultIndex, final: finalBufRef.current, interim: interimBufRef.current });
       }
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
+      if (event.error === 'aborted') {
+        return;
+      }
+
+      const hasTranscript = finalBufRef.current.trim().length > 0 || interimBufRef.current.trim().length > 0;
+
+      if (hasTranscript) {
+        processTranscript();
+        return;
+      }
+
       cleanup();
       if (event.error === 'no-speech') {
         setError('No se detectó voz. Intenta de nuevo.');
@@ -128,30 +172,22 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
         setError('No se puede acceder al micrófono.');
       } else if (event.error === 'not-allowed') {
         setError('Permiso de micrófono denegado.');
-      } else if (event.error === 'aborted') {
-        // user cancelled, no error
       } else {
-        setError('No te entendí. Intenta de nuevo.');
+        setError('Error de reconocimiento. Intenta de nuevo.');
       }
       setStatus('error');
     };
 
     recognition.onend = () => {
-      cleanup();
-      setStatus(prev => prev === 'processing' ? prev : 'idle');
+      if (!processedRef.current) {
+        processTranscript();
+      }
     };
 
     timeoutRef.current = setTimeout(() => {
       if (recognitionRef.current) {
         try { recognitionRef.current.stop(); } catch {}
       }
-      setStatus(prev => {
-        if (prev === 'listening') {
-          setError('No se detectó voz. Intenta de nuevo.');
-          return 'error';
-        }
-        return prev;
-      });
     }, timeoutMs);
 
     try {
@@ -161,7 +197,7 @@ export function useSpeechRecognition(options: UseSpeechRecognitionOptions = {}):
       setStatus('error');
       cleanup();
     }
-  }, [isSupported, lang, timeoutMs, cleanup, SpeechRecognitionAPI]);
+  }, [isSupported, lang, timeoutMs, cleanup, SpeechRecognitionAPI, processTranscript]);
 
   const toggle = useCallback(() => {
     if (status === 'listening') {
