@@ -7,7 +7,7 @@ import { ArrowLeft, Loader2, Edit3, Send, ChevronDown, ChevronUp } from 'lucide-
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, scaleNutrition } from '@shared/schema';
 
 export default function CoachPlanDetail() {
   const { user } = useAuth();
@@ -177,11 +177,23 @@ export default function CoachPlanDetail() {
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-primary font-bold mb-1">{meal.type}</div>
                       <div className="font-medium text-foreground group-hover:text-primary transition-colors">{meal.recipe?.name || 'Receta Desconocida'}</div>
+                      {meal.prescribedGrams && (
+                        <div className="text-[10px] text-primary font-semibold mt-0.5">{meal.prescribedGrams}g prescritos</div>
+                      )}
                       <div className="text-xs text-muted-foreground mt-1.5 flex gap-2">
-                        <span className="font-medium text-white/80">{meal.recipe?.calories || 0} kcal</span>
-                        <span>• P: {meal.recipe?.protein || 0}g</span>
-                        <span>• C: {meal.recipe?.carbs || 0}g</span>
-                        <span>• G: {meal.recipe?.fat || 0}g</span>
+                        {(() => {
+                          if (!meal.recipe) return <span>Sin datos</span>;
+                          const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
+                          const scaled = scaleNutrition(meal.recipe, g);
+                          return (
+                            <>
+                              <span className="font-medium text-white/80">{scaled.calories} kcal</span>
+                              <span>• P: {scaled.protein}g</span>
+                              <span>• C: {scaled.carbs}g</span>
+                              <span>• G: {scaled.fat}g</span>
+                            </>
+                          );
+                        })()}
                       </div>
                     </div>
                     {plan.status === 'DRAFT' && (

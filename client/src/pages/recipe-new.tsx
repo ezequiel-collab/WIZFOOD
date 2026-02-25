@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,7 +8,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, Save, Loader2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { ArrowLeft, Save, Loader2, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient } from '@shared/schema';
@@ -47,6 +48,8 @@ export default function RecipeNew() {
     micronutrients: {} as RecipeMicronutrients,
     country: '' as string,
     ingredients: [] as RecipeIngredient[],
+    servingGrams: '100',
+    nutriSource: '',
   });
 
   const addIngredient = () => {
@@ -90,6 +93,14 @@ export default function RecipeNew() {
     fetchData();
   }, []);
 
+  const dataComplete = useMemo(() => {
+    const cal = Number(formData.calories);
+    const prot = Number(formData.protein);
+    const carbs = Number(formData.carbs);
+    const fat = Number(formData.fat);
+    return cal > 0 && prot > 0 && carbs > 0 && fat > 0;
+  }, [formData.calories, formData.protein, formData.carbs, formData.fat]);
+
   if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden crear recetas.</div>;
 
   const toggleArrayItem = (field: 'foodGroupIds' | 'contraindicatedConditionIds', id: string) => {
@@ -107,6 +118,10 @@ export default function RecipeNew() {
     e.preventDefault();
     if (!formData.name || !formData.calories) {
       toast({ variant: 'destructive', title: 'Error', description: 'Por favor completa los campos requeridos.' });
+      return;
+    }
+    if (!Number(formData.protein) || !Number(formData.carbs) || !Number(formData.fat)) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Proteínas, carbohidratos y grasas son requeridos y deben ser mayor a 0.' });
       return;
     }
 
@@ -129,6 +144,9 @@ export default function RecipeNew() {
         ),
         country: formData.country || null,
         ingredients: formData.ingredients.filter(ing => ing.name.trim() !== ''),
+        servingGrams: Number(formData.servingGrams) || 100,
+        nutriSource: formData.nutriSource || null,
+        dataComplete,
       });
 
       toast({
@@ -288,7 +306,40 @@ export default function RecipeNew() {
 
         <Card className="glass-card border-none">
           <CardContent className="p-6 space-y-4">
-            <h3 className="font-semibold text-lg mb-2">Macronutrientes</h3>
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-lg">Macronutrientes</h3>
+              {!dataComplete && (
+                <Badge variant="outline" className="text-yellow-500 border-yellow-500/50 gap-1" data-testid="badge-datos-estimados">
+                  <AlertTriangle size={12} /> Datos estimados
+                </Badge>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Porción base (g) *</Label>
+                <Input 
+                  type="number" 
+                  value={formData.servingGrams}
+                  onChange={e => setFormData({...formData, servingGrams: e.target.value})}
+                  className="bg-background/50 border-white/10"
+                  min="1"
+                  data-testid="input-serving-grams"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Fuente nutricional (ej: USDA)</Label>
+                <Input 
+                  value={formData.nutriSource}
+                  onChange={e => setFormData({...formData, nutriSource: e.target.value})}
+                  placeholder="Ej. USDA, tabla local"
+                  className="bg-background/50 border-white/10"
+                  data-testid="input-nutri-source"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground" data-testid="text-serving-hint">
+              Los valores nutricionales corresponden a {formData.servingGrams || 100}g
+            </p>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Calorías (kcal) *</Label>
@@ -298,35 +349,51 @@ export default function RecipeNew() {
                   onChange={e => setFormData({...formData, calories: e.target.value})}
                   className="bg-background/50 border-white/10"
                   required
+                  data-testid="input-calories"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Proteínas (g)</Label>
+                <Label>Proteínas (g) *</Label>
                 <Input 
                   type="number" 
                   value={formData.protein}
                   onChange={e => setFormData({...formData, protein: e.target.value})}
                   className="bg-background/50 border-white/10"
+                  data-testid="input-protein"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Carbohidratos (g)</Label>
+                <Label>Carbohidratos (g) *</Label>
                 <Input 
                   type="number" 
                   value={formData.carbs}
                   onChange={e => setFormData({...formData, carbs: e.target.value})}
                   className="bg-background/50 border-white/10"
+                  data-testid="input-carbs"
                 />
               </div>
               <div className="space-y-2">
-                <Label>Grasas (g)</Label>
+                <Label>Grasas (g) *</Label>
                 <Input 
                   type="number" 
                   value={formData.fat}
                   onChange={e => setFormData({...formData, fat: e.target.value})}
                   className="bg-background/50 border-white/10"
+                  data-testid="input-fat"
                 />
               </div>
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="data-complete-new"
+                checked={dataComplete}
+                disabled
+                className="border-white/20 data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600"
+                data-testid="checkbox-data-complete"
+              />
+              <Label htmlFor="data-complete-new" className="font-normal text-sm text-muted-foreground">
+                Datos completos (se activa automáticamente cuando todos los macros son &gt; 0)
+              </Label>
             </div>
           </CardContent>
         </Card>

@@ -12,7 +12,7 @@ import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
-import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
+import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS, scaleNutrition, computeDelta } from '@shared/schema';
 
 interface CycleInfo {
   cycleDay: number;
@@ -614,12 +614,30 @@ export default function TodayPage() {
                         </div>
                         <div className="font-medium text-sm truncate">{meal.recipe?.name || 'Sin receta'}</div>
                         {meal.recipe && (
-                          <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
-                            <span>{meal.recipe.calories} kcal</span>
-                            <span>P:{meal.recipe.protein}g</span>
-                            <span>C:{meal.recipe.carbs}g</span>
-                            <span>G:{meal.recipe.fat}g</span>
+                          <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground mt-0.5">
+                            {(() => {
+                              const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
+                              const scaled = scaleNutrition(meal.recipe, g);
+                              return (
+                                <>
+                                  <span>{scaled.calories} kcal</span>
+                                  <span>P:{scaled.protein}g</span>
+                                  <span>C:{scaled.carbs}g</span>
+                                  <span>G:{scaled.fat}g</span>
+                                  {meal.prescribedGrams && (
+                                    <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
+                        )}
+                        {isCompleted && meal.tracking?.gramsConsumed && meal.prescribedGrams && (
+                          (() => {
+                            const delta = computeDelta(meal.prescribedGrams, meal.tracking.gramsConsumed);
+                            const color = delta.severity === 'ok' ? 'text-green-400' : delta.severity === 'warn' ? 'text-yellow-400' : 'text-red-400';
+                            return <div className={`text-[10px] font-medium mt-0.5 ${color}`} data-testid={`text-delta-${idx}`}>{delta.label}</div>;
+                          })()
                         )}
                       </div>
                       <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -671,6 +689,7 @@ export default function TodayPage() {
           recipe={selectedMeal?.recipe ?? null}
           tracking={selectedMeal?.tracking ?? null}
           originalRecipeId={selectedMeal?.originalRecipeId}
+          prescribedGrams={selectedMeal?.prescribedGrams}
           onPlanUpdated={handlePlanUpdated}
           onTrackingUpdated={handleTrackingUpdated}
         />

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients } from '@shared/schema';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, scaleNutrition, computeDelta } from '@shared/schema';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 
 interface MealRecipe {
@@ -19,6 +19,8 @@ interface MealRecipe {
   macroType: string;
   image?: string | null;
   description?: string;
+  servingGrams?: number | null;
+  dataComplete?: boolean;
 }
 
 interface MealTrackingData {
@@ -31,6 +33,7 @@ interface EnrichedMeal {
   day: number;
   type: string;
   recipeId: string;
+  prescribedGrams?: number;
   recipe: MealRecipe | null;
   tracking: MealTrackingData | null;
   originalRecipeId?: string;
@@ -154,8 +157,11 @@ export default function PlanDetailPage() {
   const getDayMicroTotals = (meals: EnrichedMeal[]) => {
     const totals: Partial<RecipeMicronutrients> = {};
     for (const meal of meals) {
+      if (!meal.recipe) continue;
+      const g = (meal as any).prescribedGrams || (meal.recipe as any).servingGrams || 100;
+      const scaled = scaleNutrition(meal.recipe as any, g);
       for (const key of MICRONUTRIENT_KEYS) {
-        const val = (meal.recipe as any)?.micronutrients?.[key];
+        const val = scaled.micronutrients?.[key];
         if (val) totals[key] = (totals[key] || 0) + val;
       }
     }
@@ -252,29 +258,47 @@ export default function PlanDetailPage() {
                           )}
                         </div>
                         <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>
+                        {meal.prescribedGrams && (
+                          <div className="text-[10px] text-primary font-semibold mt-0.5">{meal.prescribedGrams}g prescritos</div>
+                        )}
                         {meal.tracking?.gramsConsumed != null && (
-                          <div className="text-[10px] text-muted-foreground mt-0.5">{meal.tracking.gramsConsumed}g consumidos</div>
+                          <div className="text-[10px] text-muted-foreground mt-0.5">
+                            {meal.tracking.gramsConsumed}g consumidos
+                            {meal.prescribedGrams && (() => {
+                              const d = computeDelta(meal.prescribedGrams, meal.tracking.gramsConsumed);
+                              const c = d.severity === 'ok' ? 'text-green-400' : d.severity === 'warn' ? 'text-yellow-400' : 'text-red-400';
+                              return <span className={`ml-1 ${c}`}>({d.label})</span>;
+                            })()}
+                          </div>
                         )}
                       </div>
                     </div>
                     {meal.recipe && (
                       <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1">
-                          <Flame size={12} className="text-orange-400" />
-                          <span className="font-medium text-white/80">{meal.recipe.calories} kcal</span>
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Beef size={12} className="text-red-400" />
-                          P: {meal.recipe.protein}g
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Wheat size={12} className="text-yellow-400" />
-                          C: {meal.recipe.carbs}g
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Droplets size={12} className="text-blue-400" />
-                          G: {meal.recipe.fat}g
-                        </span>
+                        {(() => {
+                          const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
+                          const scaled = scaleNutrition(meal.recipe, g);
+                          return (
+                            <>
+                              <span className="flex items-center gap-1">
+                                <Flame size={12} className="text-orange-400" />
+                                <span className="font-medium text-white/80">{scaled.calories} kcal</span>
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Beef size={12} className="text-red-400" />
+                                P: {scaled.protein}g
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Wheat size={12} className="text-yellow-400" />
+                                C: {scaled.carbs}g
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Droplets size={12} className="text-blue-400" />
+                                G: {scaled.fat}g
+                              </span>
+                            </>
+                          );
+                        })()}
                       </div>
                     )}
                   </CardContent>
@@ -323,6 +347,7 @@ export default function PlanDetailPage() {
         recipe={selectedMeal?.recipe ?? null}
         tracking={selectedMeal?.tracking ?? null}
         originalRecipeId={selectedMeal?.originalRecipeId}
+        prescribedGrams={selectedMeal?.prescribedGrams}
         onPlanUpdated={handlePlanUpdated}
         onTrackingUpdated={handleTrackingUpdated}
       />

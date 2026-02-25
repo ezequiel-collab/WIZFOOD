@@ -44,6 +44,16 @@ Full-stack nutrition management app with React frontend and Node/Express backend
 - 2026-02-22: Alternatives show discardReason with explicability ("Descartada por: No carne roja")
 - 2026-02-22: Recipe cards show cultural tag badges (cerdo, carne roja, legumbres, picante, kosher)
 - 2026-02-22: Seed recipes tagged with isKosher, redMeat, legumes based on ingredients
+- 2026-02-25: Added prescribed grams system:
+  - PlanMealData.prescribedGrams computed at plan generation (targetCalPerMeal / recipe.calories * servingGrams, clamped 50-800g)
+  - scaleNutrition(recipe, grams) and computeDelta(prescribed, consumed) shared helpers in schema.ts
+  - Recipes extended with servingGrams (default 100), nutriSource, dataComplete columns
+  - Recipe forms (new + edit): servingGrams field, nutriSource field, auto-computed dataComplete checkbox, macro validation
+  - Meal bottom sheet: shows "Porción prescrita: XXXg", scaled macros, delta indicator (green/yellow/red)
+  - Today page meal cards: show prescribedGrams and delta vs consumed
+  - Plan detail + Coach plan detail: prescribedGrams per meal with scaled macros
+  - /api/today and /api/insights endpoints: use scaleNutrition for accurate consumed totals
+  - Micronutrient day totals scaled by prescribedGrams in plan detail
 - 2026-02-24: Added full gamification system:
   - B2C: XP + Levels (13 thresholds), streak tracking (current/best), achievement badges (15 in catalog)
   - B2C Today page: XP/level progress bar, streak widget, active challenges section with rule progress

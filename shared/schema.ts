@@ -180,6 +180,9 @@ export const recipes = pgTable("recipes", {
   micronutrients: jsonb("micronutrients").$type<RecipeMicronutrients>().default({}),
   ingredients: jsonb("ingredients").$type<RecipeIngredient[]>().default([]),
   country: text("country"),
+  servingGrams: integer("serving_grams").notNull().default(100),
+  nutriSource: text("nutri_source"),
+  dataComplete: boolean("data_complete").default(false),
 });
 export type Recipe = typeof recipes.$inferSelect;
 
@@ -222,8 +225,44 @@ export interface PlanMealData {
   day: number;
   type: string; // Desayuno, Almuerzo, Cena
   recipeId: string;
+  prescribedGrams: number;
   originalRecipeId?: string;
   substitutedAt?: string;
+}
+
+export function scaleNutrition(recipe: { calories: number; protein: number; carbs: number; fat: number; servingGrams?: number | null; micronutrients?: RecipeMicronutrients | null }, grams: number): { calories: number; protein: number; carbs: number; fat: number; micronutrients: RecipeMicronutrients } {
+  const base = recipe.servingGrams || 100;
+  const factor = grams / base;
+  const micro = recipe.micronutrients || {};
+  const scaledMicro: RecipeMicronutrients = {};
+  for (const key of MICRONUTRIENT_KEYS) {
+    if (micro[key] !== undefined && micro[key] !== null) {
+      scaledMicro[key] = Math.round(((micro[key] as number) * factor) * 10) / 10;
+    }
+  }
+  return {
+    calories: Math.round(recipe.calories * factor),
+    protein: Math.round(recipe.protein * factor),
+    carbs: Math.round(recipe.carbs * factor),
+    fat: Math.round(recipe.fat * factor),
+    micronutrients: scaledMicro,
+  };
+}
+
+export function computeDelta(prescribedGrams: number, consumedGrams: number): { deltaGrams: number; deltaPct: number; label: string; severity: 'ok' | 'warn' | 'over' } {
+  const delta = consumedGrams - prescribedGrams;
+  const pct = prescribedGrams > 0 ? Math.round((delta / prescribedGrams) * 100) : 0;
+  const absPct = Math.abs(pct);
+  let label = '= prescrito';
+  let severity: 'ok' | 'warn' | 'over' = 'ok';
+  if (delta > 0) {
+    label = `+${delta}g (${absPct}% más)`;
+    severity = absPct > 15 ? 'over' : absPct > 5 ? 'warn' : 'ok';
+  } else if (delta < 0) {
+    label = `${delta}g (${absPct}% menos)`;
+    severity = absPct > 15 ? 'over' : absPct > 5 ? 'warn' : 'ok';
+  }
+  return { deltaGrams: delta, deltaPct: pct, label, severity };
 }
 
 // ─── MEAL TRACKING (per-meal interaction data) ───

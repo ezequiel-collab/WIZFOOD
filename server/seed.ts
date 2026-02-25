@@ -104,7 +104,9 @@ async function migrateRecipeTags() {
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"isKosher": true}'::jsonb WHERE id IN ('r1','r2','r3','r4','r5','r6','r7','r9','r10','r11','r12','r13','r14','r15','r16','r17')`);
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"redMeat": true}'::jsonb WHERE id = 'r6'`);
   await db.execute(sql`UPDATE recipes SET tags = tags || '{"legumes": true}'::jsonb WHERE id = 'r14'`);
-  log("Recipe tags migration applied.", "seed");
+  await db.execute(sql`UPDATE recipes SET data_complete = true WHERE calories > 0 AND protein > 0 AND carbs > 0 AND fat > 0`);
+  await db.execute(sql`UPDATE recipes SET serving_grams = 100 WHERE serving_grams IS NULL OR serving_grams = 0`);
+  log("Recipe tags & nutrition migration applied.", "seed");
 }
 
 async function seedAchievements() {

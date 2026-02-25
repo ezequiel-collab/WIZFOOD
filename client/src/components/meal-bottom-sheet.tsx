@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag } from '@shared/schema';
+import { GENERAL_TIPS, AWAY_CONTEXT_LABELS, AWAY_CONTEXT_TIPS, PORTION_UNITS, convertToGrams, getCountryFlag, scaleNutrition, computeDelta } from '@shared/schema';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface MealRecipe {
@@ -23,6 +23,8 @@ interface MealRecipe {
   macroType: string;
   image?: string | null;
   description?: string;
+  servingGrams?: number | null;
+  dataComplete?: boolean;
 }
 
 interface MealTrackingData {
@@ -42,6 +44,7 @@ interface MealBottomSheetProps {
   recipe: MealRecipe | null;
   tracking: MealTrackingData | null;
   originalRecipeId?: string;
+  prescribedGrams?: number;
   onPlanUpdated: (updatedPlan: any) => void;
   onTrackingUpdated: (day: number, mealType: string, tracking: MealTrackingData) => void;
 }
@@ -54,7 +57,7 @@ interface AlternativeRecipe extends MealRecipe {
 
 export default function MealBottomSheet({
   open, onClose, planId, day, mealType, recipe,
-  tracking, originalRecipeId, onPlanUpdated, onTrackingUpdated,
+  tracking, originalRecipeId, prescribedGrams, onPlanUpdated, onTrackingUpdated,
 }: MealBottomSheetProps) {
   const { toast } = useToast();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -262,24 +265,40 @@ export default function MealBottomSheet({
                       Sustituido
                     </div>
                   )}
-                  <div className="flex gap-3 text-xs text-muted-foreground flex-wrap">
-                    <span className="flex items-center gap-1">
-                      <Flame size={11} className="text-orange-400" />
-                      <span className="font-medium text-white/80">{recipe.calories}</span> kcal
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Beef size={11} className="text-red-400" />
-                      P:{recipe.protein}g
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Wheat size={11} className="text-yellow-400" />
-                      C:{recipe.carbs}g
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Droplets size={11} className="text-blue-400" />
-                      G:{recipe.fat}g
-                    </span>
-                  </div>
+                  {prescribedGrams && (
+                    <div className="text-[11px] font-semibold text-primary mb-1" data-testid="text-prescribed-grams">
+                      Porción prescrita: {prescribedGrams}g
+                    </div>
+                  )}
+                  {(() => {
+                    const displayGrams = prescribedGrams || recipe.servingGrams || 100;
+                    const scaled = scaleNutrition(recipe, displayGrams);
+                    return (
+                      <div className="flex gap-3 text-xs text-muted-foreground flex-wrap">
+                        <span className="flex items-center gap-1">
+                          <Flame size={11} className="text-orange-400" />
+                          <span className="font-medium text-white/80">{scaled.calories}</span> kcal
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Beef size={11} className="text-red-400" />
+                          P:{scaled.protein}g
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Wheat size={11} className="text-yellow-400" />
+                          C:{scaled.carbs}g
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Droplets size={11} className="text-blue-400" />
+                          G:{scaled.fat}g
+                        </span>
+                        {prescribedGrams && (
+                          <span className="text-[10px] text-muted-foreground/60">
+                            (por {displayGrams}g)
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -372,6 +391,20 @@ export default function MealBottomSheet({
                   </Button>
                 </div>
               </div>
+
+              {prescribedGrams && grams && parseFloat(grams) > 0 && (
+                <div className="mb-3" data-testid="section-delta">
+                  {(() => {
+                    const delta = computeDelta(prescribedGrams, parseFloat(grams));
+                    const colorClass = delta.severity === 'ok' ? 'text-green-400 bg-green-500/10 border-green-500/20' : delta.severity === 'warn' ? 'text-yellow-400 bg-yellow-500/10 border-yellow-500/20' : 'text-red-400 bg-red-500/10 border-red-500/20';
+                    return (
+                      <div className={`text-xs font-medium px-3 py-1.5 rounded-lg border inline-flex items-center gap-1.5 ${colorClass}`}>
+                        <span>{delta.label}</span>
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
 
               <div className="flex gap-3 mb-4">
                 <button
