@@ -7,10 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
 import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+
+const TASK_LABELS: Record<string, string> = {
+  FOLLOW_UP: 'Seguimiento',
+  CALL: 'Llamada',
+  ADJUSTMENT: 'Ajuste',
+};
 
 interface ConditionItem {
   id: string;
@@ -35,6 +42,13 @@ export default function ClientDetail() {
   const [verifying, setVerifying] = useState(false);
   const [clientProfileComplete, setClientProfileComplete] = useState(false);
   const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
+
+  const [showTaskModal, setShowTaskModal] = useState(false);
+  const [taskType, setTaskType] = useState<'FOLLOW_UP' | 'CALL' | 'ADJUSTMENT'>('FOLLOW_UP');
+  const [taskDate, setTaskDate] = useState('');
+  const [taskTime, setTaskTime] = useState('');
+  const [taskNotes, setTaskNotes] = useState('');
+  const [savingTask, setSavingTask] = useState(false);
 
   const [basicData, setBasicData] = useState({ name: '', email: '' });
   const [profileData, setProfileData] = useState({
@@ -272,6 +286,43 @@ export default function ClientDetail() {
     }
   };
 
+  const openTaskModal = () => {
+    const now = new Date();
+    const tomorrow = new Date(now.getTime() + 24 * 3600000);
+    setTaskDate(tomorrow.toISOString().slice(0, 10));
+    setTaskTime('10:00');
+    setTaskNotes('');
+    setTaskType('FOLLOW_UP');
+    setShowTaskModal(true);
+  };
+
+  const handleScheduleTask = async () => {
+    if (!taskDate || !taskTime) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Seleccioná fecha y hora.' });
+      return;
+    }
+    const scheduledAt = new Date(`${taskDate}T${taskTime}`);
+    if (scheduledAt <= new Date()) {
+      toast({ variant: 'destructive', title: 'Error', description: 'La fecha debe ser en el futuro.' });
+      return;
+    }
+    setSavingTask(true);
+    try {
+      await apiRequest('POST', '/api/b2b/tasks', {
+        clientId: id,
+        type: taskType,
+        scheduledAt: scheduledAt.toISOString(),
+        notes: taskNotes.trim() || null,
+      });
+      toast({ title: 'Tarea agendada', description: `${TASK_LABELS[taskType]} programada para ${scheduledAt.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` });
+      setShowTaskModal(false);
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo agendar la tarea.' });
+    } finally {
+      setSavingTask(false);
+    }
+  };
+
   if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
 
   if (loading) return (
@@ -343,6 +394,17 @@ export default function ClientDetail() {
             >
               {verifying ? <Loader2 size={14} className="mr-1 animate-spin" /> : <ShieldCheck size={14} className="mr-1" />}
               Validar usuario
+            </Button>
+          )}
+          {!editing && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-primary/30 text-primary hover:bg-primary/10"
+              onClick={openTaskModal}
+              data-testid="button-new-task"
+            >
+              <CalendarPlus size={14} className="mr-1" /> Nueva tarea
             </Button>
           )}
         </div>
@@ -1265,6 +1327,94 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
             );
           })}
         </div>
+      )}
+
+      {showTaskModal && (
+        <>
+          <div className="fixed inset-0 z-50 bg-black/60" onClick={() => setShowTaskModal(false)} />
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90%] max-w-sm bg-card border border-border rounded-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-200" data-testid="modal-new-task">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <CalendarPlus size={18} className="text-primary" />
+              Nueva tarea
+            </h3>
+            <p className="text-sm text-muted-foreground">Agendar para <span className="font-medium text-foreground">{client.name}</span></p>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Tipo de tarea</Label>
+              <Select value={taskType} onValueChange={(v: any) => setTaskType(v)}>
+                <SelectTrigger className="bg-background border-border" data-testid="select-task-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FOLLOW_UP">
+                    <span className="flex items-center gap-2"><UserCheck size={14} className="text-emerald-400" /> Seguimiento</span>
+                  </SelectItem>
+                  <SelectItem value="CALL">
+                    <span className="flex items-center gap-2"><Phone size={14} className="text-blue-400" /> Llamada</span>
+                  </SelectItem>
+                  <SelectItem value="ADJUSTMENT">
+                    <span className="flex items-center gap-2"><Settings2 size={14} className="text-amber-400" /> Ajuste</span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Fecha</Label>
+                <Input
+                  type="date"
+                  value={taskDate}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setTaskDate(e.target.value)}
+                  className="bg-background border-border"
+                  data-testid="input-task-date"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Hora</Label>
+                <Input
+                  type="time"
+                  value={taskTime}
+                  onChange={(e) => setTaskTime(e.target.value)}
+                  className="bg-background border-border"
+                  data-testid="input-task-time"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Notas (opcional)</Label>
+              <Textarea
+                value={taskNotes}
+                onChange={(e) => setTaskNotes(e.target.value)}
+                placeholder="Detalles de la tarea..."
+                className="bg-background border-border resize-none h-20"
+                data-testid="input-task-notes"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <Button
+                variant="outline"
+                className="flex-1 border-border"
+                onClick={() => setShowTaskModal(false)}
+                data-testid="button-cancel-task"
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={handleScheduleTask}
+                disabled={savingTask || !taskDate || !taskTime}
+                data-testid="button-schedule-task"
+              >
+                {savingTask ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <CalendarPlus className="w-4 h-4 mr-1" />}
+                Agendar
+              </Button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
