@@ -39,6 +39,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => clearInterval(interval);
   }, [user]);
 
+  const [alertsCount, setAlertsCount] = useState(0);
+
   useEffect(() => {
     if (user?.role !== 'B2B') return;
     const fetchCount = async () => {
@@ -46,6 +48,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         const res = await apiRequest('GET', '/api/b2b/notifications/count');
         const data = await res.json();
         setReviewCount(data.count || 0);
+        setAlertsCount(data.alertsCount || 0);
       } catch {}
     };
     fetchCount();
@@ -162,6 +165,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-56 bg-card rounded-xl border border-border shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-200 overflow-hidden">
             {B2B_MORE_ITEMS.map((item) => {
               const active = location === item.href || location.startsWith(item.href);
+              const badgeCount = item.href === '/alerts' ? alertsCount : 0;
               return (
                 <button
                   key={item.href}
@@ -172,7 +176,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   )}
                   data-testid={`button-more-${item.label.toLowerCase()}`}
                 >
-                  <item.icon size={18} />
+                  <div className="relative">
+                    <item.icon size={18} />
+                    {badgeCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center px-0.5" data-testid="badge-alerts-count">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </div>
                   {item.label}
                 </button>
               );

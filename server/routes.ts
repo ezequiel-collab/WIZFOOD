@@ -1849,8 +1849,18 @@ export async function registerRoutes(
 
   app.get("/api/b2b/notifications/count", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const count = await store.getUnreadReviewCount(req.userId!);
-      res.json({ count });
+      const reviewCount = await store.getUnreadReviewCount(req.userId!);
+      const now = new Date();
+      const clients = await store.getUsersByCoach(req.userId!);
+      const pendingVerifications = clients.filter(c => !c.staffVerified).length;
+      const dueTasks = await store.listTaskEvents({
+        nutritionistId: req.userId!,
+        from: new Date(0),
+        to: now,
+        status: "SCHEDULED",
+      });
+      const alertsCount = pendingVerifications + dueTasks.length;
+      res.json({ count: reviewCount + alertsCount, reviewCount, alertsCount });
     } catch (err: any) {
       log(`B2B notifications count error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al obtener conteo de notificaciones" });
@@ -2662,19 +2672,25 @@ export async function registerRoutes(
           return { id: c.id, name: c.name, email: c.email, createdAt: c.createdAt, hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null, expired: hoursRemaining !== null && hoursRemaining <= 0 };
         });
 
-      const dueTasks = await store.listTaskEvents({
+      const clientMap = new Map(clients.map(c => [c.id, c]));
+      const enrichTasks = (tasks: any[]) => tasks.map(t => ({
+        ...t,
+        clientName: clientMap.get(t.clientId)?.name || t.clientId,
+      }));
+
+      const dueTasks = enrichTasks(await store.listTaskEvents({
         nutritionistId: req.userId!,
         from: new Date(0),
         to: now,
         status: "SCHEDULED",
-      });
+      }));
 
-      const upcomingTasks = await store.listTaskEvents({
+      const upcomingTasks = enrichTasks(await store.listTaskEvents({
         nutritionistId: req.userId!,
         from: now,
         to: in24h,
         status: "SCHEDULED",
-      });
+      }));
 
       res.json({ pendingVerifications, dueTasks, upcomingTasks });
     } catch (err: any) {
