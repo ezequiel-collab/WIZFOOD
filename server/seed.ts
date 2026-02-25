@@ -1,9 +1,10 @@
 import { db } from "./db";
-import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, achievements, ACHIEVEMENT_CATALOG } from "@shared/schema";
+import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, achievements, users, ACHIEVEMENT_CATALOG } from "@shared/schema";
 import type { RecipeIngredient } from "@shared/schema";
 import { log } from "./index";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import { upsertAchievement } from "./storage";
+import { hashPassword } from "./auth";
 
 export async function seedDatabase() {
   log("Checking if seed data exists...", "seed");
@@ -13,6 +14,7 @@ export async function seedDatabase() {
     log("Seed data already exists, skipping seed. Running migrations...", "seed");
     await migrateRecipeTags();
     await seedAchievements();
+    await seedAdminUser();
     return;
   }
 
@@ -209,4 +211,19 @@ async function seedAchievements() {
     await upsertAchievement(a);
   }
   log(`Seeded ${ACHIEVEMENT_CATALOG.length} achievements.`, "seed");
+}
+
+async function seedAdminUser() {
+  const adminEmail = "admin@wizfood.app";
+  const [existing] = await db.select().from(users).where(eq(users.email, adminEmail));
+  if (existing) return;
+  await db.insert(users).values({
+    email: adminEmail,
+    name: "Admin",
+    password: hashPassword("WizAdmin2024!"),
+    role: "ADMIN",
+    adminVerified: true,
+    staffVerified: true,
+  });
+  log("Admin user seeded (admin@wizfood.app).", "seed");
 }

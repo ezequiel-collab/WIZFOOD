@@ -97,10 +97,19 @@ export async function registerRoutes(
         name: name || email.split("@")[0],
         password: hashPassword(password),
         role: userRole,
+        adminVerified: userRole === "B2C" ? true : false,
       });
 
       const token = generateToken(user.id, user.role);
-      res.status(201).json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+      res.status(201).json({
+        token,
+        user: {
+          id: user.id, email: user.email, name: user.name, role: user.role,
+          adminVerified: user.adminVerified ?? false,
+          staffVerified: user.staffVerified ?? false,
+        },
+        pendingAdminVerification: userRole === "B2B",
+      });
     } catch (err: any) {
       log(`Register error: ${err.message}`, "auth");
       res.status(500).json({ message: "Error al registrar" });
@@ -117,7 +126,14 @@ export async function registerRoutes(
       if (!comparePassword(password, user.password)) return res.status(401).json({ message: "Contraseña incorrecta" });
 
       const token = generateToken(user.id, user.role);
-      res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role } });
+      res.json({
+        token,
+        user: {
+          id: user.id, email: user.email, name: user.name, role: user.role,
+          adminVerified: user.adminVerified ?? false,
+          staffVerified: user.staffVerified ?? false,
+        },
+      });
     } catch (err: any) {
       log(`Login error: ${err.message}`, "auth");
       res.status(500).json({ message: "Error al iniciar sesión" });

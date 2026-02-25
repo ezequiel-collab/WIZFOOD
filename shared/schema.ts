@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   staffVerified: boolean("staff_verified").default(false),
   staffVerifiedAt: timestamp("staff_verified_at"),
   staffVerifiedByUserId: varchar("staff_verified_by_user_id"),
+  adminVerified: boolean("admin_verified").default(false),
+  adminVerifiedAt: timestamp("admin_verified_at"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });

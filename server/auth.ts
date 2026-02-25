@@ -46,9 +46,9 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
   next();
 }
 
-export function requireRole(role: string) {
+export function requireRole(...roles: string[]) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
-    if (req.userRole !== role) {
+    if (!roles.includes(req.userRole!)) {
       return res.status(403).json({ message: "No tienes permisos" });
     }
     next();
