@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Save, Loader2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, AlertTriangle, ImageIcon, Upload, ChevronDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS } from '@shared/schema';
@@ -31,9 +31,15 @@ export default function RecipeNew() {
   const { toast } = useToast();
   
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [fetching, setFetching] = useState(true);
   const [foodGroups, setFoodGroups] = useState<FoodGroup[]>([]);
   const [conditions, setConditions] = useState<Condition[]>([]);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string>('');
+  const [showUrlFallback, setShowUrlFallback] = useState(false);
+  const [imageUrl, setImageUrl] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -135,6 +141,52 @@ export default function RecipeNew() {
     return cal > 0 && prot > 0 && carbs > 0 && fat > 0;
   }, [formData.calories, formData.protein, formData.carbs, formData.fat]);
 
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ variant: 'destructive', title: 'Archivo muy grande', description: 'El tamaño máximo es 5 MB.' });
+      e.target.value = '';
+      return;
+    }
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setImageUrl('');
+  };
+
+  const removeImage = () => {
+    setImageFile(null);
+    setImagePreview('');
+    setImageUrl('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const uploadImage = async (): Promise<string | null> => {
+    if (!imageFile) return imageUrl || null;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', imageFile);
+      const token = localStorage.getItem('token');
+      const resp = await fetch('/api/uploads/recipe-image', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` },
+        body: fd,
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({ message: 'Error al subir imagen' }));
+        throw new Error(err.message);
+      }
+      const data = await resp.json();
+      return data.url;
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error de imagen', description: err.message });
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden crear recetas.</div>;
 
   const toggleArrayItem = (field: 'foodGroupIds' | 'contraindicatedConditionIds', id: string) => {
@@ -162,6 +214,11 @@ export default function RecipeNew() {
     setLoading(true);
     
     try {
+      const uploadedImageUrl = await uploadImage();
+      if (imageFile && !uploadedImageUrl) {
+        setLoading(false);
+        return;
+      }
       await apiRequest('POST', '/api/recipes', {
         name: formData.name,
         description: formData.description,
@@ -172,6 +229,7 @@ export default function RecipeNew() {
         macroType: formData.macroType,
         foodGroupIds: formData.foodGroupIds,
         contraindicatedConditionIds: formData.contraindicatedConditionIds,
+        image: uploadedImageUrl || undefined,
         tags: formData.tags,
         micronutrients: Object.fromEntries(
           Object.entries(formData.micronutrients).filter(([, v]) => v !== undefined && v !== '' && !isNaN(Number(v))).map(([k, v]) => [k, Number(v)])
@@ -328,6 +386,82 @@ export default function RecipeNew() {
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">Las recetas sin país se muestran a todos los usuarios.</p>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <Label className="flex items-center gap-2">
+                <ImageIcon size={16} /> Imagen
+              </Label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleFileSelect}
+                className="hidden"
+                data-testid="input-image-file"
+              />
+              {imagePreview ? (
+                <div className="relative h-40 rounded-xl overflow-hidden border border-border">
+                  <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                  <div className="absolute top-2 right-2 flex gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => fileInputRef.current?.click()}
+                      data-testid="button-change-image"
+                    >
+                      Cambiar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={removeImage}
+                      data-testid="button-remove-image"
+                    >
+                      Quitar
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full h-32 rounded-xl border-2 border-dashed border-border hover:border-primary/50 transition-colors flex flex-col items-center justify-center gap-2 text-muted-foreground hover:text-primary"
+                  data-testid="button-upload-image"
+                >
+                  <Upload size={24} />
+                  <span className="text-sm">Subir imagen (max 5 MB)</span>
+                  <span className="text-xs">JPEG, PNG o WebP</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowUrlFallback(!showUrlFallback)}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                data-testid="button-toggle-url-fallback"
+              >
+                <ChevronDown size={12} className={`transition-transform ${showUrlFallback ? 'rotate-180' : ''}`} />
+                URL externa (avanzado)
+              </button>
+              {showUrlFallback && (
+                <Input
+                  value={imageUrl}
+                  onChange={e => {
+                    setImageUrl(e.target.value);
+                    if (e.target.value) {
+                      setImageFile(null);
+                      setImagePreview(e.target.value);
+                    }
+                  }}
+                  placeholder="https://..."
+                  className="bg-card border-border text-sm"
+                  data-testid="input-image-url"
+                />
+              )}
             </div>
           </CardContent>
         </Card>
@@ -719,11 +853,13 @@ export default function RecipeNew() {
 
         <Button 
           type="submit" 
-          disabled={loading}
+          disabled={loading || uploading}
           className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
           data-testid="btn-save-recipe"
         >
-          {loading ? (
+          {uploading ? (
+            <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Subiendo imagen...</>
+          ) : loading ? (
             <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
           ) : (
             <><Save className="mr-2 h-5 w-5" /> Guardar Receta</>

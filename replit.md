@@ -4,9 +4,9 @@
 Wizfood is a full-stack nutrition management application designed for both B2C (patients) and B2B (nutritionists) users. It aims to revolutionize how individuals manage their dietary health and how nutrition professionals deliver personalized care. The platform provides comprehensive tools for meal planning, progress tracking, and gamified engagement, empowering users to achieve their health goals. For nutritionists, it offers advanced client management features, plan templating, and risk assessment to streamline their practice.
 
 ## User Preferences
-- Dark theme with neon lime (#a3e635) primary and violet (#a855f7) secondary
+- Dark premium theme with soft green (#4ade80) primary, no neon glow effects
 - Plus Jakarta Sans typography
-- Glass-morphism card effects
+- Clean card borders (bg-card border-border), no glass-morphism
 - Bottom navigation (role-specific tabs)
 - Large rounded borders (1rem)
 - Spanish language UI
@@ -18,7 +18,7 @@ The application is built as a full-stack solution. The frontend is developed wit
 - **User Management:** Supports B2C and B2B roles with JWT authentication (register, login, password reset).
 - **Profile Management:** Users can track body composition (fat mass, muscle mass, waist, hip measurements) and cultural/regional preferences.
 - **Meal Planning:** Dynamic plan generation considering user preferences, conditions, and cultural tags. Includes prescribed grams system, local portion units, and country-specific ingredient aliases.
-- **Recipe Management:** Recipes include detailed nutritional information (macros and 20 micronutrients), steps, preparation time, difficulty, batch cooking notes, and pathology checks. CSV import functionality is available for B2B users.
+- **Recipe Management:** Recipes include detailed nutritional information (macros and 20 micronutrients), steps, preparation time, difficulty, batch cooking notes, and pathology checks. CSV import and image upload (multer, max 5MB, JPEG/PNG/WebP) functionality available for B2B users. Images stored in /public/uploads/recipes/ and served via /uploads/ static route.
 - **Meal Tracking & Interaction:** An interactive meal bottom sheet allows for completion toggling, gram adjustments, feedback (like/dislike), and smart meal substitution based on user profiles and availability. Includes voice recognition for logging.
 - **Progress Tracking:** Check-ins system for body evolution tracking with CRUD operations and visual charts. "Today" dashboard for B2C users shows daily meals, macro targets, water tracking, compliance, and cycle-aware tips. "Insights" page provides weekly compliance, calorie vs. target charts, and macro breakdowns.
 - **Gamification:** Integrated XP and leveling system, streak tracking, and achievement badges for B2C users. B2B users can construct and assign custom challenges with various rule types.
@@ -43,4 +43,5 @@ The application is built as a full-stack solution. The frontend is developed wit
 - Express.js (Backend Framework)
 - JWT (JSON Web Tokens for Authentication)
 - papaparse (CSV parsing for recipe import)
+- multer (File upload middleware for recipe images)
 - Recharts (Charting library for progress visualization)

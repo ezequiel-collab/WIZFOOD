@@ -1,10 +1,38 @@
 import type { Express } from "express";
 import { type Server } from "http";
 import crypto from "crypto";
+import path from "path";
+import fs from "fs";
+import multer from "multer";
 import { authMiddleware, requireRole, hashPassword, comparePassword, generateToken, type AuthRequest } from "./auth";
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
+
+const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+const recipeImageUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, uploadsDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+      const safeName = `recipe_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+      cb(null, safeName);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Formato no permitido. Usa JPEG, PNG o WebP.'));
+    }
+  },
+});
 
 function getCulturalExclusions(profile: any): { tag: string; reason: string }[] {
   const exclusions: { tag: string; reason: string }[] = [];
@@ -274,6 +302,26 @@ export async function registerRoutes(
 
   app.get("/api/conditions", async (_req, res) => {
     res.json(await store.getAllConditions());
+  });
+
+  // ════════════════════════════════════════════
+  // ════════════════════════════════════════════
+  // UPLOADS
+  // ════════════════════════════════════════════
+  app.post("/api/uploads/recipe-image", authMiddleware, requireRole("B2B"), (req: AuthRequest, res) => {
+    recipeImageUpload.single('file')(req, res, (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
+        }
+        return res.status(400).json({ message: err.message || 'Error al subir imagen.' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: 'No se recibió ningún archivo.' });
+      }
+      const url = `/uploads/recipes/${req.file.filename}`;
+      res.json({ url });
+    });
   });
 
   // ════════════════════════════════════════════
