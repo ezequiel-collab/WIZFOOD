@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, jsonb, timestamp, boolean, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, jsonb, timestamp, boolean, real, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -978,6 +978,32 @@ export function getLevelForXp(xp: number): { level: number; currentXp: number; n
   const progress = nextThreshold > currentThreshold ? ((xp - currentThreshold) / (nextThreshold - currentThreshold)) * 100 : 100;
   return { level, currentXp: xp, nextThreshold, progress };
 }
+
+// ─── TASK EVENTS (nutritionist scheduled tasks) ───
+export const TASK_EVENT_TYPES = ["FOLLOW_UP", "CALL", "ADJUSTMENT"] as const;
+export type TaskEventType = (typeof TASK_EVENT_TYPES)[number];
+
+export const TASK_EVENT_STATUSES = ["SCHEDULED", "DONE", "CANCELLED"] as const;
+export type TaskEventStatus = (typeof TASK_EVENT_STATUSES)[number];
+
+export const taskEvents = pgTable("task_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  clientId: varchar("client_id").notNull(),
+  nutritionistId: varchar("nutritionist_id").notNull(),
+  type: text("type").notNull().$type<TaskEventType>(),
+  status: text("status").notNull().default("SCHEDULED").$type<TaskEventStatus>(),
+  scheduledAt: timestamp("scheduled_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  notes: text("notes"),
+}, (table) => [
+  index("idx_task_events_nutritionist_scheduled").on(table.nutritionistId, table.scheduledAt),
+  index("idx_task_events_nutritionist_status").on(table.nutritionistId, table.status),
+]);
+
+export const insertTaskEventSchema = createInsertSchema(taskEvents).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertTaskEvent = z.infer<typeof insertTaskEventSchema>;
+export type TaskEvent = typeof taskEvents.$inferSelect;
 
 export const ACHIEVEMENT_CATALOG = [
   { key: "streak_7", name: "7 días seguidos", description: "Completa todas las comidas 7 días consecutivos", icon: "flame", category: "streak", threshold: 7, xpReward: 100 },

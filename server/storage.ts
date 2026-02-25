@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { eq, and, inArray, not, desc } from "drizzle-orm";
+import { eq, and, inArray, not, desc, gte, lte } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
@@ -7,6 +7,7 @@ import {
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
   planTemplates, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
+  taskEvents,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
@@ -24,6 +25,7 @@ import {
   type ChallengeAssignment, type InsertChallengeAssignment,
   type ReviewTask, type InsertReviewTask,
   type AppConfig, DEFAULT_UNVERIFIED_ACCESS_HOURS,
+  type TaskEvent, type InsertTaskEvent, type TaskEventType, type TaskEventStatus,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -852,4 +854,56 @@ export async function setConfigValue(key: string, value: string): Promise<void> 
 export async function getUnverifiedAccessHours(): Promise<number> {
   const val = await getConfigValue("unverifiedAccessHours");
   return val ? parseInt(val, 10) : DEFAULT_UNVERIFIED_ACCESS_HOURS;
+}
+
+// ─── TASK EVENTS ───
+export async function createTaskEvent(data: {
+  clientId: string;
+  nutritionistId: string;
+  type: TaskEventType;
+  scheduledAt: Date;
+  notes?: string | null;
+}): Promise<TaskEvent> {
+  const [event] = await db.insert(taskEvents).values({
+    clientId: data.clientId,
+    nutritionistId: data.nutritionistId,
+    type: data.type,
+    status: "SCHEDULED",
+    scheduledAt: data.scheduledAt,
+    notes: data.notes ?? null,
+  }).returning();
+  return event;
+}
+
+export async function listTaskEvents(params: {
+  nutritionistId: string;
+  from: Date;
+  to: Date;
+  status?: TaskEventStatus;
+  type?: TaskEventType;
+  clientId?: string;
+}): Promise<TaskEvent[]> {
+  const conditions: any[] = [
+    eq(taskEvents.nutritionistId, params.nutritionistId),
+    gte(taskEvents.scheduledAt, params.from),
+    lte(taskEvents.scheduledAt, params.to),
+  ];
+  if (params.status) conditions.push(eq(taskEvents.status, params.status));
+  if (params.type) conditions.push(eq(taskEvents.type, params.type));
+  if (params.clientId) conditions.push(eq(taskEvents.clientId, params.clientId));
+
+  return db.select().from(taskEvents)
+    .where(and(...conditions))
+    .orderBy(taskEvents.scheduledAt);
+}
+
+export async function updateTaskEvent(
+  id: string,
+  data: { scheduledAt?: Date; status?: TaskEventStatus; notes?: string | null },
+): Promise<TaskEvent | undefined> {
+  const [event] = await db.update(taskEvents).set({
+    ...data,
+    updatedAt: new Date(),
+  }).where(eq(taskEvents.id, id)).returning();
+  return event;
 }
