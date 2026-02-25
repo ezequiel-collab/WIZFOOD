@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2 } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
@@ -95,13 +95,24 @@ export default function RecipesPage() {
           <p className="text-muted-foreground">Base de datos nutricional</p>
         </div>
         {user?.role === 'B2B' && (
-          <Button 
-            size="sm" 
-            className="rounded-full bg-primary text-primary-foreground neon-glow"
-            onClick={() => setLocation('/recipes/new')}
-          >
-            <Plus size={16} className="mr-1" /> Nueva
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full border-zinc-700"
+              onClick={() => setLocation('/recipes/import')}
+              data-testid="button-import-csv"
+            >
+              <Upload size={16} className="mr-1" /> CSV
+            </Button>
+            <Button 
+              size="sm" 
+              className="rounded-full bg-primary text-primary-foreground neon-glow"
+              onClick={() => setLocation('/recipes/new')}
+            >
+              <Plus size={16} className="mr-1" /> Nueva
+            </Button>
+          </div>
         )}
       </div>
 

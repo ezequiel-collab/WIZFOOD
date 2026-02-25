@@ -1,0 +1,371 @@
+import { useState, useRef } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { useLocation } from 'wouter';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Upload, FileText, CheckCircle2, AlertTriangle, XCircle, ArrowLeft, Loader2, Download } from 'lucide-react';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+import { COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
+
+interface RowResult {
+  rowNumber: number;
+  title: string;
+  mealSlot: string | null;
+  warnings: string[];
+  errors: string[];
+  nutritionIncomplete: boolean;
+  microsIncomplete: boolean;
+}
+
+interface PreviewResult {
+  rows: RowResult[];
+  globalWarnings: string[];
+  globalErrors: string[];
+  totalRecipes: number;
+  validRecipes: number;
+}
+
+interface CommitResult {
+  imported: number;
+  total: number;
+  created: { rowNumber: number; title: string; id: string }[];
+  errors: string[];
+  warnings: string[];
+}
+
+const MEAL_SLOT_LABELS: Record<string, string> = {
+  desayuno: 'Desayuno',
+  almuerzo: 'Almuerzo',
+  cena: 'Cena',
+  merienda: 'Merienda',
+};
+
+const MEAL_SLOT_COLORS: Record<string, string> = {
+  desayuno: 'bg-amber-500/20 text-amber-400',
+  almuerzo: 'bg-blue-500/20 text-blue-400',
+  cena: 'bg-purple-500/20 text-purple-400',
+  merienda: 'bg-green-500/20 text-green-400',
+};
+
+export default function RecipeImportPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [country, setCountry] = useState('MX');
+  const [csvText, setCsvText] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [commitResult, setCommitResult] = useState<CommitResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [committing, setCommitting] = useState(false);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    setPreview(null);
+    setCommitResult(null);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      setCsvText(text);
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  const handlePreview = async () => {
+    if (!csvText.trim()) {
+      toast({ title: 'Error', description: 'Seleccioná un archivo CSV primero', variant: 'destructive' });
+      return;
+    }
+    setLoading(true);
+    setPreview(null);
+    setCommitResult(null);
+    try {
+      const res = await apiRequest('POST', '/api/recipes/import-csv/preview', { csvText, country });
+      const data: PreviewResult = await res.json();
+      setPreview(data);
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message || 'Error al previsualizar', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCommit = async () => {
+    if (!csvText.trim()) return;
+    setCommitting(true);
+    try {
+      const res = await apiRequest('POST', '/api/recipes/import-csv/commit', { csvText, country });
+      const data: CommitResult = await res.json();
+      setCommitResult(data);
+      toast({ title: 'Importación completa', description: `${data.imported} de ${data.total} recetas importadas` });
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message || 'Error al importar', variant: 'destructive' });
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const handleReset = () => {
+    setCsvText('');
+    setFileName('');
+    setPreview(null);
+    setCommitResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  if (user?.role !== 'B2B') {
+    return (
+      <div className="p-6 text-center text-zinc-400">
+        Solo disponible para nutricionistas (B2B).
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-950 pb-24">
+      <div className="p-4 space-y-4">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={() => setLocation('/recipes')} data-testid="button-back">
+            <ArrowLeft className="w-5 h-5" />
+          </Button>
+          <h1 className="text-xl font-bold text-white">Importar Recetas CSV</h1>
+        </div>
+
+        <Card className="bg-zinc-900/60 border-zinc-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base text-white">1. Configurar país</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Select value={country} onValueChange={setCountry} data-testid="select-country">
+              <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white" data-testid="select-country-trigger">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COUNTRY_OPTIONS.map((c) => (
+                  <SelectItem key={c.code} value={c.code}>
+                    {c.flag} {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-zinc-900/60 border-zinc-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base text-white">2. Seleccionar archivo CSV</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleFileSelect}
+              className="hidden"
+              data-testid="input-csv-file"
+            />
+            <Button
+              variant="outline"
+              className="w-full border-dashed border-zinc-700 bg-zinc-800/50 text-zinc-300 hover:bg-zinc-800 h-24 flex flex-col gap-2"
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="button-select-file"
+            >
+              <Upload className="w-6 h-6" />
+              {fileName ? (
+                <span className="text-sm">{fileName}</span>
+              ) : (
+                <span className="text-sm">Seleccionar archivo .csv</span>
+              )}
+            </Button>
+
+            {csvText && (
+              <div className="flex items-center gap-2 text-xs text-zinc-400">
+                <FileText className="w-4 h-4" />
+                <span>{csvText.split('\n').length - 1} filas detectadas</span>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {csvText && !commitResult && (
+          <div className="flex gap-2">
+            <Button
+              onClick={handlePreview}
+              disabled={loading}
+              className="flex-1 bg-lime-400 text-black font-semibold hover:bg-lime-300"
+              data-testid="button-preview"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Previsualizar
+            </Button>
+            <Button variant="outline" onClick={handleReset} className="border-zinc-700" data-testid="button-reset">
+              Limpiar
+            </Button>
+          </div>
+        )}
+
+        {preview && !commitResult && (
+          <>
+            <Card className="bg-zinc-900/60 border-zinc-800">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base text-white">
+                  3. Preview — {preview.validRecipes}/{preview.totalRecipes} recetas válidas
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {preview.globalWarnings.length > 0 && (
+                  <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 space-y-1">
+                    {preview.globalWarnings.map((w, i) => (
+                      <div key={i} className="flex items-start gap-2 text-xs text-amber-400">
+                        <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+                        <span>{w}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {preview.globalErrors.length > 0 && (
+                  <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1">
+                    {preview.globalErrors.map((e, i) => (
+                      <div key={i} className="flex items-start gap-2 text-xs text-red-400">
+                        <XCircle className="w-3 h-3 mt-0.5 shrink-0" />
+                        <span>{e}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {preview.rows.map((row) => (
+                  <div
+                    key={row.rowNumber}
+                    className="bg-zinc-800/60 border border-zinc-700 rounded-lg p-3 space-y-2"
+                    data-testid={`preview-row-${row.rowNumber}`}
+                  >
+                    <div className="flex items-center gap-2 justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-zinc-500">#{row.rowNumber}</span>
+                        <span className="text-sm font-medium text-white">{row.title}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {row.mealSlot && (
+                          <Badge className={`text-[10px] ${MEAL_SLOT_COLORS[row.mealSlot] || 'bg-zinc-700 text-zinc-300'}`}>
+                            {MEAL_SLOT_LABELS[row.mealSlot] || row.mealSlot}
+                          </Badge>
+                        )}
+                        {row.nutritionIncomplete && (
+                          <Badge className="text-[10px] bg-red-500/20 text-red-400">
+                            Macros incompletos
+                          </Badge>
+                        )}
+                        {row.microsIncomplete && (
+                          <Badge className="text-[10px] bg-amber-500/20 text-amber-400">
+                            Micros incompletos
+                          </Badge>
+                        )}
+                        {!row.nutritionIncomplete && !row.microsIncomplete && row.errors.length === 0 && (
+                          <CheckCircle2 className="w-4 h-4 text-lime-400" />
+                        )}
+                      </div>
+                    </div>
+
+                    {row.warnings.length > 0 && (
+                      <div className="space-y-0.5">
+                        {row.warnings.map((w, i) => (
+                          <div key={i} className="text-[11px] text-amber-400/80 flex items-start gap-1">
+                            <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+                            <span>{w}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {row.errors.length > 0 && (
+                      <div className="space-y-0.5">
+                        {row.errors.map((e, i) => (
+                          <div key={i} className="text-[11px] text-red-400 flex items-start gap-1">
+                            <XCircle className="w-3 h-3 mt-0.5 shrink-0" />
+                            <span>{e}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Button
+              onClick={handleCommit}
+              disabled={committing || preview.validRecipes === 0}
+              className="w-full bg-lime-400 text-black font-semibold hover:bg-lime-300 h-12"
+              data-testid="button-commit-import"
+            >
+              {committing ? (
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+              ) : (
+                <Download className="w-4 h-4 mr-2" />
+              )}
+              Importar {preview.validRecipes} recetas
+            </Button>
+          </>
+        )}
+
+        {commitResult && (
+          <Card className="bg-zinc-900/60 border-zinc-800">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base text-white flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-lime-400" />
+                Importación completada
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="text-sm text-zinc-300">
+                {commitResult.imported} de {commitResult.total} recetas importadas exitosamente al país {getCountryFlag(country)} {country}.
+              </div>
+
+              {commitResult.created.map((c) => (
+                <div key={c.id} className="flex items-center gap-2 text-xs text-lime-400">
+                  <CheckCircle2 className="w-3 h-3" />
+                  <span>#{c.rowNumber} {c.title}</span>
+                </div>
+              ))}
+
+              {commitResult.errors.length > 0 && (
+                <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1">
+                  {commitResult.errors.map((e, i) => (
+                    <div key={i} className="text-[11px] text-red-400">{e}</div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-2">
+                <Button
+                  onClick={() => setLocation('/recipes')}
+                  className="flex-1 bg-lime-400 text-black font-semibold hover:bg-lime-300"
+                  data-testid="button-go-recipes"
+                >
+                  Ver recetas
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={handleReset}
+                  className="border-zinc-700"
+                  data-testid="button-import-more"
+                >
+                  Importar más
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

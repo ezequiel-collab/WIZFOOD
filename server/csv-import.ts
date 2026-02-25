@@ -1,0 +1,434 @@
+import Papa from "papaparse";
+import type {
+  RecipeTags,
+  RecipeMicronutrients,
+  RecipeIngredient,
+  RecipePathologyChecks,
+  RecipeLocalReplacement,
+  MealSlot,
+  DifficultyLevel,
+} from "@shared/schema";
+
+export interface CsvRowResult {
+  rowNumber: number;
+  title: string;
+  mealSlot: MealSlot | null;
+  warnings: string[];
+  errors: string[];
+  nutritionIncomplete: boolean;
+  microsIncomplete: boolean;
+  recipe: ParsedRecipe | null;
+}
+
+export interface ParsedRecipe {
+  name: string;
+  description: string;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  macroType: string;
+  ingredients: RecipeIngredient[];
+  tags: RecipeTags;
+  micronutrients: RecipeMicronutrients;
+  pathologyChecks: RecipePathologyChecks;
+  steps: string[];
+  prepTimeMin: number | null;
+  difficulty: DifficultyLevel | null;
+  batchCookingNotes: string;
+  localReplacements: RecipeLocalReplacement[];
+  mealSlot: MealSlot | null;
+  country: string;
+  servingGrams: number;
+  nutriSource: string;
+  dataComplete: boolean;
+}
+
+export interface CsvImportResult {
+  rows: CsvRowResult[];
+  globalWarnings: string[];
+  globalErrors: string[];
+  totalRecipes: number;
+  validRecipes: number;
+}
+
+function normalizeHeader(h: string): string {
+  let s = h.toLowerCase().trim();
+  s = s.replace(/\s+/g, " ");
+  s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  s = s.replace(/[^a-z0-9]/g, "_");
+  s = s.replace(/_+/g, "_").replace(/^_|_$/g, "");
+  return s;
+}
+
+const HEADER_ALIASES: Record<string, string> = {
+  es_peseado: "es_pescado",
+  calorias: "kcal",
+  calorias_kcal: "kcal",
+};
+
+function resolveHeader(normalized: string): string {
+  return HEADER_ALIASES[normalized] || normalized;
+}
+
+function parseNumber(val: string | undefined | null): { value: number; empty: boolean } {
+  if (val === undefined || val === null || val.toString().trim() === "") {
+    return { value: 0, empty: true };
+  }
+  const cleaned = val.toString().trim().replace(",", ".");
+  const n = parseFloat(cleaned);
+  if (isNaN(n)) return { value: 0, empty: true };
+  return { value: Math.round(n * 100) / 100, empty: false };
+}
+
+function parseBool(val: string | undefined | null): boolean {
+  if (val === undefined || val === null) return false;
+  const s = val.toString().trim().toLowerCase();
+  return ["true", "1", "si", "sí", "s", "y", "yes"].includes(s);
+}
+
+function parseMealSlot(tipo: string): MealSlot | null {
+  const t = tipo.trim().toLowerCase();
+  if (t === "desayuno") return "desayuno";
+  if (t === "merienda") return "merienda";
+  if (t.startsWith("almuerzo")) return "almuerzo";
+  if (t.startsWith("cena")) return "cena";
+  return null;
+}
+
+function parseDifficulty(val: string | undefined): DifficultyLevel | null {
+  if (!val) return null;
+  const s = val.trim().toLowerCase();
+  if (s === "muy baja" || s === "baja" || s === "facil" || s === "fácil") return "fácil";
+  if (s === "media" || s === "moderada") return "media";
+  if (s === "alta" || s === "difícil" || s === "dificil" || s === "muy alta") return "difícil";
+  return "media";
+}
+
+function parsePrepTime(val: string | undefined): number | null {
+  if (!val) return null;
+  const m = val.match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : null;
+}
+
+function parseSteps(val: string | undefined): string[] {
+  if (!val || !val.trim()) return [];
+  if (/\d+\.\s+/.test(val)) {
+    return val
+      .split(/\s*\d+\.\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  if (val.includes("\n")) {
+    return val.split("\n").map((s) => s.trim()).filter(Boolean);
+  }
+  return [val.trim()];
+}
+
+const FOOD_GROUP_MAP: Record<string, string> = {
+  proteinas: "Proteínas Magras",
+  "proteinas magras": "Proteínas Magras",
+  proteina: "Proteínas Magras",
+  carbohidratos: "Carbohidratos Complejos",
+  "carbohidratos complejos": "Carbohidratos Complejos",
+  carbs: "Carbohidratos Complejos",
+  grasas: "Grasas Saludables",
+  "grasas saludables": "Grasas Saludables",
+  verduras: "Verduras Fibrosas",
+  "verduras fibrosas": "Verduras Fibrosas",
+  vegetales: "Verduras Fibrosas",
+  lacteos: "Lácteos",
+  frutas: "Frutas",
+  fruta: "Frutas",
+};
+
+function normalizeFoodGroupKey(s: string): string {
+  return s
+    .toLowerCase()
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function parseIngredients(raw: string | undefined, warnings: string[]): RecipeIngredient[] {
+  if (!raw || !raw.trim()) return [];
+  const lines = raw.split(/[;\n]/).map((l) => l.trim()).filter(Boolean);
+  const result: RecipeIngredient[] = [];
+
+  for (const line of lines) {
+    const groupMatch = line.match(/\(([^)]+)\)\s*$/);
+    let foodGroup: RecipeIngredient["foodGroup"] = undefined;
+    let namePart = line;
+
+    if (groupMatch) {
+      namePart = line.replace(groupMatch[0], "").trim();
+      const normalizedGroup = normalizeFoodGroupKey(groupMatch[1]);
+      const mapped = FOOD_GROUP_MAP[normalizedGroup];
+      if (mapped) {
+        foodGroup = mapped as RecipeIngredient["foodGroup"];
+      } else {
+        warnings.push(`Grupo de alimento no reconocido: "${groupMatch[1]}" en "${line}"`);
+      }
+    }
+
+    const UNITS = "g|ml|kg|l|u|un|unidad|unidades|taza|tazas|cucharada|cucharadas|cucharadita|cucharaditas|cdas?|cdta|pizca|pizcas|rebanada|rebanadas|diente|dientes|hoja|hojas|ramita|ramitas|trozo|trozos|rodaja|rodajas";
+    const dashMatch = namePart.match(new RegExp(`^(.+?)\\s*[-–]\\s*(\\d+(?:[.,]\\d+)?)\\s*(${UNITS})\\b`, "i"));
+    if (dashMatch) {
+      result.push({
+        name: dashMatch[1].trim(),
+        quantity: parseFloat(dashMatch[2].replace(",", ".")),
+        unit: dashMatch[3].toLowerCase(),
+        foodGroup,
+      });
+    } else {
+      const qtyFirst = namePart.match(new RegExp(`^(\\d+(?:[.,]\\d+)?|[½¼¾⅓⅔])\\s*(${UNITS})\\s+(?:de\\s+)?(.+)`, "i"));
+      if (qtyFirst) {
+        const rawQty = qtyFirst[1];
+        const qty = rawQty === "½" ? 0.5 : rawQty === "¼" ? 0.25 : rawQty === "¾" ? 0.75 :
+                    rawQty === "⅓" ? 0.33 : rawQty === "⅔" ? 0.67 : parseFloat(rawQty.replace(",", "."));
+        result.push({
+          name: qtyFirst[3].trim(),
+          quantity: qty,
+          unit: qtyFirst[2].toLowerCase(),
+          foodGroup,
+        });
+      } else {
+        const simpleG = namePart.match(new RegExp(`(\\d+(?:[.,]\\d+)?)\\s*(${UNITS})\\s+(.+)`, "i"));
+        if (simpleG) {
+          result.push({
+            name: simpleG[3].trim(),
+            quantity: parseFloat(simpleG[1].replace(",", ".")),
+            unit: simpleG[2].toLowerCase(),
+            foodGroup,
+          });
+        } else {
+          result.push({
+            name: namePart.trim(),
+            quantity: 0,
+            unit: "u",
+            foodGroup,
+          });
+          if (!groupMatch) {
+            warnings.push(`Ingrediente sin cantidad/unidad reconocida: "${line}"`);
+          }
+        }
+      }
+    }
+  }
+  return result;
+}
+
+function parseLocalReplacements(val: string | undefined, country: string): RecipeLocalReplacement[] {
+  if (!val || !val.trim()) return [];
+  const parts = val.split(/[;\n]|(?:\.\s+)/).map((s) => s.trim()).filter(Boolean);
+  return parts.map((p) => {
+    const arrowMatch = p.match(/(.+?)\s*(?:→|->|=>|por)\s+(.+)/i);
+    if (arrowMatch) {
+      return { ingredient: arrowMatch[1].trim(), replacement: arrowMatch[2].trim(), country };
+    }
+    return { ingredient: p, replacement: p, country };
+  });
+}
+
+export function parseCsvBatch(csvText: string, country: string): CsvImportResult {
+  const globalWarnings: string[] = [];
+  const globalErrors: string[] = [];
+
+  const parsed = Papa.parse(csvText, {
+    header: true,
+    skipEmptyLines: true,
+    transformHeader: (h: string) => {
+      const norm = normalizeHeader(h);
+      return resolveHeader(norm);
+    },
+  });
+
+  if (parsed.errors.length > 0) {
+    for (const e of parsed.errors) {
+      globalErrors.push(`CSV parse error row ${e.row}: ${e.message}`);
+    }
+  }
+
+  const data = parsed.data as Record<string, string>[];
+
+  if (data.length !== 8) {
+    globalWarnings.push(`Se esperaban exactamente 8 filas, se encontraron ${data.length}.`);
+  }
+
+  const slotCounts: Record<string, number> = { desayuno: 0, merienda: 0, almuerzo: 0, cena: 0 };
+
+  const rows: CsvRowResult[] = data.map((row, idx) => {
+    const warnings: string[] = [];
+    const errors: string[] = [];
+    let nutritionIncomplete = false;
+    let microsIncomplete = false;
+
+    const keys = Object.keys(row);
+    const get = (pattern: string): string | undefined => {
+      let found = keys.find((k) => k === pattern);
+      if (!found) {
+        found = keys.find((k) => {
+          const nk = resolveHeader(normalizeHeader(k));
+          return nk === pattern;
+        });
+      }
+      if (!found) {
+        found = keys.find((k) => k.startsWith(pattern) || k.endsWith(pattern));
+      }
+      return found ? row[found]?.toString() : undefined;
+    };
+
+    const title = get("nombre")?.trim() || `Receta Fila ${idx + 1}`;
+    const tipo = get("tipo") || "";
+    const mealSlot = parseMealSlot(tipo);
+
+    if (!mealSlot) {
+      warnings.push(`Tipo "${tipo}" no reconocido como slot de comida`);
+    } else {
+      slotCounts[mealSlot] = (slotCounts[mealSlot] || 0) + 1;
+    }
+
+    const kcalR = parseNumber(get("kcal"));
+    const protR = parseNumber(get("proteina_g"));
+    const carbsR = parseNumber(get("carbos_g"));
+    const fatR = parseNumber(get("grasas_g"));
+    const fiberR = parseNumber(get("fibra_g"));
+
+    if (kcalR.empty || protR.empty || carbsR.empty || fatR.empty || fiberR.empty) {
+      nutritionIncomplete = true;
+      const missing: string[] = [];
+      if (kcalR.empty) missing.push("Kcal");
+      if (protR.empty) missing.push("Proteína");
+      if (carbsR.empty) missing.push("Carbos");
+      if (fatR.empty) missing.push("Grasas");
+      if (fiberR.empty) missing.push("Fibra");
+      warnings.push(`Macros faltantes: ${missing.join(", ")}`);
+    }
+
+    const microFields: { csvKey: string; schemaKey: keyof RecipeMicronutrients }[] = [
+      { csvKey: "hierro_mg", schemaKey: "iron" },
+      { csvKey: "calcio_mg", schemaKey: "calcium" },
+      { csvKey: "potasio_mg", schemaKey: "potassium" },
+      { csvKey: "magnesio_mg", schemaKey: "magnesium" },
+      { csvKey: "zinc_mg", schemaKey: "zinc" },
+      { csvKey: "sodio_mg", schemaKey: "sodium" },
+      { csvKey: "vit_a_ui", schemaKey: "vitA" },
+      { csvKey: "vit_c_mg", schemaKey: "vitC" },
+      { csvKey: "vit_d_mcg", schemaKey: "vitD" },
+      { csvKey: "vit_e_mg", schemaKey: "vitE" },
+      { csvKey: "vit_k_mcg", schemaKey: "vitK" },
+      { csvKey: "b1_mg", schemaKey: "vitB1" },
+      { csvKey: "b2_mg", schemaKey: "vitB2" },
+      { csvKey: "b3_mg", schemaKey: "vitB3" },
+      { csvKey: "b6_mg", schemaKey: "vitB6" },
+      { csvKey: "b12_mcg", schemaKey: "vitB12" },
+      { csvKey: "folato_mcg", schemaKey: "folate" },
+      { csvKey: "omega_3_g", schemaKey: "omega3" },
+      { csvKey: "colesterol_mg", schemaKey: "cholesterol" },
+    ];
+
+    const micros: RecipeMicronutrients = { fiber: fiberR.value };
+    const missingMicros: string[] = [];
+    for (const mf of microFields) {
+      const r = parseNumber(get(mf.csvKey));
+      micros[mf.schemaKey] = r.value;
+      if (r.empty) missingMicros.push(mf.csvKey);
+    }
+    if (missingMicros.length > 0) {
+      microsIncomplete = true;
+      warnings.push(`Micros faltantes (se asignó 0): ${missingMicros.length} campos`);
+    }
+
+    const tags: RecipeTags = {
+      glutenFree: parseBool(get("sin_gluten")),
+      lactoseFree: parseBool(get("sin_lactosa")),
+      isFish: parseBool(get("es_pescado")),
+      isSeafood: parseBool(get("es_marisco")),
+      notForDiverticulosis: parseBool(get("no_apto_diverticulos")),
+      pork: parseBool(get("contiene_cerdo")),
+      isPollo: parseBool(get("es_pollo")),
+      redMeat: parseBool(get("carne_roja")),
+      legumes: parseBool(get("legumbres")),
+      spicy: parseBool(get("picante")),
+      isKosher: parseBool(get("es_kosher")),
+    };
+
+    const pathologyChecks: RecipePathologyChecks = {
+      notForDiabetes2: parseBool(get("no_apta_para_diabetes_tipo2")),
+      notForHypertension: parseBool(get("no_apta_para_hipertension")),
+      notForCeliac: parseBool(get("no_apta_para_celiaquia")),
+      notForLactoseIntolerance: parseBool(get("no_apta_para_intolerancia_lactosa")),
+      notForGout: parseBool(get("no_apta_para_hiperuricemia_gota")),
+    };
+
+    const ingredientsRaw = get("ingredientes_grupo") || get("ingredientes");
+    const ingredients = parseIngredients(ingredientsRaw, warnings);
+    const steps = parseSteps(get("pasos"));
+    const prepTimeMin = parsePrepTime(get("tiempo"));
+    const difficulty = parseDifficulty(get("dificultad"));
+    const batchCookingNotes = get("batch_cooking")?.trim() || "";
+    const localReplacements = parseLocalReplacements(get("reemplazos"), country);
+
+    const macroType = determineMacroType(protR.value, carbsR.value, fatR.value);
+
+    const recipe: ParsedRecipe = {
+      name: title,
+      description: `Receta importada - ${tipo}`,
+      calories: Math.round(kcalR.value),
+      protein: Math.round(protR.value),
+      carbs: Math.round(carbsR.value),
+      fat: Math.round(fatR.value),
+      macroType,
+      ingredients,
+      tags,
+      micronutrients: micros,
+      pathologyChecks,
+      steps,
+      prepTimeMin,
+      difficulty,
+      batchCookingNotes,
+      localReplacements,
+      mealSlot,
+      country,
+      servingGrams: 100,
+      nutriSource: "CSV Import",
+      dataComplete: !nutritionIncomplete && !microsIncomplete,
+    };
+
+    return {
+      rowNumber: idx + 1,
+      title,
+      mealSlot,
+      warnings,
+      errors,
+      nutritionIncomplete,
+      microsIncomplete,
+      recipe,
+    };
+  });
+
+  if (slotCounts.desayuno !== 1) globalWarnings.push(`Desayunos: ${slotCounts.desayuno} (esperado: 1)`);
+  if (slotCounts.merienda !== 1) globalWarnings.push(`Meriendas: ${slotCounts.merienda} (esperado: 1)`);
+  if (slotCounts.almuerzo !== 3) globalWarnings.push(`Almuerzos: ${slotCounts.almuerzo} (esperado: 3)`);
+  if (slotCounts.cena !== 3) globalWarnings.push(`Cenas: ${slotCounts.cena} (esperado: 3)`);
+
+  return {
+    rows,
+    globalWarnings,
+    globalErrors,
+    totalRecipes: rows.length,
+    validRecipes: rows.filter((r) => r.errors.length === 0).length,
+  };
+}
+
+function determineMacroType(p: number, c: number, f: number): string {
+  const total = p + c + f;
+  if (total === 0) return "BALANCED";
+  const pRatio = p / total;
+  const cRatio = c / total;
+  const fRatio = f / total;
+  if (pRatio > 0.35) return "HIGH_PROTEIN";
+  if (cRatio > 0.55) return "HIGH_CARB";
+  if (fRatio > 0.40) return "HIGH_FAT";
+  return "BALANCED";
+}

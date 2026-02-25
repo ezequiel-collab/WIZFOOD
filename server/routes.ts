@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { authMiddleware, requireRole, hashPassword, comparePassword, generateToken, type AuthRequest } from "./auth";
 import * as store from "./storage";
 import { log } from "./index";
+import { parseCsvBatch } from "./csv-import";
 
 function getCulturalExclusions(profile: any): { tag: string; reason: string }[] {
   const exclusions: { tag: string; reason: string }[] = [];
@@ -349,6 +350,60 @@ export async function registerRoutes(
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: "Error al eliminar receta" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // CSV IMPORT
+  // ════════════════════════════════════════════
+  app.post("/api/recipes/import-csv/preview", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { csvText, country } = req.body;
+      if (!csvText || typeof csvText !== "string") {
+        return res.status(400).json({ message: "csvText es requerido" });
+      }
+      const result = parseCsvBatch(csvText, country || "GLOBAL");
+      res.json(result);
+    } catch (err: any) {
+      log(`CSV preview error: ${err.message}`, "csv-import");
+      res.status(500).json({ message: "Error al parsear CSV" });
+    }
+  });
+
+  app.post("/api/recipes/import-csv/commit", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { csvText, country } = req.body;
+      if (!csvText || typeof csvText !== "string") {
+        return res.status(400).json({ message: "csvText es requerido" });
+      }
+      const result = parseCsvBatch(csvText, country || "GLOBAL");
+      const created: any[] = [];
+      const errors: string[] = [];
+      for (const row of result.rows) {
+        if (row.recipe && row.errors.length === 0) {
+          try {
+            const recipe = await store.createRecipe({
+              ...row.recipe,
+              foodGroupIds: [],
+              contraindicatedConditionIds: [],
+              createdBy: req.userId,
+            });
+            created.push({ rowNumber: row.rowNumber, title: row.title, id: recipe?.id });
+          } catch (err: any) {
+            errors.push(`Fila ${row.rowNumber} (${row.title}): ${err.message}`);
+          }
+        }
+      }
+      res.json({
+        imported: created.length,
+        total: result.totalRecipes,
+        created,
+        errors: [...result.globalErrors, ...errors],
+        warnings: result.globalWarnings,
+      });
+    } catch (err: any) {
+      log(`CSV commit error: ${err.message}`, "csv-import");
+      res.status(500).json({ message: "Error al importar CSV" });
     }
   });
 

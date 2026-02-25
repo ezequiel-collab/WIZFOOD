@@ -1,0 +1,110 @@
+CSV IMPORT: mapeo exacto y tolerante (batch_3_recetas_mexico.csv)
+
+Objetivo:
+- Parsear el CSV con columnas exactamente como el archivo adjunto.
+- Tolerar variantes (mayúsculas/minúsculas, espacios extra, acentos) y el typo: `es_peseado` => `es_pescado`.
+- Micros vacíos => 0 + warning (microsIncomplete=true).
+- Macros vacíos => 0 + warning + nutritionIncomplete=true (no prescribible hasta completar).
+
+1) Normalización de headers
+Implementar normalizeHeader(h):
+- lower()
+- trim()
+- reemplazar espacios múltiples por uno
+- remover acentos (áéíóúüñ -> aeiouun)
+- reemplazar caracteres no alfanuméricos por "_"
+Ej: "Proteína (g)" -> "proteina_g"
+
+Crear alias map:
+- "es_peseado" -> "es_pescado"
+- aceptar "kcal" como "kcal" o "calorias" etc. (ver tabla abajo)
+
+2) Validación de batch
+- El CSV debe tener EXACTAMENTE 8 filas (sin contar header).
+- Validar distribución por Tipo:
+  1 Desayuno, 1 Merienda, 3 Almuerzo (1/2/3), 3 Cena (1/2/3)
+Si no cumple: warning global pero permitir importar (MVP), o bloquear si querés estricto.
+
+3) Mapeo Tipo -> mealSlot
+normalize Tipo (trim/lower):
+- "desayuno" => breakfast
+- "merienda" => snack
+- "almuerzo 1|2|3" => lunch
+- "cena 1|2|3" => dinner
+
+4) Mapeo principal
+- title = Nombre
+- ingredientsRaw = Ingredientes (Grupo) (string)
+- ingredientsParsed = parseIngredients(ingredientsRaw) => array [{name, amount, unit, foodGroup}]
+  FoodGroup permitido EXACTO:
+    "Proteínas Magras" | "Carbohidratos Complejos" | "Grasas Saludables" |
+    "Verduras Fibrosas" | "Lácteos" | "Frutas"
+  Si un item no matchea patrón, guardar name completo y warning.
+
+- steps = Pasos:
+  si contiene "1." "2." -> split por regex /(?:^|\s)\d+\.\s+/
+  si no -> [Pasos]
+- prepTimeMin = parseTiempo(Tiempo): extraer primer número (ej "20 min" => 20)
+- difficulty = Dificultad:
+  mapear "muy baja|baja|media|alta" a enum/string del sistema
+
+- localReplacements = Reemplazos (split por ';' o '\n' o '. ')
+- batchCookingNotes = Batch-cooking
+
+5) Macros por porción (requeridos para prescribir)
+Columnas:
+- Kcal
+- Proteína (g)
+- Carbos (g)
+- Grasas (g)
+- Fibra (g)
+
+parseNumber robusto:
+- aceptar decimal con coma o punto: "12,5" => 12.5
+- si vacío => 0 y warning.
+Si falta cualquiera de los 5 => recipe.nutritionIncomplete=true.
+
+6) Micronutrientes (si vacío => 0 + warning)
+Columnas:
+- Hierro (mg), Calcio (mg), Potasio (mg), Magnesio (mg), Zinc (mg), Sodio (mg)
+- Vit A (UI), Vit C (mg), Vit D (mcg), Vit E (mg), Vit K (mcg)
+- B1 (mg), B2 (mg), B3 (mg), B6 (mg), B12 (mcg), Folato (mcg)
+- Omega-3 (g), Colesterol (mg)
+
+Si cualquiera vacío => set 0 + microsIncomplete=true.
+
+7) Flags (booleans)
+Normalizar booleans: true/false, 1/0, si/no, sí/no, y/n.
+- sin_gluten
+- sin_lactosa
+- es_pescado (aceptar es_peseado)
+- es_marisco
+- no_apto_diverticulos
+- contiene_cerdo
+- es_pollo
+- carne_roja
+- legumbres
+- picante
+- es_kosher
+
+8) Patologías contraindicadas (booleans)
+- no_apta_para_diabetes_tipo2
+- no_apta_para_hipertension
+- no_apta_para_celiaquia
+- no_apta_para_intolerancia_lactosa
+- no_apta_para_hiperuricemia_gota
+
+9) Country
+- El import recibe country (ej: MX) y lo asigna a Recipe.country.
+- IMPORTANTE: permitir MX en recetas aunque el perfil/planes use otra lista.
+
+10) Output de preview/commit
+Por fila devolver:
+{ rowNumber, title, mealSlot, warnings:[...], errors:[...], nutritionIncomplete, microsIncomplete }
+y contadores totales.
+
+Criterio de aceptación:
+- El CSV batch_3_recetas_mexico.csv importa 8 recetas.
+- `es_peseado` se interpreta como `es_pescado`.
+- Micros vacíos => 0 + badge “Micros incompletos”.
+- Macros vacíos => 0 + badge “Macros incompletos (no prescribible)”.
