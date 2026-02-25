@@ -2101,7 +2101,7 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // B2B ALERTS / TRIGGERS
   // ════════════════════════════════════════════
-  app.get("/api/b2b/alerts", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.get("/api/b2b/risk-alerts", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const includeResolved = req.query.resolved === "true";
       const alertsList = await store.getAlertsByCoach(req.userId!, includeResolved);

@@ -46,7 +46,7 @@ export default function B2BAlerts() {
     try {
       const [alertsRes, oldAlertsRes] = await Promise.all([
         apiRequest('GET', '/api/b2b/alerts'),
-        apiRequest('GET', `/api/b2b/alerts?resolved=${showResolved}`).catch(() => null),
+        apiRequest('GET', `/api/b2b/risk-alerts?resolved=${showResolved}`).catch(() => null),
       ]);
       const data = await alertsRes.json();
       setPendingVerifications(data.pendingVerifications || []);
@@ -65,7 +65,10 @@ export default function B2BAlerts() {
   }, [showResolved]);
 
   useEffect(() => {
-    if (user?.role === 'B2B') fetchData();
+    if (user?.role !== 'B2B') return;
+    fetchData();
+    const interval = setInterval(fetchData, 60000);
+    return () => clearInterval(interval);
   }, [user, fetchData]);
 
   const handleVerify = async (clientId: string) => {
