@@ -81,7 +81,7 @@ export default function B2BReports() {
           ) : (
             <div className="space-y-2">
               {clients.map((c: any) => (
-                <Card key={c.id} className="glass-card border-none hover-elevate cursor-pointer" onClick={() => loadReport(c.id)} data-testid={`button-report-${c.id}`}>
+                <Card key={c.id} className="bg-card border border-border hover-elevate cursor-pointer" onClick={() => loadReport(c.id)} data-testid={`button-report-${c.id}`}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold text-sm">
@@ -132,7 +132,7 @@ function ReportView({ report }: { report: any }) {
       </div>
 
       {profile && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4">
             <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Users className="w-4 h-4 text-secondary" /> Perfil</h3>
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -150,7 +150,7 @@ function ReportView({ report }: { report: any }) {
       )}
 
       {planAnalysis && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4">
             <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Calendar className="w-4 h-4 text-primary" /> Plan Actual: {planAnalysis.planName}</h3>
             <div className="grid grid-cols-3 gap-3 text-center mb-4">
@@ -177,7 +177,7 @@ function ReportView({ report }: { report: any }) {
               <div className="flex gap-1">
                 {planAnalysis.dailyData?.map((d: any, i: number) => (
                   <div key={i} className="flex-1 text-center">
-                    <div className="relative h-16 bg-white/5 rounded-lg overflow-hidden mb-1">
+                    <div className="relative h-16 bg-muted/50 rounded-lg overflow-hidden mb-1">
                       <div
                         className="absolute bottom-0 left-0 right-0 bg-primary/30 transition-all"
                         style={{ height: `${d.completionPct}%` }}
@@ -192,7 +192,7 @@ function ReportView({ report }: { report: any }) {
               </div>
             </div>
 
-            <div className="flex justify-between text-xs mt-3 pt-3 border-t border-white/5">
+            <div className="flex justify-between text-xs mt-3 pt-3 border-t border-border">
               <span className="text-muted-foreground">Comidas completadas</span>
               <span className="font-medium">{planAnalysis.completed} / {planAnalysis.totalMeals}</span>
             </div>
@@ -205,7 +205,7 @@ function ReportView({ report }: { report: any }) {
       )}
 
       {weightProgression.length > 0 && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4">
             <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Scale className="w-4 h-4 text-cyan-400" /> Evolución de Peso</h3>
             <div className="grid grid-cols-3 gap-3 text-center mb-3">
@@ -245,14 +245,14 @@ function ReportView({ report }: { report: any }) {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <Card className="glass-card border-none bg-secondary/5">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4 text-center">
             <CheckCircle2 className="w-5 h-5 text-secondary mx-auto mb-1" />
             <div className="text-2xl font-bold text-secondary">{checkInCount}</div>
             <div className="text-[10px] text-muted-foreground">Check-ins</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-primary/5">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4 text-center">
             <Flame className="w-5 h-5 text-primary mx-auto mb-1" />
             <div className="text-2xl font-bold text-primary">{planCount}</div>
@@ -262,7 +262,7 @@ function ReportView({ report }: { report: any }) {
       </div>
 
       {notes?.length > 0 && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4">
             <h3 className="font-semibold text-sm mb-3">Notas del profesional</h3>
             <div className="space-y-2">
@@ -278,7 +278,7 @@ function ReportView({ report }: { report: any }) {
       )}
 
       {alerts?.length > 0 && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4">
             <h3 className="font-semibold text-sm mb-3">Alertas históricas</h3>
             <div className="space-y-1">

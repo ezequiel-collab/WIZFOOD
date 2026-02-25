@@ -88,7 +88,7 @@ export default function SettingsPage() {
 
       <h2 className="text-2xl font-bold tracking-tight">Configuración</h2>
 
-      <Card className="glass-card border-none" data-testid="card-meal-schedule">
+      <Card className="bg-card border border-border" data-testid="card-meal-schedule">
         <CardContent className="p-4 space-y-4">
           <div className="flex items-center gap-2 mb-1">
             <Clock className="w-4 h-4 text-primary" />
@@ -104,7 +104,7 @@ export default function SettingsPage() {
                   type="time"
                   value={entry.time}
                   onChange={(e) => updateScheduleTime(idx, e.target.value)}
-                  className="w-28 bg-white/5 border-white/10 rounded-xl text-center"
+                  className="w-28 bg-muted/50 border-border rounded-xl text-center"
                   data-testid={`input-schedule-${idx}`}
                 />
                 {!['Desayuno', 'Almuerzo', 'Cena'].includes(entry.mealType) && (
@@ -120,7 +120,7 @@ export default function SettingsPage() {
             <Button
               variant="outline"
               size="sm"
-              className="w-full border-white/10 rounded-xl"
+              className="w-full border-border rounded-xl"
               onClick={addScheduleEntry}
               data-testid="button-add-schedule"
             >
@@ -130,7 +130,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none" data-testid="card-water-goal">
+      <Card className="bg-card border border-border" data-testid="card-water-goal">
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center gap-2 mb-1">
             <Droplet className="w-4 h-4 text-cyan-400" />
@@ -140,7 +140,7 @@ export default function SettingsPage() {
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 rounded-xl bg-white/5"
+              className="h-10 w-10 rounded-xl bg-muted/50"
               onClick={() => setWaterGoal(Math.max(1, waterGoal - 1))}
               data-testid="button-water-goal-minus"
             >
@@ -153,7 +153,7 @@ export default function SettingsPage() {
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 rounded-xl bg-white/5"
+              className="h-10 w-10 rounded-xl bg-muted/50"
               onClick={() => setWaterGoal(Math.min(20, waterGoal + 1))}
               data-testid="button-water-goal-plus"
             >
@@ -163,7 +163,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none" data-testid="card-reminders-toggle">
+      <Card className="bg-card border border-border" data-testid="card-reminders-toggle">
         <CardContent className="p-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -176,7 +176,7 @@ export default function SettingsPage() {
             <button
               onClick={() => setEnableReminders(!enableReminders)}
               className={`w-12 h-7 rounded-full transition-all ${
-                enableReminders ? 'bg-primary' : 'bg-white/10'
+                enableReminders ? 'bg-primary' : 'bg-muted'
               }`}
               data-testid="toggle-reminders"
             >

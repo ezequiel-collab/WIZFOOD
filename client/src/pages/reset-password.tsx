@@ -54,7 +54,7 @@ export default function ResetPassword() {
   if (!token) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-        <Card className="glass-card border-none w-full max-w-md">
+        <Card className="bg-card border border-border w-full max-w-md">
           <CardContent className="p-6 text-center space-y-4">
             <p className="text-red-400">Enlace inválido. No se encontró el token de restablecimiento.</p>
             <Button
@@ -74,14 +74,14 @@ export default function ResetPassword() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6 neon-glow">
+          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6">
             <Activity size={32} />
           </div>
           <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nueva contraseña</p>
         </div>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardHeader>
             <CardTitle>
               {success ? 'Contraseña Actualizada' : 'Nueva Contraseña'}
@@ -115,7 +115,7 @@ export default function ResetPassword() {
                   <Input
                     type="password"
                     placeholder="Nueva contraseña"
-                    className="h-14 bg-background/50 border-white/10 rounded-xl"
+                    className="h-14 bg-card border-border rounded-xl"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -125,7 +125,7 @@ export default function ResetPassword() {
                   <Input
                     type="password"
                     placeholder="Confirmar contraseña"
-                    className="h-14 bg-background/50 border-white/10 rounded-xl"
+                    className="h-14 bg-card border-border rounded-xl"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required

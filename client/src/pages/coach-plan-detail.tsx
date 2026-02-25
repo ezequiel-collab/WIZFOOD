@@ -114,7 +114,7 @@ export default function CoachPlanDetail() {
   if (!plan) return (
     <div className="p-6 text-center space-y-4 animate-in fade-in">
       <p className="text-destructive">Plan no encontrado.</p>
-      <Button variant="outline" className="border-white/10" onClick={() => setLocation('/clients')}>Volver</Button>
+      <Button variant="outline" className="border-border" onClick={() => setLocation('/clients')}>Volver</Button>
     </div>
   );
 
@@ -165,7 +165,7 @@ export default function CoachPlanDetail() {
       </div>
 
       {plan.enrichedMeals && plan.enrichedMeals.length > 0 && !plan.enrichedMeals.some((m: any) => m.prescribedGrams) && (
-        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-coach-no-prescribed-grams">
+        <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20" data-testid="banner-coach-no-prescribed-grams">
           <CardContent className="p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div className="flex-1">
@@ -184,9 +184,9 @@ export default function CoachPlanDetail() {
         ) : (
           sortedDays.map(day => (
             <div key={day} className="space-y-3">
-              <h3 className="font-semibold text-lg border-b border-white/10 pb-2">Día {day}</h3>
+              <h3 className="font-semibold text-lg border-b border-border pb-2">Día {day}</h3>
               {mealsByDay[day].map((meal: any, idx: number) => (
-                <Card key={idx} className="glass-card border-none group">
+                <Card key={idx} className="bg-card border border-border group">
                   <CardContent className="p-4 flex items-center justify-between">
                     <div>
                       <div className="text-[10px] uppercase tracking-wider text-primary font-bold mb-1">{meal.type}</div>
@@ -230,7 +230,7 @@ export default function CoachPlanDetail() {
                 if (nonZeroKeys.length === 0) return null;
                 const isExpanded = expandedDays.has(day);
                 return (
-                  <div className="bg-white/5 rounded-lg px-3 py-2 mt-1">
+                  <div className="bg-muted/50 rounded-lg px-3 py-2 mt-1">
                     <button
                       type="button"
                       className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -259,14 +259,14 @@ export default function CoachPlanDetail() {
       </div>
 
       {plan?.status === 'DRAFT' && (
-        <Button onClick={publishPlan} disabled={publishing} className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow mt-8">
+        <Button onClick={publishPlan} disabled={publishing} className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground mt-8">
           {publishing ? <Loader2 className="w-5 h-5 animate-spin mr-2" /> : <Send className="mr-2" size={20} />}
           Publicar Plan
         </Button>
       )}
 
       <Dialog open={swapDialogOpen} onOpenChange={setSwapDialogOpen}>
-        <DialogContent className="bg-background border-white/10 max-h-[80vh] overflow-y-auto">
+        <DialogContent className="bg-background border-border max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Cambiar Receta — Día {swapTarget?.day}, {swapTarget?.type}</DialogTitle>
           </DialogHeader>
@@ -277,7 +277,7 @@ export default function CoachPlanDetail() {
           ) : (
             <div className="space-y-2 pt-2">
               {recipes.map(r => (
-                <Card key={r.id} className="glass-card border-none hover-elevate cursor-pointer" onClick={() => !swapping && handleSwap(r.id)}>
+                <Card key={r.id} className="bg-card border border-border hover-elevate cursor-pointer" onClick={() => !swapping && handleSwap(r.id)}>
                   <CardContent className="p-3">
                     <div className="font-medium text-sm">{r.name}</div>
                     <div className="text-xs text-muted-foreground mt-1 flex gap-2">

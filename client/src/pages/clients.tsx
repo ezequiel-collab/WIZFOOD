@@ -87,7 +87,7 @@ export default function ClientsPage() {
           <h2 className="text-3xl font-bold tracking-tight">Clientes</h2>
           <p className="text-muted-foreground">Gestión de tus pacientes</p>
         </div>
-        <Button size="sm" className="rounded-full bg-secondary text-secondary-foreground violet-glow" onClick={() => setDialogOpen(true)} data-testid="button-new-client">
+        <Button size="sm" className="rounded-full bg-secondary text-secondary-foreground" onClick={() => setDialogOpen(true)} data-testid="button-new-client">
           <UserPlus size={16} className="mr-1" /> Nuevo
         </Button>
       </div>
@@ -96,7 +96,7 @@ export default function ClientsPage() {
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
         <Input 
           placeholder="Buscar pacientes..." 
-          className="pl-10 bg-background/50 border-white/10 rounded-xl"
+          className="pl-10 bg-card border-border rounded-xl"
           value={search}
           onChange={e => setSearch(e.target.value)}
           data-testid="input-search-clients"
@@ -116,7 +116,7 @@ export default function ClientsPage() {
             filtered.map(client => {
               const status = client.planCount > 0 ? 'Activo' : 'Sin plan';
               return (
-                <Card key={client.id} className="glass-card border-none hover-elevate cursor-pointer group" onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
+                <Card key={client.id} className="bg-card border border-border hover-elevate cursor-pointer group" onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold group-hover:bg-secondary/30 transition-colors">
@@ -145,7 +145,7 @@ export default function ClientsPage() {
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-background border-white/10">
+        <DialogContent className="bg-background border-border">
           <DialogHeader>
             <DialogTitle>Nuevo Paciente</DialogTitle>
           </DialogHeader>
@@ -158,7 +158,7 @@ export default function ClientsPage() {
                 placeholder="paciente@email.com"
                 value={newEmail}
                 onChange={e => setNewEmail(e.target.value)}
-                className="bg-background/50 border-white/10 rounded-xl"
+                className="bg-card border-border rounded-xl"
                 data-testid="input-client-email"
               />
             </div>
@@ -169,7 +169,7 @@ export default function ClientsPage() {
                 placeholder="Nombre del paciente"
                 value={newName}
                 onChange={e => setNewName(e.target.value)}
-                className="bg-background/50 border-white/10 rounded-xl"
+                className="bg-card border-border rounded-xl"
                 data-testid="input-client-name"
               />
             </div>

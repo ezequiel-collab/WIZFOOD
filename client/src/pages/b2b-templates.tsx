@@ -128,7 +128,7 @@ export default function B2BTemplates() {
       </div>
 
       {templates.length === 0 ? (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-8 text-center space-y-3">
             <FileText className="w-10 h-10 text-muted-foreground/30 mx-auto" />
             <p className="text-muted-foreground text-sm">No tienes plantillas aún.</p>
@@ -138,7 +138,7 @@ export default function B2BTemplates() {
       ) : (
         <div className="space-y-3">
           {templates.map(t => (
-            <Card key={t.id} className="glass-card border-none" data-testid={`card-template-${t.id}`}>
+            <Card key={t.id} className="bg-card border border-border" data-testid={`card-template-${t.id}`}>
               <CardContent className="p-4">
                 <div className="flex items-start justify-between mb-2">
                   <div>
@@ -188,7 +188,7 @@ export default function B2BTemplates() {
       )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="bg-background border-white/10">
+        <DialogContent className="bg-background border-border">
           <DialogHeader>
             <DialogTitle>Nueva Plantilla</DialogTitle>
           </DialogHeader>
@@ -199,7 +199,7 @@ export default function B2BTemplates() {
                 value={form.name}
                 onChange={e => setForm({ ...form, name: e.target.value })}
                 placeholder="Ej: Keto Estándar"
-                className="bg-background/50 border-white/10 rounded-xl"
+                className="bg-card border-border rounded-xl"
                 data-testid="input-template-name"
               />
             </div>
@@ -209,7 +209,7 @@ export default function B2BTemplates() {
                 value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
                 placeholder="Descripción breve"
-                className="bg-background/50 border-white/10 rounded-xl"
+                className="bg-card border-border rounded-xl"
                 data-testid="input-template-desc"
               />
             </div>
@@ -219,7 +219,7 @@ export default function B2BTemplates() {
                 value={form.tags}
                 onChange={e => setForm({ ...form, tags: e.target.value })}
                 placeholder="keto, bajar peso, mujer"
-                className="bg-background/50 border-white/10 rounded-xl"
+                className="bg-card border-border rounded-xl"
                 data-testid="input-template-tags"
               />
             </div>
@@ -237,7 +237,7 @@ export default function B2BTemplates() {
       </Dialog>
 
       <Dialog open={applyOpen} onOpenChange={setApplyOpen}>
-        <DialogContent className="bg-background border-white/10">
+        <DialogContent className="bg-background border-border">
           <DialogHeader>
             <DialogTitle>Aplicar "{selectedTemplate?.name}" a paciente</DialogTitle>
           </DialogHeader>
@@ -252,7 +252,7 @@ export default function B2BTemplates() {
               {clients.map((c: any) => (
                 <Card
                   key={c.id}
-                  className="glass-card border-none hover-elevate cursor-pointer"
+                  className="bg-card border border-border hover-elevate cursor-pointer"
                   onClick={() => !applying && handleApply(c.id)}
                   data-testid={`button-apply-to-${c.id}`}
                 >

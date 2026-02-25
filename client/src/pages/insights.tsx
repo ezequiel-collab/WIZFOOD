@@ -88,7 +88,7 @@ export default function InsightsPage() {
     return (
       <div className="space-y-6 animate-in slide-in-from-bottom-4 pb-24">
         <h2 className="text-2xl font-bold tracking-tight">Progreso</h2>
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 text-center space-y-3">
             <Trophy className="w-12 h-12 text-muted-foreground mx-auto opacity-30" />
             <p className="text-muted-foreground text-sm">Genera un plan nutricional para ver tu progreso.</p>
@@ -120,19 +120,19 @@ export default function InsightsPage() {
       </div>
 
       <div className="grid grid-cols-3 gap-3">
-        <Card className="glass-card border-none bg-primary/5">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4 text-center">
             <div className="text-2xl font-bold text-primary" data-testid="text-weekly-pct">{weekly.completionPct}%</div>
             <div className="text-[10px] text-muted-foreground mt-1">Cumplimiento</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-amber-500/5">
+        <Card className="bg-card border border-border bg-amber-500/5">
           <CardContent className="p-4 text-center">
             <div className="text-2xl font-bold text-amber-400" data-testid="text-streak">{streak}</div>
             <div className="text-[10px] text-muted-foreground mt-1">Racha (días)</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-secondary/5">
+        <Card className="bg-card border border-border">
           <CardContent className="p-4 text-center">
             <div className={`text-2xl font-bold ${weekly.avgKcalDeviation >= 0 ? 'text-orange-400' : 'text-cyan-400'}`} data-testid="text-avg-deviation">
               {weekly.avgKcalDeviation > 0 ? '+' : ''}{weekly.avgKcalDeviation}
@@ -142,7 +142,7 @@ export default function InsightsPage() {
         </Card>
       </div>
 
-      <Card className="glass-card border-none" data-testid="card-weekly-chart">
+      <Card className="bg-card border border-border" data-testid="card-weekly-chart">
         <CardContent className="p-4">
           <h3 className="font-semibold text-sm mb-4 flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" />
@@ -157,7 +157,7 @@ export default function InsightsPage() {
                   <span className="text-[9px] text-muted-foreground">{d.completionPct}%</span>
                   <div
                     className={`w-full rounded-t-md transition-all duration-500 ${
-                      isToday ? 'bg-primary' : d.completionPct === 100 ? 'bg-primary/60' : 'bg-white/10'
+                      isToday ? 'bg-primary' : d.completionPct === 100 ? 'bg-primary/60' : 'bg-muted'
                     }`}
                     style={{ height: `${height}px` }}
                   />
@@ -171,7 +171,7 @@ export default function InsightsPage() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none" data-testid="card-calorie-chart">
+      <Card className="bg-card border border-border" data-testid="card-calorie-chart">
         <CardContent className="p-4">
           <h3 className="font-semibold text-sm mb-4 flex items-center gap-2">
             <Flame className="w-4 h-4 text-orange-400" />
@@ -186,8 +186,8 @@ export default function InsightsPage() {
               return (
                 <div key={d.day} className="flex items-center gap-2">
                   <span className={`text-[10px] w-7 ${isToday ? 'text-primary font-bold' : 'text-muted-foreground'}`}>{d.dayName}</span>
-                  <div className="flex-1 h-3 bg-white/5 rounded-full overflow-hidden relative">
-                    <div className="absolute left-0 top-0 h-full w-[83.3%] border-r border-dashed border-white/10" />
+                  <div className="flex-1 h-3 bg-muted/50 rounded-full overflow-hidden relative">
+                    <div className="absolute left-0 top-0 h-full w-[83.3%] border-r border-dashed border-border" />
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
                         isOver ? 'bg-orange-400' : 'bg-primary'
@@ -208,7 +208,7 @@ export default function InsightsPage() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none" data-testid="card-macro-summary">
+      <Card className="bg-card border border-border" data-testid="card-macro-summary">
         <CardContent className="p-4">
           <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-secondary" />
@@ -243,7 +243,7 @@ export default function InsightsPage() {
             })}
           </div>
           {weekly.macroTargets && (
-            <div className="mt-3 pt-2 border-t border-white/5 flex gap-4 text-[10px] text-muted-foreground">
+            <div className="mt-3 pt-2 border-t border-border flex gap-4 text-[10px] text-muted-foreground">
               <span>Objetivo/día: P:{weekly.macroTargets.proteinG}g</span>
               <span>C:{weekly.macroTargets.carbsG}g</span>
               <span>G:{weekly.macroTargets.fatG}g</span>
@@ -252,7 +252,7 @@ export default function InsightsPage() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none" data-testid="card-meals-detail">
+      <Card className="bg-card border border-border" data-testid="card-meals-detail">
         <CardContent className="p-4">
           <h3 className="font-semibold text-sm mb-3">Detalle comidas completadas</h3>
           <div className="grid grid-cols-7 gap-1">
@@ -277,7 +277,7 @@ export default function InsightsPage() {
 
       {/* XP/Level summary */}
       {!gamificationLoading && gamification && levelInfo && (
-        <Card className="glass-card border-none bg-primary/5" data-testid="card-xp-summary">
+        <Card className="bg-card border border-border" data-testid="card-xp-summary">
           <CardContent className="p-4 space-y-3">
             <h3 className="font-semibold text-sm flex items-center gap-2">
               <Zap className="w-4 h-4 text-primary" />
@@ -292,7 +292,7 @@ export default function InsightsPage() {
                   <span className="text-muted-foreground">Nivel {levelInfo.level}</span>
                   <span className="text-primary font-medium" data-testid="text-total-xp">{gamification.totalXp} XP</span>
                 </div>
-                <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                <div className="h-2 bg-muted rounded-full overflow-hidden">
                   <div
                     className="h-full bg-primary rounded-full transition-all duration-700"
                     style={{ width: `${Math.min(100, levelInfo.progress)}%` }}
@@ -305,14 +305,14 @@ export default function InsightsPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <div className="flex items-center gap-2 bg-white/5 rounded-lg p-2">
+              <div className="flex items-center gap-2 bg-muted/50 rounded-lg p-2">
                 <Flame className="w-4 h-4 text-orange-400 flex-shrink-0" />
                 <div>
                   <div className="text-xs font-semibold" data-testid="text-current-streak">{gamification.currentStreak} días</div>
                   <div className="text-[10px] text-muted-foreground">Racha actual</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 bg-white/5 rounded-lg p-2">
+              <div className="flex items-center gap-2 bg-muted/50 rounded-lg p-2">
                 <Trophy className="w-4 h-4 text-yellow-400 flex-shrink-0" />
                 <div>
                   <div className="text-xs font-semibold" data-testid="text-best-streak">{gamification.bestStreak} días</div>
@@ -348,12 +348,12 @@ export default function InsightsPage() {
                     return (
                       <Card
                         key={achievement.key}
-                        className={`glass-card border-none transition-all ${isUnlocked ? 'bg-primary/5 border border-primary/20' : 'opacity-50 grayscale'}`}
+                        className={`bg-card border border-border transition-all ${isUnlocked ? 'bg-primary/5 border border-primary/20' : 'opacity-50 grayscale'}`}
                         data-testid={`card-achievement-${achievement.key}`}
                       >
                         <CardContent className="p-3 space-y-1.5">
                           <div className="flex items-center gap-2">
-                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isUnlocked ? 'bg-primary/20' : 'bg-white/10'}`}>
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${isUnlocked ? 'bg-primary/20' : 'bg-muted'}`}>
                               {isUnlocked ? (
                                 <IconComp className="w-4 h-4 text-primary" />
                               ) : (

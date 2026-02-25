@@ -42,14 +42,14 @@ export default function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6 neon-glow">
+          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6">
             <Activity size={32} />
           </div>
           <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nutrición inteligente y adaptable</p>
         </div>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardHeader>
             <CardTitle>{isLogin ? 'Iniciar Sesión' : 'Crear Cuenta'}</CardTitle>
             <CardDescription>
@@ -64,7 +64,7 @@ export default function AuthPage() {
                   <Button 
                     type="button" 
                     variant={role === 'B2C' ? 'default' : 'ghost'} 
-                    className={`w-full rounded-lg ${role === 'B2C' ? 'bg-primary text-primary-foreground neon-glow' : ''}`}
+                    className={`w-full rounded-lg ${role === 'B2C' ? 'bg-primary text-primary-foreground' : ''}`}
                     onClick={() => setRole('B2C')}
                     data-testid="button-role-b2c"
                   >
@@ -73,7 +73,7 @@ export default function AuthPage() {
                   <Button 
                     type="button" 
                     variant={role === 'B2B' ? 'default' : 'ghost'} 
-                    className={`w-full rounded-lg ${role === 'B2B' ? 'bg-secondary text-secondary-foreground violet-glow' : ''}`}
+                    className={`w-full rounded-lg ${role === 'B2B' ? 'bg-secondary text-secondary-foreground' : ''}`}
                     onClick={() => setRole('B2B')}
                     data-testid="button-role-b2b"
                   >
@@ -86,7 +86,7 @@ export default function AuthPage() {
                 <Input
                   type="email"
                   placeholder="tu@email.com"
-                  className="h-14 bg-background/50 border-white/10 rounded-xl"
+                  className="h-14 bg-card border-border rounded-xl"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -97,7 +97,7 @@ export default function AuthPage() {
                   <Input
                     type="text"
                     placeholder="Tu nombre"
-                    className="h-14 bg-background/50 border-white/10 rounded-xl"
+                    className="h-14 bg-card border-border rounded-xl"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -108,7 +108,7 @@ export default function AuthPage() {
                 <Input
                   type="password"
                   placeholder="Contraseña"
-                  className="h-14 bg-background/50 border-white/10 rounded-xl"
+                  className="h-14 bg-card border-border rounded-xl"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required

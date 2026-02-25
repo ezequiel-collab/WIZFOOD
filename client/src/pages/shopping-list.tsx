@@ -127,7 +127,7 @@ export default function ShoppingListPage() {
     return (
       <div className="p-6 text-center space-y-4 animate-in fade-in">
         <p className="text-destructive text-lg font-medium">{error}</p>
-        <Button variant="outline" className="border-white/10" onClick={() => setLocation('/plans')}>
+        <Button variant="outline" className="border-border" onClick={() => setLocation('/plans')}>
           <ArrowLeft className="mr-2" size={18} /> Volver a Planes
         </Button>
       </div>
@@ -152,13 +152,13 @@ export default function ShoppingListPage() {
         <p className="text-sm text-muted-foreground">{planName}</p>
       </div>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardContent className="p-4">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm text-muted-foreground">{checkedItems.length} de {items.length} comprados</span>
             <span className="text-sm font-bold text-primary">{progress}%</span>
           </div>
-          <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+          <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
             <div
               className="h-full bg-primary rounded-full transition-all duration-500"
               style={{ width: `${progress}%` }}
@@ -172,7 +172,7 @@ export default function ShoppingListPage() {
         <Button
           variant="outline"
           size="sm"
-          className="border-white/10 text-xs"
+          className="border-border text-xs"
           onClick={copyAsText}
           data-testid="button-copy-list"
         >
@@ -189,7 +189,7 @@ export default function ShoppingListPage() {
           {uncheckedItems.map(item => (
             <Card
               key={item.key}
-              className="glass-card border-none cursor-pointer transition-all active:scale-[0.98]"
+              className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98]"
               onClick={() => toggleItem(item.key, item.checked)}
               data-testid={`item-unchecked-${item.key}`}
             >
@@ -234,7 +234,7 @@ export default function ShoppingListPage() {
           {checkedItems.map(item => (
             <Card
               key={item.key}
-              className="glass-card border-none cursor-pointer transition-all active:scale-[0.98] opacity-60"
+              className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] opacity-60"
               onClick={() => toggleItem(item.key, item.checked)}
               data-testid={`item-checked-${item.key}`}
             >

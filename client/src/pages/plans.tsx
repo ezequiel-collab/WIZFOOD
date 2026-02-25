@@ -144,7 +144,7 @@ export default function PlansPage() {
       <Button 
         onClick={generatePlan} 
         disabled={!profile?.country || isGenerating}
-        className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+        className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
         data-testid="button-generate-plan"
       >
         {isGenerating ? (
@@ -156,14 +156,14 @@ export default function PlansPage() {
 
       <div className="space-y-4 pt-4">
         {plans.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground border border-dashed border-white/10 rounded-xl">
+          <div className="text-center py-12 text-muted-foreground border border-dashed border-border rounded-xl">
             No tienes planes aún. ¡Genera el primero!
           </div>
         ) : (
           plans.map(plan => (
             <Card
               key={plan.id}
-              className="glass-card border-none hover-elevate cursor-pointer group"
+              className="bg-card border border-border hover-elevate cursor-pointer group"
               onClick={() => setLocation(`/plans/${plan.id}`)}
               data-testid={`card-plan-${plan.id}`}
             >

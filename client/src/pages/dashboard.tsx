@@ -108,13 +108,13 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <Card className="glass-card border-none bg-secondary/10">
+          <Card className="bg-card border border-border bg-secondary/10">
             <CardContent className="p-6">
               <div className="text-4xl font-bold text-secondary mb-2" data-testid="text-active-clients">{loading ? '—' : activeCount}</div>
               <div className="text-sm text-muted-foreground">Pacientes Activos</div>
             </CardContent>
           </Card>
-          <Card className="glass-card border-none bg-primary/10">
+          <Card className="bg-card border border-border bg-primary/10">
             <CardContent className="p-6">
               <div className="text-4xl font-bold text-primary mb-2" data-testid="text-pending-plans">{loading ? '—' : pendingCount}</div>
               <div className="text-sm text-muted-foreground">Planes Pendientes</div>
@@ -134,7 +134,7 @@ export default function Dashboard() {
             <p className="text-muted-foreground text-sm text-center py-4">No tienes pacientes aún.</p>
           ) : (
             clients.slice(0, 5).map((client) => (
-              <Card key={client.id} className="glass-card border-none hover-elevate cursor-pointer" onClick={() => setLocation(`/clients/${client.id}`)}>
+              <Card key={client.id} className="bg-card border border-border hover-elevate cursor-pointer" onClick={() => setLocation(`/clients/${client.id}`)}>
                 <CardContent className="p-4 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
@@ -169,7 +169,7 @@ export default function Dashboard() {
       </div>
 
       {!user?.profileComplete && (
-        <Card className="glass-card border-none bg-destructive/10 border-destructive/20 relative overflow-hidden">
+        <Card className="bg-card border border-border bg-destructive/10 border-destructive/20 relative overflow-hidden">
           <div className="absolute top-0 right-0 p-4 opacity-10">
             <AlertCircle size={100} />
           </div>
@@ -194,7 +194,7 @@ export default function Dashboard() {
       {user?.profileComplete && (
         <>
           {cycleInfo && colors && (
-            <Card className={`glass-card border-none ${colors.bg} border ${colors.border}`} data-testid="card-menstrual-cycle">
+            <Card className={`bg-card border border-border ${colors.bg} border ${colors.border}`} data-testid="card-menstrual-cycle">
               <CardContent className="p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
@@ -203,7 +203,7 @@ export default function Dashboard() {
                   </div>
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <button className="p-1 rounded-full hover:bg-white/5" data-testid="button-cycle-info">
+                      <button className="p-1 rounded-full hover:bg-muted/50" data-testid="button-cycle-info">
                         <Info size={16} className="text-muted-foreground" />
                       </button>
                     </TooltipTrigger>
@@ -245,7 +245,7 @@ export default function Dashboard() {
           )}
 
           <div className="grid grid-cols-2 gap-4">
-            <Card className="glass-card border-none bg-primary/5 neon-glow">
+            <Card className="bg-card border border-border">
               <CardContent className="p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center text-primary">
@@ -261,7 +261,7 @@ export default function Dashboard() {
               </CardContent>
             </Card>
             
-            <Card className="glass-card border-none bg-secondary/5 violet-glow">
+            <Card className="bg-card border border-border">
               <CardContent className="p-6">
                 <div className="flex justify-between items-start mb-4">
                   <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
@@ -291,7 +291,7 @@ export default function Dashboard() {
                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
               </div>
             ) : latestPlan ? (
-              <Card className="glass-card border-none hover-elevate cursor-pointer" onClick={() => setLocation(`/plans/${latestPlan.id}`)}>
+              <Card className="bg-card border border-border hover-elevate cursor-pointer" onClick={() => setLocation(`/plans/${latestPlan.id}`)}>
                 <CardContent className="p-0">
                   <div className="h-32 bg-muted relative rounded-t-xl overflow-hidden">
                     <img src="https://images.unsplash.com/photo-1543362906-acfc16c67564?auto=format&fit=crop&q=80&w=800" alt="Plan cover" className="w-full h-full object-cover opacity-60" />
@@ -312,7 +312,7 @@ export default function Dashboard() {
                 </CardContent>
               </Card>
             ) : (
-              <Card className="glass-card border-none">
+              <Card className="bg-card border border-border">
                 <CardContent className="p-6 text-center space-y-3">
                   <p className="text-muted-foreground text-sm">Aún no tienes un plan nutricional.</p>
                   <Button className="rounded-xl bg-primary hover:bg-primary/90" onClick={() => setLocation('/plans')}>

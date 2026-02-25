@@ -197,7 +197,7 @@ export default function Profile() {
     return (
       <div className="space-y-6 animate-in fade-in pb-24">
         <h2 className="text-3xl font-bold tracking-tight">Perfil de Coach</h2>
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6">
             <p className="text-muted-foreground">Configuración de perfil para nutricionistas (próximamente).</p>
           </CardContent>
@@ -230,14 +230,14 @@ export default function Profile() {
         <p className="text-muted-foreground">Ajusta tus parámetros para obtener mejores planes.</p>
       </div>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><Globe size={20} className="text-primary" /> País</CardTitle>
           <CardDescription>Tu país determina las recetas disponibles para tus planes</CardDescription>
         </CardHeader>
         <CardContent>
           <Select value={formData.country || ''} onValueChange={v => setFormData({...formData, country: v === 'NONE' ? '' : v})}>
-            <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-country">
+            <SelectTrigger className="bg-card border-border" data-testid="select-country">
               <SelectValue placeholder="Selecciona tu país" />
             </SelectTrigger>
             <SelectContent>
@@ -250,7 +250,7 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardHeader>
           <CardTitle>Datos Biométricos</CardTitle>
           <CardDescription>Necesarios para calcular tus requerimientos</CardDescription>
@@ -263,13 +263,13 @@ export default function Profile() {
                 type="number" 
                 value={formData.age}
                 onChange={e => setFormData({...formData, age: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
               />
             </div>
             <div className="space-y-2">
               <Label>Sexo</Label>
               <Select value={formData.sex} onValueChange={v => setFormData({...formData, sex: v})}>
-                <SelectTrigger className="bg-background/50 border-white/10">
+                <SelectTrigger className="bg-card border-border">
                   <SelectValue placeholder="Selecciona" />
                 </SelectTrigger>
                 <SelectContent>
@@ -284,7 +284,7 @@ export default function Profile() {
                 type="number" 
                 value={formData.height}
                 onChange={e => setFormData({...formData, height: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
               />
             </div>
             <div className="space-y-2">
@@ -293,14 +293,14 @@ export default function Profile() {
                 type="number" 
                 value={formData.weight}
                 onChange={e => setFormData({...formData, weight: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
               />
             </div>
           </div>
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardHeader>
           <CardTitle>Composición Corporal</CardTitle>
           <CardDescription>Medidas actuales para seguimiento</CardDescription>
@@ -314,7 +314,7 @@ export default function Profile() {
                 step="0.1"
                 value={formData.fatMassKg}
                 onChange={e => setFormData({...formData, fatMassKg: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-fat-mass"
               />
             </div>
@@ -325,7 +325,7 @@ export default function Profile() {
                 step="0.1"
                 value={formData.muscleMassKg}
                 onChange={e => setFormData({...formData, muscleMassKg: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-muscle-mass"
               />
             </div>
@@ -336,7 +336,7 @@ export default function Profile() {
                 step="0.1"
                 value={formData.waistCm}
                 onChange={e => setFormData({...formData, waistCm: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-waist"
               />
             </div>
@@ -347,7 +347,7 @@ export default function Profile() {
                 step="0.1"
                 value={formData.hipCm}
                 onChange={e => setFormData({...formData, hipCm: e.target.value})}
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-hip"
               />
             </div>
@@ -356,7 +356,7 @@ export default function Profile() {
       </Card>
 
       {formData.sex === 'F' && (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><CalendarHeart size={20} className="text-pink-400" /> Ciclo Menstrual</CardTitle>
             <CardDescription>Esta información ayuda a guiar y predecir tu ciclo. Es opcional.</CardDescription>
@@ -380,7 +380,7 @@ export default function Profile() {
                     type="date"
                     value={formData.lastMenstruationDate}
                     onChange={e => setFormData({ ...formData, lastMenstruationDate: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-last-menstruation"
                   />
                 </div>
@@ -407,7 +407,7 @@ export default function Profile() {
         </Card>
       )}
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardHeader>
           <CardTitle>Preferencias y Patologías</CardTitle>
         </CardHeader>
@@ -415,7 +415,7 @@ export default function Profile() {
           <div className="space-y-2">
             <Label>Objetivo Principal</Label>
             <Select value={formData.goal} onValueChange={v => setFormData({...formData, goal: v})}>
-              <SelectTrigger className="bg-background/50 border-white/10">
+              <SelectTrigger className="bg-card border-border">
                 <SelectValue placeholder="Selecciona" />
               </SelectTrigger>
               <SelectContent>
@@ -429,7 +429,7 @@ export default function Profile() {
           <div className="space-y-2">
             <Label>Tipo de Macros</Label>
             <Select value={formData.macroType} onValueChange={v => setFormData({...formData, macroType: v})}>
-              <SelectTrigger className="bg-background/50 border-white/10 border-primary/50 text-primary">
+              <SelectTrigger className="bg-card border-border border-primary/50 text-primary">
                 <SelectValue placeholder="Selecciona" />
               </SelectTrigger>
               <SelectContent>
@@ -444,7 +444,7 @@ export default function Profile() {
           <div className="space-y-2">
             <Label>Nivel de Actividad</Label>
             <Select value={formData.activityLevel} onValueChange={v => setFormData({...formData, activityLevel: v})}>
-              <SelectTrigger className="bg-background/50 border-white/10">
+              <SelectTrigger className="bg-card border-border">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -460,7 +460,7 @@ export default function Profile() {
           <div className="space-y-2">
             <Label>Comidas por Día</Label>
             <Select value={formData.mealsPerDay} onValueChange={v => setFormData({...formData, mealsPerDay: v})}>
-              <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-meals-per-day">
+              <SelectTrigger className="bg-card border-border" data-testid="select-meals-per-day">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -474,7 +474,7 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardHeader>
           <CardTitle>Ajustes Calóricos y Macros</CardTitle>
           <CardDescription>Opcional: personaliza calorías y distribución de macronutrientes</CardDescription>
@@ -488,7 +488,7 @@ export default function Profile() {
                 value={formData.bmrKcal}
                 onChange={e => setFormData({...formData, bmrKcal: e.target.value})}
                 placeholder="Auto si vacío"
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-bmr"
               />
             </div>
@@ -499,7 +499,7 @@ export default function Profile() {
                 value={formData.calorieTargetKcal}
                 onChange={e => setFormData({...formData, calorieTargetKcal: e.target.value})}
                 placeholder="Auto si vacío"
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-calorie-target"
               />
             </div>
@@ -516,7 +516,7 @@ export default function Profile() {
                 value={formData.proteinPct}
                 onChange={e => setFormData({...formData, proteinPct: e.target.value})}
                 placeholder="30"
-                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                className={`bg-card border-border ${!macroValid ? 'border-red-500/50' : ''}`}
                 data-testid="input-protein-pct"
               />
             </div>
@@ -529,7 +529,7 @@ export default function Profile() {
                 value={formData.carbsPct}
                 onChange={e => setFormData({...formData, carbsPct: e.target.value})}
                 placeholder="40"
-                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                className={`bg-card border-border ${!macroValid ? 'border-red-500/50' : ''}`}
                 data-testid="input-carbs-pct"
               />
             </div>
@@ -542,7 +542,7 @@ export default function Profile() {
                 value={formData.fatPct}
                 onChange={e => setFormData({...formData, fatPct: e.target.value})}
                 placeholder="30"
-                className={`bg-background/50 border-white/10 ${!macroValid ? 'border-red-500/50' : ''}`}
+                className={`bg-card border-border ${!macroValid ? 'border-red-500/50' : ''}`}
                 data-testid="input-fat-pct"
               />
             </div>
@@ -555,7 +555,7 @@ export default function Profile() {
 
           <div className="space-y-3">
             <Label>Patologías / Contraindicaciones</Label>
-            <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
+            <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-border">
               {conditions.map(condition => (
                 <div key={condition.id} className="flex items-center space-x-2">
                   <Checkbox 
@@ -575,7 +575,7 @@ export default function Profile() {
             </p>
           </div>
 
-          <Card className="bg-white/5 border-white/10">
+          <Card className="bg-muted/50 border-border">
             <CardContent className="p-4 space-y-3">
               <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Preferencias culturales</h3>
               <div className="grid grid-cols-2 gap-3">
@@ -592,7 +592,7 @@ export default function Profile() {
                       type="checkbox"
                       checked={(formData as any)[pref.key] || false}
                       onChange={e => setFormData(f => ({ ...f, [pref.key]: e.target.checked }))}
-                      className="w-4 h-4 rounded border-white/20 bg-white/5 accent-lime-400"
+                      className="w-4 h-4 rounded border-white/20 bg-muted/50 accent-lime-400"
                     />
                     <span className="text-sm">{pref.label}</span>
                   </label>

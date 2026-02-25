@@ -26,7 +26,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     toast({
       title: 'Sesión cerrada',
       description: 'Has cerrado sesión correctamente.',
-      className: 'bg-secondary/20 border-secondary/30 text-foreground',
     });
     setLocation('/auth');
   };
@@ -53,18 +52,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-20">
-      <header className="sticky top-0 z-50 glass-card px-6 py-4 flex justify-between items-center">
-        <div className="font-bold text-2xl tracking-tighter flex items-center gap-2">
-          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-primary-foreground">
+      <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
+        <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
             W
           </div>
-          Wizfood
-          {isB2B && <span className="text-xs bg-secondary text-secondary-foreground px-2 py-1 rounded-full ml-2">PRO</span>}
+          <span>Wizfood</span>
+          {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
         </div>
         <div className="relative">
           <button
             onClick={() => setShowMenu(!showMenu)}
-            className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold border-2 border-secondary/30 transition-all hover:border-secondary/60"
+            className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-muted-foreground font-semibold text-sm border border-border transition-colors hover:bg-accent"
             data-testid="button-avatar-menu"
           >
             {user.name?.charAt(0).toUpperCase() || 'U'}
@@ -72,15 +71,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
           {showMenu && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setShowMenu(false)} />
-              <div className="absolute right-0 top-12 z-50 w-48 glass-card rounded-xl border border-white/10 shadow-xl animate-in fade-in slide-in-from-top-2 duration-200 overflow-hidden">
-                <div className="px-4 py-3 border-b border-white/5">
+              <div className="absolute right-0 top-12 z-50 w-48 bg-card rounded-xl border border-border shadow-lg animate-in fade-in slide-in-from-top-2 duration-200 overflow-hidden">
+                <div className="px-4 py-3 border-b border-border">
                   <p className="text-sm font-semibold truncate">{user.name}</p>
                   <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                 </div>
                 {isB2B && (
                   <button
                     onClick={() => { setShowMenu(false); setLocation('/recipes'); }}
-                    className="w-full px-4 py-3 flex items-center gap-2 text-sm text-foreground hover:bg-white/5 transition-colors border-b border-white/5"
+                    className="w-full px-4 py-3 flex items-center gap-2 text-sm text-foreground hover:bg-muted transition-colors border-b border-border"
                     data-testid="button-manage-recipes"
                   >
                     <Utensils size={16} />
@@ -90,7 +89,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 {isB2B && (
                   <button
                     onClick={() => { setShowMenu(false); setLocation('/settings'); }}
-                    className="w-full px-4 py-3 flex items-center gap-2 text-sm text-foreground hover:bg-white/5 transition-colors border-b border-white/5"
+                    className="w-full px-4 py-3 flex items-center gap-2 text-sm text-foreground hover:bg-muted transition-colors border-b border-border"
                     data-testid="button-settings-menu"
                   >
                     <Settings size={16} />
@@ -117,8 +116,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
       {showMoreMenu && isB2B && (
         <>
-          <div className="fixed inset-0 z-40 bg-black/40" onClick={() => setShowMoreMenu(false)} />
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-56 glass-card rounded-2xl border border-white/10 shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200 overflow-hidden">
+          <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setShowMoreMenu(false)} />
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-56 bg-card rounded-xl border border-border shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-200 overflow-hidden">
             {B2B_MORE_ITEMS.map((item) => {
               const active = location === item.href || location.startsWith(item.href);
               return (
@@ -126,8 +125,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   onClick={() => { setShowMoreMenu(false); setLocation(item.href); }}
                   className={cn(
-                    "w-full px-4 py-3.5 flex items-center gap-3 text-sm transition-colors border-b border-white/5 last:border-b-0",
-                    active ? "text-primary bg-primary/10" : "text-foreground hover:bg-white/5"
+                    "w-full px-4 py-3.5 flex items-center gap-3 text-sm transition-colors border-b border-border last:border-b-0",
+                    active ? "text-primary bg-primary/10" : "text-foreground hover:bg-muted"
                   )}
                   data-testid={`button-more-${item.label.toLowerCase()}`}
                 >
@@ -140,8 +139,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </>
       )}
 
-      <nav className="fixed bottom-0 left-0 right-0 glass-card border-t border-white/5 safe-area-bottom z-30">
-        <div className="flex justify-around items-center h-20 max-w-md mx-auto px-4">
+      <nav className="fixed bottom-0 left-0 right-0 bg-card/95 backdrop-blur-sm border-t border-border safe-area-bottom z-30">
+        <div className="flex justify-around items-center h-[72px] max-w-md mx-auto px-4">
           {navItems.map((item) => {
             if (item.href === '__more__') {
               return (
@@ -149,16 +148,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   key="more"
                   onClick={() => setShowMoreMenu(!showMoreMenu)}
                   className={cn(
-                    "flex flex-col items-center justify-center w-16 gap-1 transition-all duration-300",
+                    "flex flex-col items-center justify-center w-14 gap-0.5 transition-colors duration-200",
                     isMoreActive || showMoreMenu ? "text-primary" : "text-muted-foreground hover:text-foreground"
                   )}
                   data-testid="button-nav-more"
                 >
                   <div className={cn(
-                    "p-2 rounded-2xl transition-all duration-300",
+                    "p-1.5 rounded-xl transition-colors duration-200",
                     isMoreActive || showMoreMenu ? "bg-primary/10" : ""
                   )}>
-                    <MoreHorizontal className="w-6 h-6" strokeWidth={isMoreActive || showMoreMenu ? 2.5 : 2} />
+                    <MoreHorizontal className="w-5 h-5" strokeWidth={isMoreActive || showMoreMenu ? 2.5 : 1.8} />
                   </div>
                   <span className="text-[10px] font-medium">Más</span>
                 </button>
@@ -167,14 +166,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
             return (
               <Link key={item.href} href={item.href} className={cn(
-                "flex flex-col items-center justify-center w-16 gap-1 transition-all duration-300",
+                "flex flex-col items-center justify-center w-14 gap-0.5 transition-colors duration-200",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
               )} onClick={() => setShowMoreMenu(false)}>
                 <div className={cn(
-                  "p-2 rounded-2xl transition-all duration-300",
+                  "p-1.5 rounded-xl transition-colors duration-200",
                   isActive ? "bg-primary/10" : ""
                 )}>
-                  <item.icon className="w-6 h-6" strokeWidth={isActive ? 2.5 : 2} />
+                  <item.icon className="w-5 h-5" strokeWidth={isActive ? 2.5 : 1.8} />
                 </div>
                 <span className="text-[10px] font-medium">{item.label}</span>
               </Link>

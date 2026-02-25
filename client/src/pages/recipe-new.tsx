@@ -225,7 +225,7 @@ export default function RecipeNew() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <div className="space-y-2">
               <Label>Nombre de la Receta *</Label>
@@ -233,7 +233,7 @@ export default function RecipeNew() {
                 value={formData.name}
                 onChange={e => setFormData({...formData, name: e.target.value})}
                 placeholder="Ej. Salmón con espárragos"
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 required
                 data-testid="input-recipe-name"
               />
@@ -245,7 +245,7 @@ export default function RecipeNew() {
                 value={formData.description}
                 onChange={e => setFormData({...formData, description: e.target.value})}
                 placeholder="Breve descripción del plato..."
-                className="bg-background/50 border-white/10 resize-none h-20"
+                className="bg-card border-border resize-none h-20"
                 data-testid="textarea-description"
               />
             </div>
@@ -254,7 +254,7 @@ export default function RecipeNew() {
               <div className="space-y-2">
                 <Label>Slot de Comida</Label>
                 <Select value={formData.mealSlot || ''} onValueChange={v => setFormData({...formData, mealSlot: v === 'NONE' ? '' : v})} data-testid="select-meal-slot">
-                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-meal-slot-trigger">
+                  <SelectTrigger className="bg-card border-border" data-testid="select-meal-slot-trigger">
                     <SelectValue placeholder="Sin slot específico" />
                   </SelectTrigger>
                   <SelectContent>
@@ -271,7 +271,7 @@ export default function RecipeNew() {
               <div className="space-y-2">
                 <Label>Dificultad</Label>
                 <Select value={formData.difficulty || ''} onValueChange={v => setFormData({...formData, difficulty: v === 'NONE' ? '' : v})} data-testid="select-difficulty">
-                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-difficulty-trigger">
+                  <SelectTrigger className="bg-card border-border" data-testid="select-difficulty-trigger">
                     <SelectValue placeholder="Sin especificar" />
                   </SelectTrigger>
                   <SelectContent>
@@ -294,7 +294,7 @@ export default function RecipeNew() {
                 value={formData.prepTimeMin}
                 onChange={e => setFormData({...formData, prepTimeMin: e.target.value})}
                 placeholder="Ej. 30"
-                className="bg-background/50 border-white/10"
+                className="bg-card border-border"
                 data-testid="input-prep-time"
               />
             </div>
@@ -302,7 +302,7 @@ export default function RecipeNew() {
             <div className="space-y-2">
               <Label>Tipo de Macros</Label>
               <Select value={formData.macroType} onValueChange={(v: any) => setFormData({...formData, macroType: v})}>
-                <SelectTrigger className="bg-background/50 border-white/10 border-primary/50 text-primary">
+                <SelectTrigger className="bg-card border-border border-primary/50 text-primary">
                   <SelectValue placeholder="Selecciona" />
                 </SelectTrigger>
                 <SelectContent>
@@ -317,7 +317,7 @@ export default function RecipeNew() {
             <div className="space-y-2">
               <Label>País</Label>
               <Select value={formData.country || ''} onValueChange={v => setFormData({...formData, country: v === 'NONE' ? '' : v})}>
-                <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-recipe-country">
+                <SelectTrigger className="bg-card border-border" data-testid="select-recipe-country">
                   <SelectValue placeholder="Global (todos los países)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -332,11 +332,11 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-lg">Ingredientes</h3>
-              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addIngredient} data-testid="btn-add-ingredient">
+              <Button type="button" variant="outline" size="sm" className="border-border" onClick={addIngredient} data-testid="btn-add-ingredient">
                 <PlusIcon size={14} className="mr-1" /> Agregar
               </Button>
             </div>
@@ -344,7 +344,7 @@ export default function RecipeNew() {
               <p className="text-sm text-muted-foreground">No hay ingredientes. Presiona "Agregar" para añadir.</p>
             )}
             {formData.ingredients.map((ing, index) => (
-              <div key={index} className="space-y-2 p-3 bg-background/30 rounded-lg border border-white/5" data-testid={`ingredient-row-${index}`}>
+              <div key={index} className="space-y-2 p-3 bg-background/30 rounded-lg border border-border" data-testid={`ingredient-row-${index}`}>
                 <div className="flex gap-2 items-end flex-wrap">
                   <div className="flex-1 min-w-[120px] space-y-1">
                     <Label className="text-xs">Nombre</Label>
@@ -352,7 +352,7 @@ export default function RecipeNew() {
                       value={ing.name}
                       onChange={e => updateIngredient(index, 'name', e.target.value)}
                       placeholder="Ej. Pollo"
-                      className="bg-background/50 border-white/10"
+                      className="bg-card border-border"
                     />
                   </div>
                   <div className="w-20 space-y-1">
@@ -361,7 +361,7 @@ export default function RecipeNew() {
                       type="number"
                       value={ing.quantity || ''}
                       onChange={e => updateIngredient(index, 'quantity', e.target.value)}
-                      className="bg-background/50 border-white/10"
+                      className="bg-card border-border"
                     />
                   </div>
                   <div className="w-20 space-y-1">
@@ -370,7 +370,7 @@ export default function RecipeNew() {
                       value={ing.unit}
                       onChange={e => updateIngredient(index, 'unit', e.target.value)}
                       placeholder="g"
-                      className="bg-background/50 border-white/10"
+                      className="bg-card border-border"
                     />
                   </div>
                   <div className="space-y-1">
@@ -379,7 +379,7 @@ export default function RecipeNew() {
                       value={ing.availability || 'common'}
                       onValueChange={v => updateIngredient(index, 'availability', v)}
                     >
-                      <SelectTrigger className="bg-background/50 border-white/10 w-28">
+                      <SelectTrigger className="bg-card border-border w-28">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -399,7 +399,7 @@ export default function RecipeNew() {
                     value={ing.foodGroup || 'NONE'}
                     onValueChange={v => updateIngredient(index, 'foodGroup', v === 'NONE' ? undefined : v)}
                   >
-                    <SelectTrigger className="bg-background/50 border-white/10" data-testid={`select-ingredient-foodgroup-${index}`}>
+                    <SelectTrigger className="bg-card border-border" data-testid={`select-ingredient-foodgroup-${index}`}>
                       <SelectValue placeholder="Sin clasificar" />
                     </SelectTrigger>
                     <SelectContent>
@@ -415,11 +415,11 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-lg">Pasos de Preparación</h3>
-              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addStep} data-testid="btn-add-step">
+              <Button type="button" variant="outline" size="sm" className="border-border" onClick={addStep} data-testid="btn-add-step">
                 <PlusIcon size={14} className="mr-1" /> Agregar paso
               </Button>
             </div>
@@ -433,7 +433,7 @@ export default function RecipeNew() {
                   value={step}
                   onChange={e => updateStep(index, e.target.value)}
                   placeholder={`Paso ${index + 1}...`}
-                  className="bg-background/50 border-white/10 resize-none h-16 flex-1"
+                  className="bg-card border-border resize-none h-16 flex-1"
                   data-testid={`input-step-${index}`}
                 />
                 <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10 mt-1" onClick={() => removeStep(index)}>
@@ -444,24 +444,24 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <h3 className="font-semibold text-lg">Notas de Batch Cooking</h3>
             <Textarea
               value={formData.batchCookingNotes}
               onChange={e => setFormData({...formData, batchCookingNotes: e.target.value})}
               placeholder="Notas para preparación en lote, conservación, etc."
-              className="bg-background/50 border-white/10 resize-none h-24"
+              className="bg-card border-border resize-none h-24"
               data-testid="textarea-batch-cooking-notes"
             />
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-semibold text-lg">Reemplazos Locales</h3>
-              <Button type="button" variant="outline" size="sm" className="border-white/10" onClick={addLocalReplacement} data-testid="btn-add-local-replacement">
+              <Button type="button" variant="outline" size="sm" className="border-border" onClick={addLocalReplacement} data-testid="btn-add-local-replacement">
                 <PlusIcon size={14} className="mr-1" /> Agregar
               </Button>
             </div>
@@ -476,7 +476,7 @@ export default function RecipeNew() {
                     value={lr.ingredient}
                     onChange={e => updateLocalReplacement(index, 'ingredient', e.target.value)}
                     placeholder="Ej. Aguacate"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                   />
                 </div>
                 <div className="flex-1 min-w-[100px] space-y-1">
@@ -485,7 +485,7 @@ export default function RecipeNew() {
                     value={lr.replacement}
                     onChange={e => updateLocalReplacement(index, 'replacement', e.target.value)}
                     placeholder="Ej. Palta"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                   />
                 </div>
                 <div className="w-36 space-y-1">
@@ -494,7 +494,7 @@ export default function RecipeNew() {
                     value={lr.country || ''}
                     onValueChange={v => updateLocalReplacement(index, 'country', v)}
                   >
-                    <SelectTrigger className="bg-background/50 border-white/10">
+                    <SelectTrigger className="bg-card border-border">
                       <SelectValue placeholder="País" />
                     </SelectTrigger>
                     <SelectContent>
@@ -512,7 +512,7 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-lg">Macronutrientes</h3>
@@ -529,7 +529,7 @@ export default function RecipeNew() {
                   type="number" 
                   value={formData.servingGrams}
                   onChange={e => setFormData({...formData, servingGrams: e.target.value})}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   min="1"
                   data-testid="input-serving-grams"
                 />
@@ -540,7 +540,7 @@ export default function RecipeNew() {
                   value={formData.nutriSource}
                   onChange={e => setFormData({...formData, nutriSource: e.target.value})}
                   placeholder="Ej. USDA, tabla local"
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-nutri-source"
                 />
               </div>
@@ -555,7 +555,7 @@ export default function RecipeNew() {
                   type="number" 
                   value={formData.calories}
                   onChange={e => setFormData({...formData, calories: e.target.value})}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   required
                   data-testid="input-calories"
                 />
@@ -566,7 +566,7 @@ export default function RecipeNew() {
                   type="number" 
                   value={formData.protein}
                   onChange={e => setFormData({...formData, protein: e.target.value})}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-protein"
                 />
               </div>
@@ -576,7 +576,7 @@ export default function RecipeNew() {
                   type="number" 
                   value={formData.carbs}
                   onChange={e => setFormData({...formData, carbs: e.target.value})}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-carbs"
                 />
               </div>
@@ -586,7 +586,7 @@ export default function RecipeNew() {
                   type="number" 
                   value={formData.fat}
                   onChange={e => setFormData({...formData, fat: e.target.value})}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-fat"
                 />
               </div>
@@ -606,7 +606,7 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-4">
             <h3 className="font-semibold text-lg mb-2">Micronutrientes</h3>
             <div className="grid grid-cols-2 gap-4">
@@ -622,7 +622,7 @@ export default function RecipeNew() {
                       ...prev,
                       micronutrients: { ...prev.micronutrients, [key]: e.target.value },
                     }))}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid={`input-micro-${key}`}
                   />
                 </div>
@@ -631,11 +631,11 @@ export default function RecipeNew() {
           </CardContent>
         </Card>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 space-y-6">
             <div className="space-y-3">
               <Label className="text-base font-semibold">Grupos de Alimentos</Label>
-              <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
+              <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-border">
                 {foodGroups.map(group => (
                   <div key={group.id} className="flex items-center space-x-2">
                     <Checkbox 
@@ -673,7 +673,7 @@ export default function RecipeNew() {
                     </Label>
                   </div>
                 ))}
-                <div className="border-t border-white/10 my-2 pt-2" />
+                <div className="border-t border-border my-2 pt-2" />
                 <p className="text-xs text-muted-foreground mb-1">Patologías contraindicadas:</p>
                 {conditions.map(condition => (
                   <div key={condition.id} className="flex items-center space-x-2">
@@ -720,7 +720,7 @@ export default function RecipeNew() {
         <Button 
           type="submit" 
           disabled={loading}
-          className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+          className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
           data-testid="btn-save-recipe"
         >
           {loading ? (

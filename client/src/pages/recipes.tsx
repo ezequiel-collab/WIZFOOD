@@ -107,7 +107,7 @@ export default function RecipesPage() {
             </Button>
             <Button 
               size="sm" 
-              className="rounded-full bg-primary text-primary-foreground neon-glow"
+              className="rounded-full bg-primary text-primary-foreground"
               onClick={() => setLocation('/recipes/new')}
             >
               <Plus size={16} className="mr-1" /> Nueva
@@ -121,26 +121,26 @@ export default function RecipesPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
           <Input 
             placeholder="Buscar recetas..." 
-            className="pl-10 bg-background/50 border-white/10 rounded-xl"
+            className="pl-10 bg-card border-border rounded-xl"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
         </div>
-        <Button variant="outline" className="border-white/10 bg-background/50 rounded-xl px-3">
+        <Button variant="outline" className="border-border bg-card rounded-xl px-3">
           <Filter size={18} />
         </Button>
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
         <Badge 
-          className={`cursor-pointer shrink-0 ${countryFilter === 'ALL' ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+          className={`cursor-pointer shrink-0 ${countryFilter === 'ALL' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
           onClick={() => setCountryFilter('ALL')}
           data-testid="filter-country-all"
         >
           Todos
         </Badge>
         <Badge 
-          className={`cursor-pointer shrink-0 ${countryFilter === 'GLOBAL' ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+          className={`cursor-pointer shrink-0 ${countryFilter === 'GLOBAL' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
           onClick={() => setCountryFilter('GLOBAL')}
           data-testid="filter-country-global"
         >
@@ -149,7 +149,7 @@ export default function RecipesPage() {
         {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
           <Badge 
             key={c.code}
-            className={`cursor-pointer shrink-0 ${countryFilter === c.code ? 'bg-primary text-primary-foreground' : 'bg-white/10 text-white/60 hover:bg-white/20'} border-none`}
+            className={`cursor-pointer shrink-0 ${countryFilter === c.code ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
             onClick={() => setCountryFilter(c.code)}
             data-testid={`filter-country-${c.code.toLowerCase()}`}
           >
@@ -160,7 +160,7 @@ export default function RecipesPage() {
 
       <div className="space-y-4">
         {filtered.map(recipe => (
-          <Card key={recipe.id} className="glass-card border-none hover-elevate overflow-hidden cursor-pointer">
+          <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer">
             {recipe.image && (
               <div className="h-32 w-full relative">
                 <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
@@ -200,9 +200,9 @@ export default function RecipesPage() {
               
               <div className="flex gap-4 text-xs font-medium items-center">
                 <div className="text-primary">{recipe.calories} kcal</div>
-                <div className="text-white/60">P: {recipe.protein}g</div>
-                <div className="text-white/60">C: {recipe.carbs}g</div>
-                <div className="text-white/60">G: {recipe.fat}g</div>
+                <div className="text-muted-foreground">P: {recipe.protein}g</div>
+                <div className="text-muted-foreground">C: {recipe.carbs}g</div>
+                <div className="text-muted-foreground">G: {recipe.fat}g</div>
                 {recipe.country && recipe.country !== 'GLOBAL' && (
                   <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
                 )}

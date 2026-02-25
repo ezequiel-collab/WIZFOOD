@@ -102,7 +102,7 @@ export default function B2BAlerts() {
       </div>
 
       {pendingAlerts.length === 0 && !showResolved ? (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-8 text-center space-y-3">
             <CheckCircle2 className="w-10 h-10 text-emerald-400/30 mx-auto" />
             <p className="text-muted-foreground text-sm">Sin alertas pendientes</p>
@@ -112,7 +112,7 @@ export default function B2BAlerts() {
       ) : (
         <div className="space-y-3">
           {pendingAlerts.map(a => (
-            <Card key={a.id} className={`glass-card border-none ${a.severity === 'warning' ? 'bg-amber-500/5' : 'bg-blue-500/5'}`} data-testid={`card-alert-${a.id}`}>
+            <Card key={a.id} className={`bg-card border border-border ${a.severity === 'warning' ? 'bg-amber-500/5' : 'bg-blue-500/5'}`} data-testid={`card-alert-${a.id}`}>
               <CardContent className="p-3">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-blue-400'}`} />
@@ -151,7 +151,7 @@ export default function B2BAlerts() {
       {showResolved && resolvedAlerts.length > 0 && (
         <div className="space-y-2 opacity-50">
           {resolvedAlerts.map(a => (
-            <Card key={a.id} className="glass-card border-none" data-testid={`card-resolved-${a.id}`}>
+            <Card key={a.id} className="bg-card border border-border" data-testid={`card-resolved-${a.id}`}>
               <CardContent className="p-3">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />

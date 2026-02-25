@@ -296,7 +296,7 @@ export default function MealBottomSheet({
 
       <div
         ref={sheetRef}
-        className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-white/10 rounded-t-[1.5rem] max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom duration-300"
+        className="fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border rounded-t-[1.5rem] max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom duration-300"
         data-testid="meal-bottom-sheet"
       >
         <div className="flex justify-center pt-3 pb-1">
@@ -344,7 +344,7 @@ export default function MealBottomSheet({
           </div>
 
           {(speech.status !== 'idle' || speech.transcript || speech.error) && (
-            <div className="mb-3 p-3 rounded-xl border border-white/10 bg-white/[0.03]" data-testid="section-voice">
+            <div className="mb-3 p-3 rounded-xl border border-border bg-white/[0.03]" data-testid="section-voice">
               <div className="flex items-center gap-2 mb-1">
                 <Mic className="w-3 h-3 text-primary shrink-0" />
                 <span className="text-[10px] uppercase tracking-wider font-bold text-primary">
@@ -390,11 +390,11 @@ export default function MealBottomSheet({
 
               <div className="flex gap-4 mb-5">
                 {recipe.image ? (
-                  <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-white/5">
+                  <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-muted/50">
                     <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
                   </div>
                 ) : (
-                  <div className="w-20 h-20 rounded-xl flex-shrink-0 bg-white/5 flex items-center justify-center">
+                  <div className="w-20 h-20 rounded-xl flex-shrink-0 bg-muted/50 flex items-center justify-center">
                     <Utensils className="w-8 h-8 text-muted-foreground/40" />
                   </div>
                 )}
@@ -471,7 +471,7 @@ export default function MealBottomSheet({
               {(recipe.prepTimeMin || recipe.difficulty) && (
                 <div className="flex items-center gap-3 mb-4" data-testid="section-recipe-meta">
                   {recipe.prepTimeMin && (
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5" data-testid="badge-prep-time">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground bg-muted/50 border border-border rounded-lg px-2.5 py-1.5" data-testid="badge-prep-time">
                       <Clock className="w-3.5 h-3.5 text-primary" />
                       <span>{recipe.prepTimeMin} min</span>
                     </div>
@@ -510,7 +510,7 @@ export default function MealBottomSheet({
                           const scaledQty = Math.round(ing.quantity * scaleFactor * 10) / 10;
                           const displayName = userCountry ? getIngredientName(ing.name, userCountry) : ing.name;
                           return (
-                            <div key={idx} className="flex items-center justify-between text-xs py-1.5 border-b border-white/5 last:border-0" data-testid={`ingredient-row-${idx}`}>
+                            <div key={idx} className="flex items-center justify-between text-xs py-1.5 border-b border-border last:border-0" data-testid={`ingredient-row-${idx}`}>
                               <div className="flex items-center gap-2 flex-1 min-w-0">
                                 <span className="text-white/80 truncate">{displayName}</span>
                                 {ing.foodGroup && (
@@ -583,7 +583,7 @@ export default function MealBottomSheet({
                     </div>
                     <div className="space-y-1.5">
                       {relevantReplacements.map((r, idx) => (
-                        <div key={idx} className="flex items-center gap-2 text-xs p-2 rounded-lg bg-white/5 border border-white/10" data-testid={`replacement-${idx}`}>
+                        <div key={idx} className="flex items-center gap-2 text-xs p-2 rounded-lg bg-muted/50 border border-border" data-testid={`replacement-${idx}`}>
                           <span className="text-muted-foreground">{r.ingredient}</span>
                           <span className="text-white/30">→</span>
                           <span className="text-cyan-400 font-medium">{r.replacement}</span>
@@ -602,7 +602,7 @@ export default function MealBottomSheet({
                   className={`flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-sm transition-all ${
                     completed
                       ? 'bg-primary/20 text-primary border border-primary/30'
-                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-primary/30'
+                      : 'bg-muted/50 text-muted-foreground border border-border hover:border-primary/30'
                   }`}
                   data-testid="button-toggle-completed"
                 >
@@ -614,7 +614,7 @@ export default function MealBottomSheet({
                   {completed ? 'Completada' : 'Marcar hecha'}
                 </button>
 
-                <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl px-2">
+                <div className="flex items-center gap-1 bg-muted/50 border border-border rounded-xl px-2">
                   <Select value={portionUnit} onValueChange={(v) => {
                     setPortionUnit(v);
                     if (v === 'g') {
@@ -705,7 +705,7 @@ export default function MealBottomSheet({
                   className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm transition-all ${
                     feedback === 'like'
                       ? 'bg-green-500/20 text-green-400 border border-green-500/30'
-                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-green-500/30'
+                      : 'bg-muted/50 text-muted-foreground border border-border hover:border-green-500/30'
                   }`}
                   data-testid="button-like"
                 >
@@ -717,7 +717,7 @@ export default function MealBottomSheet({
                   className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm transition-all ${
                     feedback === 'dislike'
                       ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                      : 'bg-white/5 text-muted-foreground border border-white/10 hover:border-red-500/30'
+                      : 'bg-muted/50 text-muted-foreground border border-border hover:border-red-500/30'
                   }`}
                   data-testid="button-dislike"
                 >
@@ -747,7 +747,7 @@ export default function MealBottomSheet({
                 </Button>
               </div>
 
-              <div className="mt-3 p-3 rounded-xl bg-white/[0.03] border border-white/5">
+              <div className="mt-3 p-3 rounded-xl bg-white/[0.03] border border-border">
                 <div className="flex items-start gap-2">
                   <Lightbulb className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
                   <p className="text-[11px] text-muted-foreground">{mealTip}</p>
@@ -780,7 +780,7 @@ export default function MealBottomSheet({
                   <div className="mt-2 space-y-2">
                     {Object.entries(AWAY_CONTEXT_LABELS).map(([key, label]) => (
                       <button key={key} onClick={() => handleAwayEvent(key)} disabled={savingAway}
-                        className="w-full p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/30 transition-all text-left"
+                        className="w-full p-3 rounded-xl bg-muted/50 border border-border hover:border-cyan-500/30 transition-all text-left"
                         data-testid={`button-away-${key}`}>
                         <div className="font-medium text-sm">{label}</div>
                       </button>
@@ -793,11 +793,11 @@ export default function MealBottomSheet({
                     <button key={i}
                       onClick={() => handleAwayEvent(option.type, option.name)}
                       disabled={savingAway}
-                      className="w-full p-3 rounded-xl bg-white/5 border border-white/10 hover:border-cyan-500/30 transition-all text-left"
+                      className="w-full p-3 rounded-xl bg-muted/50 border border-border hover:border-cyan-500/30 transition-all text-left"
                       data-testid={`button-away-option-${i}`}>
                       <div className="flex justify-between items-start">
                         <div className="font-medium text-sm">{option.name}</div>
-                        <span className="text-[10px] text-muted-foreground bg-white/5 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded">
                           {option.type === 'restaurant' ? '🍽️' : option.type === 'kiosk' ? '🏪' : '✈️'}
                         </span>
                       </div>
@@ -845,17 +845,17 @@ export default function MealBottomSheet({
                   ).map((alt) => (
                     <Card
                       key={alt.id}
-                      className={`bg-white/5 border-white/10 hover:border-primary/30 transition-all cursor-pointer ${alt.discardReason ? 'opacity-40' : ''}`}
+                      className={`bg-muted/50 border-border hover:border-primary/30 transition-all cursor-pointer ${alt.discardReason ? 'opacity-40' : ''}`}
                       onClick={() => !substituting && !alt.discardReason && handleSubstitute(alt)}
                       data-testid={`card-alternative-${alt.id}`}
                     >
                       <CardContent className="p-3 flex items-center gap-3">
                         {alt.image ? (
-                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-white/5">
+                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-muted/50">
                             <img src={alt.image} alt={alt.name} className="w-full h-full object-cover" />
                           </div>
                         ) : (
-                          <div className="w-12 h-12 rounded-lg flex-shrink-0 bg-white/5 flex items-center justify-center">
+                          <div className="w-12 h-12 rounded-lg flex-shrink-0 bg-muted/50 flex items-center justify-center">
                             <Utensils className="w-5 h-5 text-muted-foreground/40" />
                           </div>
                         )}

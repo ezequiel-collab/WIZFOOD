@@ -168,7 +168,7 @@ export default function B2BChallenges() {
             onClick={handleEvaluateAll}
             disabled={evaluating}
             data-testid="button-evaluate-all"
-            className="border-white/10 hover:bg-white/5"
+            className="border-border hover:bg-muted/50"
           >
             {evaluating ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
             <span className="hidden sm:inline ml-1">Evaluar todo</span>
@@ -186,7 +186,7 @@ export default function B2BChallenges() {
       </div>
 
       {challenges.length === 0 ? (
-        <Card className="glass-card border-white/10">
+        <Card className="glass-card border-border">
           <CardContent className="py-12 text-center">
             <Trophy className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
             <p className="text-muted-foreground text-sm">Aún no tienes retos creados.</p>
@@ -204,7 +204,7 @@ export default function B2BChallenges() {
       ) : (
         <div className="space-y-3">
           {challenges.map((challenge) => (
-            <Card key={challenge.id} className="glass-card border-white/10" data-testid={`card-challenge-${challenge.id}`}>
+            <Card key={challenge.id} className="glass-card border-border" data-testid={`card-challenge-${challenge.id}`}>
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
@@ -245,7 +245,7 @@ export default function B2BChallenges() {
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       onClick={() => setExpandedId(expandedId === challenge.id ? null : challenge.id)}
-                      className="p-1.5 rounded-lg hover:bg-white/10 text-muted-foreground transition-colors"
+                      className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors"
                       data-testid={`button-expand-challenge-${challenge.id}`}
                     >
                       {expandedId === challenge.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -261,10 +261,10 @@ export default function B2BChallenges() {
                 </div>
 
                 {expandedId === challenge.id && challenge.rules && challenge.rules.length > 0 && (
-                  <div className="pt-2 border-t border-white/5 space-y-2">
+                  <div className="pt-2 border-t border-border space-y-2">
                     <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Reglas</p>
                     {challenge.rules.map((rule, idx) => (
-                      <div key={rule.id || idx} className="bg-white/5 rounded-lg px-3 py-2 text-xs" data-testid={`rule-item-${challenge.id}-${idx}`}>
+                      <div key={rule.id || idx} className="bg-muted/50 rounded-lg px-3 py-2 text-xs" data-testid={`rule-item-${challenge.id}-${idx}`}>
                         <span className="font-medium text-primary">{CHALLENGE_RULE_LABELS[rule.ruleType as ChallengeRuleType] || rule.ruleType}</span>
                         <span className="text-muted-foreground ml-2">{rule.operator} {rule.value}</span>
                         {rule.durationDays && <span className="text-muted-foreground ml-2">({rule.durationDays}d)</span>}
@@ -279,7 +279,7 @@ export default function B2BChallenges() {
       )}
 
       <Dialog open={createOpen} onOpenChange={(open) => { setCreateOpen(open); if (!open) resetForm(); }}>
-        <DialogContent className="bg-background border-white/10 max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="bg-background border-border max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Trophy className="w-5 h-5 text-primary" />
@@ -296,7 +296,7 @@ export default function B2BChallenges() {
                 value={form.name}
                 onChange={e => setForm(prev => ({ ...prev, name: e.target.value }))}
                 data-testid="input-challenge-name"
-                className="bg-white/5 border-white/10"
+                className="bg-muted/50 border-border"
               />
             </div>
 
@@ -308,7 +308,7 @@ export default function B2BChallenges() {
                 value={form.description}
                 onChange={e => setForm(prev => ({ ...prev, description: e.target.value }))}
                 data-testid="input-challenge-description"
-                className="bg-white/5 border-white/10"
+                className="bg-muted/50 border-border"
               />
             </div>
 
@@ -320,7 +320,7 @@ export default function B2BChallenges() {
                   value={form.audience}
                   onChange={e => setForm(prev => ({ ...prev, audience: e.target.value }))}
                   data-testid="select-challenge-audience"
-                  className="w-full h-10 rounded-md bg-white/5 border border-white/10 px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                  className="w-full h-10 rounded-md bg-muted/50 border border-border px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                 >
                   <option value="all">Todos</option>
                   <option value="individual">Individual</option>
@@ -337,7 +337,7 @@ export default function B2BChallenges() {
                   value={form.durationDays}
                   onChange={e => setForm(prev => ({ ...prev, durationDays: Number(e.target.value) }))}
                   data-testid="input-challenge-duration"
-                  className="bg-white/5 border-white/10"
+                  className="bg-muted/50 border-border"
                 />
               </div>
             </div>
@@ -352,7 +352,7 @@ export default function B2BChallenges() {
                 value={form.xpReward}
                 onChange={e => setForm(prev => ({ ...prev, xpReward: Number(e.target.value) }))}
                 data-testid="input-challenge-xp"
-                className="bg-white/5 border-white/10"
+                className="bg-muted/50 border-border"
               />
             </div>
 
@@ -365,7 +365,7 @@ export default function B2BChallenges() {
                   variant="outline"
                   onClick={addRule}
                   data-testid="button-add-rule"
-                  className="border-white/10 hover:bg-white/5 h-7 text-xs"
+                  className="border-border hover:bg-muted/50 h-7 text-xs"
                 >
                   <Plus className="w-3 h-3 mr-1" />
                   Agregar regla
@@ -373,7 +373,7 @@ export default function B2BChallenges() {
               </div>
 
               {rules.map((rule, idx) => (
-                <div key={idx} className="bg-white/5 rounded-xl p-3 space-y-3 relative" data-testid={`rule-editor-${idx}`}>
+                <div key={idx} className="bg-muted/50 rounded-xl p-3 space-y-3 relative" data-testid={`rule-editor-${idx}`}>
                   {rules.length > 1 && (
                     <button
                       type="button"
@@ -391,7 +391,7 @@ export default function B2BChallenges() {
                       value={rule.ruleType}
                       onChange={e => updateRule(idx, 'ruleType', e.target.value as ChallengeRuleType)}
                       data-testid={`select-rule-type-${idx}`}
-                      className="w-full h-9 rounded-md bg-white/5 border border-white/10 px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                      className="w-full h-9 rounded-md bg-muted/50 border border-border px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                     >
                       {CHALLENGE_RULE_TYPES.map(type => (
                         <option key={type} value={type}>{CHALLENGE_RULE_LABELS[type]}</option>
@@ -406,7 +406,7 @@ export default function B2BChallenges() {
                         value={rule.operator}
                         onChange={e => updateRule(idx, 'operator', e.target.value)}
                         data-testid={`select-rule-operator-${idx}`}
-                        className="w-full h-9 rounded-md bg-white/5 border border-white/10 px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+                        className="w-full h-9 rounded-md bg-muted/50 border border-border px-3 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
                       >
                         {OPERATORS.map(op => (
                           <option key={op} value={op}>{op}</option>
@@ -422,7 +422,7 @@ export default function B2BChallenges() {
                         value={rule.value}
                         onChange={e => updateRule(idx, 'value', Number(e.target.value))}
                         data-testid={`input-rule-value-${idx}`}
-                        className="bg-white/5 border-white/10 h-9 text-xs"
+                        className="bg-muted/50 border-border h-9 text-xs"
                       />
                     </div>
 
@@ -435,7 +435,7 @@ export default function B2BChallenges() {
                         value={rule.durationDays ?? ''}
                         onChange={e => updateRule(idx, 'durationDays', e.target.value ? Number(e.target.value) : null)}
                         data-testid={`input-rule-duration-${idx}`}
-                        className="bg-white/5 border-white/10 h-9 text-xs"
+                        className="bg-muted/50 border-border h-9 text-xs"
                       />
                     </div>
                   </div>
@@ -447,7 +447,7 @@ export default function B2BChallenges() {
               <Button
                 type="button"
                 variant="outline"
-                className="flex-1 border-white/10 hover:bg-white/5"
+                className="flex-1 border-border hover:bg-muted/50"
                 onClick={() => { setCreateOpen(false); resetForm(); }}
                 data-testid="button-cancel-create"
               >

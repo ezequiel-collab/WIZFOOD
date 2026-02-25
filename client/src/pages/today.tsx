@@ -231,7 +231,7 @@ export default function TodayPage() {
       </div>
 
       {!user?.profileComplete && (
-        <Card className="glass-card border-none bg-destructive/10 border border-destructive/20" data-testid="card-incomplete-profile">
+        <Card className="bg-destructive/10 border border-destructive/20 rounded-xl" data-testid="card-incomplete-profile">
           <CardContent className="p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
             <div className="flex-1">
@@ -253,7 +253,7 @@ export default function TodayPage() {
       )}
 
       {xpInfo && gamification && (
-        <Card className="glass-card border-none bg-primary/5" data-testid="card-xp-level">
+        <Card className="bg-card border border-border" data-testid="card-xp-level">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -277,7 +277,7 @@ export default function TodayPage() {
             </div>
             <div className="flex items-center gap-3 mb-2">
               <div className="flex-1">
-                <div className="h-2.5 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-primary rounded-full transition-all duration-700"
                     style={{ width: `${Math.min(100, xpInfo.progress)}%` }}
@@ -298,7 +298,7 @@ export default function TodayPage() {
       )}
 
       {reminderBanner && (
-        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20 animate-in fade-in" data-testid="card-reminder">
+        <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20 animate-in fade-in" data-testid="card-reminder">
           <CardContent className="p-3 flex items-center gap-3">
             <Clock className="w-5 h-5 text-amber-400 shrink-0" />
             <p className="text-sm text-amber-300 font-medium">{reminderBanner}</p>
@@ -307,7 +307,7 @@ export default function TodayPage() {
       )}
 
       {cycleInfo && colors && (
-        <Card className={`glass-card border-none ${colors.bg} border ${colors.border}`} data-testid="card-menstrual-cycle">
+        <Card className={`bg-card border border-border ${colors.bg} border ${colors.border}`} data-testid="card-menstrual-cycle">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
@@ -316,7 +316,7 @@ export default function TodayPage() {
               </div>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <button className="p-1 rounded-full hover:bg-white/5"><Info size={14} className="text-muted-foreground" /></button>
+                  <button className="p-1 rounded-full hover:bg-muted/50"><Info size={14} className="text-muted-foreground" /></button>
                 </TooltipTrigger>
                 <TooltipContent side="left" className="max-w-[240px] text-xs">
                   <p>{cycleInfo.tip}</p>
@@ -343,7 +343,7 @@ export default function TodayPage() {
       )}
 
       {compliance && (
-        <Card className="glass-card border-none" data-testid="card-compliance">
+        <Card className="bg-card border border-border" data-testid="card-compliance">
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -387,7 +387,7 @@ export default function TodayPage() {
 
       {targets && (
         <div className="grid grid-cols-2 gap-3" data-testid="section-macros">
-          <Card className="glass-card border-none bg-primary/5">
+          <Card className="bg-card border border-border">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Flame className="w-4 h-4 text-orange-400" />
@@ -395,12 +395,12 @@ export default function TodayPage() {
               </div>
               <div className="text-xl font-bold" data-testid="text-consumed-cal">{consumed.calories}</div>
               <div className="text-[10px] text-muted-foreground">de {targets.calories} kcal</div>
-              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
                 <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${calPct}%` }} />
               </div>
             </CardContent>
           </Card>
-          <Card className="glass-card border-none bg-secondary/5">
+          <Card className="bg-card border border-border">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Beef className="w-4 h-4 text-red-400" />
@@ -408,12 +408,12 @@ export default function TodayPage() {
               </div>
               <div className="text-xl font-bold" data-testid="text-consumed-protein">{consumed.protein}g</div>
               <div className="text-[10px] text-muted-foreground">de {targets.proteinG || '—'}g</div>
-              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
                 <div className="h-full bg-secondary rounded-full transition-all duration-500" style={{ width: `${proteinPct}%` }} />
               </div>
             </CardContent>
           </Card>
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Wheat className="w-4 h-4 text-yellow-400" />
@@ -421,12 +421,12 @@ export default function TodayPage() {
               </div>
               <div className="text-lg font-bold">{consumed.carbs}g</div>
               <div className="text-[10px] text-muted-foreground">de {targets.carbsG || '—'}g</div>
-              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
                 <div className="h-full bg-yellow-400 rounded-full transition-all duration-500" style={{ width: `${carbsPct}%` }} />
               </div>
             </CardContent>
           </Card>
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
                 <Droplets className="w-4 h-4 text-blue-400" />
@@ -434,7 +434,7 @@ export default function TodayPage() {
               </div>
               <div className="text-lg font-bold">{consumed.fat}g</div>
               <div className="text-[10px] text-muted-foreground">de {targets.fatG || '—'}g</div>
-              <div className="mt-2 h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
                 <div className="h-full bg-blue-400 rounded-full transition-all duration-500" style={{ width: `${fatPct}%` }} />
               </div>
             </CardContent>
@@ -442,7 +442,7 @@ export default function TodayPage() {
         </div>
       )}
 
-      <Card className="glass-card border-none" data-testid="card-water">
+      <Card className="bg-card border border-border" data-testid="card-water">
         <CardContent className="p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -451,14 +451,14 @@ export default function TodayPage() {
             </div>
             <span className="text-xs text-muted-foreground">{water.glasses}/{water.goal} vasos</span>
           </div>
-          <div className="h-2 bg-white/5 rounded-full overflow-hidden mb-3">
+          <div className="h-2 bg-muted/50 rounded-full overflow-hidden mb-3">
             <div className="h-full bg-cyan-400 rounded-full transition-all duration-500" style={{ width: `${waterPct}%` }} />
           </div>
           <div className="flex items-center justify-center gap-4">
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 rounded-xl bg-white/5 hover:bg-white/10"
+              className="h-10 w-10 rounded-xl bg-muted/50 hover:bg-muted"
               onClick={() => handleWaterChange(-1)}
               data-testid="button-water-minus"
             >
@@ -469,7 +469,7 @@ export default function TodayPage() {
                 <div
                   key={i}
                   className={`w-3 h-6 rounded-sm transition-all duration-300 ${
-                    i < water.glasses ? 'bg-cyan-400' : 'bg-white/5'
+                    i < water.glasses ? 'bg-cyan-400' : 'bg-muted/50'
                   }`}
                 />
               ))}
@@ -477,7 +477,7 @@ export default function TodayPage() {
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 rounded-xl bg-white/5 hover:bg-white/10"
+              className="h-10 w-10 rounded-xl bg-muted/50 hover:bg-muted"
               onClick={() => handleWaterChange(1)}
               data-testid="button-water-plus"
             >
@@ -505,7 +505,7 @@ export default function TodayPage() {
               : null;
 
             return (
-              <Card key={assignment.id || idx} className="glass-card border-none bg-primary/5" data-testid={`card-challenge-${assignment.id || idx}`}>
+              <Card key={assignment.id || idx} className="bg-card border border-border" data-testid={`card-challenge-${assignment.id || idx}`}>
                 <CardContent className="p-4">
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex-1 min-w-0">
@@ -526,7 +526,7 @@ export default function TodayPage() {
                       )}
                     </div>
                   </div>
-                  <div className="h-1.5 bg-white/5 rounded-full overflow-hidden mb-2">
+                  <div className="h-1.5 bg-muted/50 rounded-full overflow-hidden mb-2">
                     <div
                       className="h-full bg-primary rounded-full transition-all duration-500"
                       style={{ width: `${Math.min(100, progressPct)}%` }}
@@ -575,7 +575,7 @@ export default function TodayPage() {
           </div>
 
           {todayMeals.length > 0 && !todayMeals.some((m: any) => m.prescribedGrams) && (
-            <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-today-no-prescribed-grams">
+            <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20" data-testid="banner-today-no-prescribed-grams">
               <CardContent className="p-4 flex items-start gap-3">
                 <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                 <div className="flex-1">
@@ -597,7 +597,7 @@ export default function TodayPage() {
           )}
 
           {todayMeals.length === 0 ? (
-            <Card className="glass-card border-none">
+            <Card className="bg-card border border-border">
               <CardContent className="p-4 text-center text-muted-foreground text-sm">
                 No hay comidas planificadas para hoy.
               </CardContent>
@@ -608,7 +608,7 @@ export default function TodayPage() {
               return (
                 <Card
                   key={idx}
-                  className={`glass-card border-none cursor-pointer transition-all active:scale-[0.98] ${
+                  className={`bg-card border border-border cursor-pointer transition-all active:scale-[0.98] ${
                     isCompleted ? 'ring-1 ring-primary/30' : ''
                   }`}
                   onClick={() => { setSelectedMeal(meal); setSheetOpen(true); }}
@@ -617,7 +617,7 @@ export default function TodayPage() {
                   <CardContent className="p-4">
                     <div className="flex items-center gap-3">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        isCompleted ? 'bg-primary/20' : 'bg-white/5'
+                        isCompleted ? 'bg-primary/20' : 'bg-muted/50'
                       }`}>
                         {isCompleted ? (
                           <CheckCircle2 className="w-5 h-5 text-primary" />
@@ -676,7 +676,7 @@ export default function TodayPage() {
           )}
         </div>
       ) : (
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardContent className="p-6 text-center space-y-3">
             <p className="text-muted-foreground text-sm">
               {user?.profileComplete
@@ -694,7 +694,7 @@ export default function TodayPage() {
         </Card>
       )}
 
-      <Card className="glass-card border-none bg-primary/5" data-testid="card-tip">
+      <Card className="bg-card border border-border" data-testid="card-tip">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
             <Lightbulb className="w-4 h-4 text-primary shrink-0 mt-0.5" />

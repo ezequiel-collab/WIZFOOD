@@ -137,7 +137,7 @@ export default function PlanDetailPage() {
     return (
       <div className="p-6 text-center space-y-4 animate-in fade-in">
         <p className="text-destructive text-lg font-medium">{error || 'Plan no encontrado'}</p>
-        <Button variant="outline" className="border-white/10" onClick={() => setLocation('/plans')}>
+        <Button variant="outline" className="border-border" onClick={() => setLocation('/plans')}>
           <ArrowLeft className="mr-2" size={18} /> Volver a Planes
         </Button>
       </div>
@@ -189,7 +189,7 @@ export default function PlanDetailPage() {
       </Button>
 
       {!hasAnyPrescribedGrams && plan.enrichedMeals.length > 0 && (
-        <Card className="glass-card border-none bg-amber-500/10 border border-amber-500/20" data-testid="banner-no-prescribed-grams">
+        <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20" data-testid="banner-no-prescribed-grams">
           <CardContent className="p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
             <div className="flex-1">
@@ -222,7 +222,7 @@ export default function PlanDetailPage() {
         </p>
       </div>
 
-      <Card className="glass-card border-none">
+      <Card className="bg-card border border-border">
         <CardContent className="p-4">
           <div className="flex items-center justify-around text-center">
             <div className="space-y-1">
@@ -244,7 +244,7 @@ export default function PlanDetailPage() {
       </Card>
 
       <Card
-        className="glass-card border-none cursor-pointer transition-all active:scale-[0.98] hover:ring-1 hover:ring-primary/20"
+        className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] hover:ring-1 hover:ring-primary/20"
         onClick={() => setLocation(`/plans/${plan.id}/shopping-list`)}
         data-testid="card-shopping-list"
       >
@@ -263,7 +263,7 @@ export default function PlanDetailPage() {
       <div className="space-y-6 mt-4">
         {days.map(day => (
           <div key={day} className="space-y-3">
-            <h3 className="font-semibold text-lg border-b border-white/10 pb-2">
+            <h3 className="font-semibold text-lg border-b border-border pb-2">
               {dayNames[day - 1] || `Día ${day}`}
             </h3>
             {mealsByDay[day].map((meal, idx) => {
@@ -272,7 +272,7 @@ export default function PlanDetailPage() {
               return (
                 <Card
                   key={idx}
-                  className={`glass-card border-none cursor-pointer transition-all active:scale-[0.98] hover:border-primary/20 ${
+                  className={`bg-card border border-border cursor-pointer transition-all active:scale-[0.98] hover:border-primary/20 ${
                     isCompleted ? 'ring-1 ring-primary/30' : ''
                   }`}
                   onClick={() => openMealSheet(meal)}
@@ -369,7 +369,7 @@ export default function PlanDetailPage() {
               if (nonZeroKeys.length === 0) return null;
               const isExpanded = expandedDays.has(day);
               return (
-                <div className="bg-white/5 rounded-lg px-3 py-2 mt-1">
+                <div className="bg-muted/50 rounded-lg px-3 py-2 mt-1">
                   <button
                     type="button"
                     className="flex items-center justify-between w-full text-xs text-muted-foreground hover:text-foreground transition-colors"

@@ -79,28 +79,28 @@ export default function B2BDashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Card className="glass-card border-none bg-secondary/10">
+        <Card className="bg-card border border-border bg-secondary/10">
           <CardContent className="p-4 text-center">
             <Users className="w-5 h-5 text-secondary mx-auto mb-1" />
             <div className="text-3xl font-bold text-secondary" data-testid="text-total-clients">{summary.totalClients || 0}</div>
             <div className="text-[10px] text-muted-foreground uppercase">Pacientes</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-red-500/10">
+        <Card className="bg-card border border-border bg-red-500/10">
           <CardContent className="p-4 text-center">
             <ShieldAlert className="w-5 h-5 text-red-400 mx-auto mb-1" />
             <div className="text-3xl font-bold text-red-400" data-testid="text-high-risk">{summary.highRisk || 0}</div>
             <div className="text-[10px] text-muted-foreground uppercase">Alto Riesgo</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-amber-500/10">
+        <Card className="bg-card border border-border bg-amber-500/10">
           <CardContent className="p-4 text-center">
             <AlertTriangle className="w-5 h-5 text-amber-400 mx-auto mb-1" />
             <div className="text-3xl font-bold text-amber-400" data-testid="text-alerts-count">{summary.totalAlerts || 0}</div>
             <div className="text-[10px] text-muted-foreground uppercase">Alertas</div>
           </CardContent>
         </Card>
-        <Card className="glass-card border-none bg-primary/10">
+        <Card className="bg-card border border-border bg-primary/10">
           <CardContent className="p-4 text-center">
             <FileText className="w-5 h-5 text-primary mx-auto mb-1" />
             <div className="text-3xl font-bold text-primary" data-testid="text-templates-count">{summary.totalTemplates || 0}</div>
@@ -130,7 +130,7 @@ export default function B2BDashboard() {
             </Button>
           </div>
           {alerts.slice(0, 5).map((a: any) => (
-            <Card key={a.id} className="glass-card border-none bg-white/[0.02]" data-testid={`card-alert-${a.id}`}>
+            <Card key={a.id} className="bg-card border border-border bg-white/[0.02]" data-testid={`card-alert-${a.id}`}>
               <CardContent className="p-3">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-blue-400'}`} />
@@ -187,7 +187,7 @@ function ClientRiskCard({ client, onNavigate }: { client: any; onNavigate: () =>
   const colors = RISK_COLORS[client.riskLevel as keyof typeof RISK_COLORS] || RISK_COLORS.LOW;
   return (
     <Card
-      className={`glass-card border-none hover-elevate cursor-pointer ${colors.bg}`}
+      className={`bg-card border border-border hover-elevate cursor-pointer ${colors.bg}`}
       onClick={onNavigate}
       data-testid={`card-risk-client-${client.id}`}
     >

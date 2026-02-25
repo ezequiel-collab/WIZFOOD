@@ -265,7 +265,7 @@ export default function ClientDetail() {
   if (error || !client) return (
     <div className="p-6 text-center space-y-4 animate-in fade-in">
       <p className="text-destructive">Ocurrió un error o el cliente no existe.</p>
-      <Button variant="outline" className="border-white/10" onClick={() => setLocation('/clients')}>Volver a Clientes</Button>
+      <Button variant="outline" className="border-border" onClick={() => setLocation('/clients')}>Volver a Clientes</Button>
     </div>
   );
 
@@ -307,7 +307,7 @@ export default function ClientDetail() {
 
       {editing && (
         <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Datos del Paciente</CardTitle>
               <CardDescription>Nombre y contacto</CardDescription>
@@ -318,7 +318,7 @@ export default function ClientDetail() {
                 <Input
                   value={basicData.name}
                   onChange={e => setBasicData({ ...basicData, name: e.target.value })}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-client-name"
                 />
               </div>
@@ -327,21 +327,21 @@ export default function ClientDetail() {
                 <Input
                   value={basicData.email}
                   onChange={e => setBasicData({ ...basicData, email: e.target.value })}
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-client-email"
                 />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><Globe size={18} className="text-primary" /> País</CardTitle>
               <CardDescription>Determina las recetas disponibles para este paciente</CardDescription>
             </CardHeader>
             <CardContent>
               <Select value={profileData.country || ''} onValueChange={v => setProfileData({ ...profileData, country: v === 'NONE' ? '' : v })}>
-                <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-client-country">
+                <SelectTrigger className="bg-card border-border" data-testid="select-client-country">
                   <SelectValue placeholder="Selecciona país" />
                 </SelectTrigger>
                 <SelectContent>
@@ -354,7 +354,7 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Datos Biométricos</CardTitle>
               <CardDescription>Parámetros para calcular requerimientos</CardDescription>
@@ -367,14 +367,14 @@ export default function ClientDetail() {
                     type="number"
                     value={profileData.age}
                     onChange={e => setProfileData({ ...profileData, age: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-age"
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Sexo</Label>
                   <Select value={profileData.sex} onValueChange={v => setProfileData({ ...profileData, sex: v })}>
-                    <SelectTrigger className="bg-background/50 border-white/10">
+                    <SelectTrigger className="bg-card border-border">
                       <SelectValue placeholder="Selecciona" />
                     </SelectTrigger>
                     <SelectContent>
@@ -389,7 +389,7 @@ export default function ClientDetail() {
                     type="number"
                     value={profileData.height}
                     onChange={e => setProfileData({ ...profileData, height: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-height"
                   />
                 </div>
@@ -399,7 +399,7 @@ export default function ClientDetail() {
                     type="number"
                     value={profileData.weight}
                     onChange={e => setProfileData({ ...profileData, weight: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-weight"
                   />
                 </div>
@@ -407,7 +407,7 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Composición Corporal</CardTitle>
               <CardDescription>Medidas actuales para seguimiento</CardDescription>
@@ -421,7 +421,7 @@ export default function ClientDetail() {
                     step="0.1"
                     value={profileData.fatMassKg}
                     onChange={e => setProfileData({ ...profileData, fatMassKg: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-fat-mass"
                   />
                 </div>
@@ -432,7 +432,7 @@ export default function ClientDetail() {
                     step="0.1"
                     value={profileData.muscleMassKg}
                     onChange={e => setProfileData({ ...profileData, muscleMassKg: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-muscle-mass"
                   />
                 </div>
@@ -443,7 +443,7 @@ export default function ClientDetail() {
                     step="0.1"
                     value={profileData.waistCm}
                     onChange={e => setProfileData({ ...profileData, waistCm: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-waist"
                   />
                 </div>
@@ -454,7 +454,7 @@ export default function ClientDetail() {
                     step="0.1"
                     value={profileData.hipCm}
                     onChange={e => setProfileData({ ...profileData, hipCm: e.target.value })}
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-hip"
                   />
                 </div>
@@ -463,7 +463,7 @@ export default function ClientDetail() {
           </Card>
 
           {profileData.sex === 'F' && (
-            <Card className="glass-card border-none">
+            <Card className="bg-card border border-border">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2"><CalendarHeart size={20} className="text-pink-400" /> Ciclo Menstrual</CardTitle>
                 <CardDescription>Esta información ayuda a guiar y predecir el ciclo de la paciente. Es opcional.</CardDescription>
@@ -487,7 +487,7 @@ export default function ClientDetail() {
                         type="date"
                         value={profileData.lastMenstruationDate}
                         onChange={e => setProfileData({ ...profileData, lastMenstruationDate: e.target.value })}
-                        className="bg-background/50 border-white/10"
+                        className="bg-card border-border"
                         data-testid="input-client-last-menstruation"
                       />
                     </div>
@@ -514,7 +514,7 @@ export default function ClientDetail() {
             </Card>
           )}
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Preferencias Nutricionales</CardTitle>
             </CardHeader>
@@ -522,7 +522,7 @@ export default function ClientDetail() {
               <div className="space-y-2">
                 <Label>Nivel de Actividad</Label>
                 <Select value={profileData.activityLevel} onValueChange={v => setProfileData({ ...profileData, activityLevel: v })}>
-                  <SelectTrigger className="bg-background/50 border-white/10">
+                  <SelectTrigger className="bg-card border-border">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -538,7 +538,7 @@ export default function ClientDetail() {
               <div className="space-y-2">
                 <Label>Objetivo Principal</Label>
                 <Select value={profileData.goal} onValueChange={v => setProfileData({ ...profileData, goal: v })}>
-                  <SelectTrigger className="bg-background/50 border-white/10">
+                  <SelectTrigger className="bg-card border-border">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -552,7 +552,7 @@ export default function ClientDetail() {
               <div className="space-y-2">
                 <Label>Tipo de Macros</Label>
                 <Select value={profileData.macroType} onValueChange={v => setProfileData({ ...profileData, macroType: v })}>
-                  <SelectTrigger className="bg-background/50 border-white/10">
+                  <SelectTrigger className="bg-card border-border">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -567,7 +567,7 @@ export default function ClientDetail() {
               <div className="space-y-2">
                 <Label>Comidas por Día</Label>
                 <Select value={profileData.mealsPerDay} onValueChange={v => setProfileData({ ...profileData, mealsPerDay: v })}>
-                  <SelectTrigger className="bg-background/50 border-white/10" data-testid="select-client-meals-per-day">
+                  <SelectTrigger className="bg-card border-border" data-testid="select-client-meals-per-day">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -581,7 +581,7 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Ajustes Calóricos y Macros</CardTitle>
               <CardDescription>Opcional: personaliza calorías y distribución de macronutrientes</CardDescription>
@@ -595,7 +595,7 @@ export default function ClientDetail() {
                     value={profileData.bmrKcal}
                     onChange={e => setProfileData({ ...profileData, bmrKcal: e.target.value })}
                     placeholder="Auto si vacío"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-bmr"
                   />
                 </div>
@@ -606,7 +606,7 @@ export default function ClientDetail() {
                     value={profileData.calorieTargetKcal}
                     onChange={e => setProfileData({ ...profileData, calorieTargetKcal: e.target.value })}
                     placeholder="Auto si vacío"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-calorie-target"
                   />
                 </div>
@@ -623,7 +623,7 @@ export default function ClientDetail() {
                     value={profileData.proteinPct}
                     onChange={e => setProfileData({ ...profileData, proteinPct: e.target.value })}
                     placeholder="30"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-protein-pct"
                   />
                 </div>
@@ -636,7 +636,7 @@ export default function ClientDetail() {
                     value={profileData.carbsPct}
                     onChange={e => setProfileData({ ...profileData, carbsPct: e.target.value })}
                     placeholder="40"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-carbs-pct"
                   />
                 </div>
@@ -649,7 +649,7 @@ export default function ClientDetail() {
                     value={profileData.fatPct}
                     onChange={e => setProfileData({ ...profileData, fatPct: e.target.value })}
                     placeholder="30"
-                    className="bg-background/50 border-white/10"
+                    className="bg-card border-border"
                     data-testid="input-client-fat-pct"
                   />
                 </div>
@@ -661,7 +661,7 @@ export default function ClientDetail() {
                   value={profileData.restrictions}
                   onChange={e => setProfileData({ ...profileData, restrictions: e.target.value })}
                   placeholder="Ej: Sin gluten, Sin lactosa"
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-client-restrictions"
                 />
               </div>
@@ -672,14 +672,14 @@ export default function ClientDetail() {
                   value={profileData.allergies}
                   onChange={e => setProfileData({ ...profileData, allergies: e.target.value })}
                   placeholder="Ej: Maní, Mariscos"
-                  className="bg-background/50 border-white/10"
+                  className="bg-card border-border"
                   data-testid="input-client-allergies"
                 />
               </div>
 
               <div className="space-y-3">
                 <Label>Patologías / Contraindicaciones</Label>
-                <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-white/5">
+                <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-border">
                   {conditionsList.map(condition => (
                     <div key={condition.id} className="flex items-center space-x-2">
                       <Checkbox
@@ -698,7 +698,7 @@ export default function ClientDetail() {
             </CardContent>
           </Card>
 
-          <Card className="glass-card border-none">
+          <Card className="bg-card border border-border">
             <CardHeader>
               <CardTitle>Preferencias Culturales</CardTitle>
               <CardDescription>Restricciones y preferencias culturales del paciente</CardDescription>
@@ -718,7 +718,7 @@ export default function ClientDetail() {
                       type="checkbox"
                       checked={(profileData as any)?.[pref.key] || false}
                       onChange={e => setProfileData(prev => ({ ...prev, [pref.key]: e.target.checked }))}
-                      className="w-4 h-4 rounded border-white/20 bg-white/5 accent-lime-400"
+                      className="w-4 h-4 rounded border-white/20 bg-muted/50 accent-lime-400"
                     />
                     <span className="text-sm">{pref.label}</span>
                   </label>
@@ -743,7 +743,7 @@ export default function ClientDetail() {
             <Button
               onClick={() => setEditing(false)}
               variant="outline"
-              className="h-14 rounded-xl px-6 border-white/10"
+              className="h-14 rounded-xl px-6 border-border"
               data-testid="button-cancel-edit"
             >
               <X size={18} />
@@ -765,7 +765,7 @@ export default function ClientDetail() {
           <p className="text-muted-foreground text-sm text-center py-4">Este cliente no tiene planes aún.</p>
         ) : (
           plans.map(plan => (
-            <Card key={plan.id} className="glass-card border-none hover-elevate cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
+            <Card key={plan.id} className="bg-card border border-border hover-elevate cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
                   <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{plan.name}</div>
@@ -806,7 +806,7 @@ export default function ClientDetail() {
         )}
 
         <Button
-          className="w-full mt-4 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground neon-glow"
+          className="w-full mt-4 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
           disabled={!profileData?.country || generating}
           onClick={async () => {
             if (!clientProfileComplete) {
@@ -970,7 +970,7 @@ function ChallengesPanel({ clientId }: { clientId: string }) {
           </div>
 
           {showAssignDialog && (
-            <Card className="glass-card border-none animate-in fade-in slide-in-from-top-2 duration-200">
+            <Card className="bg-card border border-border animate-in fade-in slide-in-from-top-2 duration-200">
               <CardHeader className="pb-2">
                 <CardTitle className="text-base">Retos disponibles</CardTitle>
                 <CardDescription>Selecciona un reto para asignar a este cliente</CardDescription>
@@ -982,7 +982,7 @@ function ChallengesPanel({ clientId }: { clientId: string }) {
                   availableChallenges.map((ch: any) => (
                     <div
                       key={ch.id}
-                      className="flex items-center justify-between p-3 rounded-xl bg-background/40 border border-white/5"
+                      className="flex items-center justify-between p-3 rounded-xl bg-background/40 border border-border"
                       data-testid={`card-available-challenge-${ch.id}`}
                     >
                       <div className="flex-1 min-w-0">
@@ -1028,7 +1028,7 @@ function ChallengesPanel({ clientId }: { clientId: string }) {
                 const daysRemaining = endsAt ? Math.max(0, Math.ceil((endsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : null;
 
                 return (
-                  <Card key={asgn.id} className="glass-card border-none" data-testid={`card-challenge-assignment-${asgn.id}`}>
+                  <Card key={asgn.id} className="bg-card border border-border" data-testid={`card-challenge-assignment-${asgn.id}`}>
                     <CardContent className="p-4 space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
@@ -1057,7 +1057,7 @@ function ChallengesPanel({ clientId }: { clientId: string }) {
                       </div>
 
                       {progressPct !== null && (
-                        <div className="w-full bg-white/10 rounded-full h-1.5">
+                        <div className="w-full bg-muted rounded-full h-1.5">
                           <div
                             className="bg-primary h-1.5 rounded-full transition-all"
                             style={{ width: `${Math.min(100, Math.round(progressPct))}%` }}
@@ -1159,7 +1159,7 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
       </div>
 
       {showForm && (
-        <Card className="glass-card border-none animate-in fade-in slide-in-from-top-2 duration-200">
+        <Card className="bg-card border border-border animate-in fade-in slide-in-from-top-2 duration-200">
           <CardContent className="p-3 space-y-3">
             <div className="flex gap-1 flex-wrap">
               {NOTE_TYPES.map(t => (
@@ -1167,7 +1167,7 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
                   key={t.value}
                   onClick={() => setNoteType(t.value)}
                   className={`px-2 py-1 rounded-full text-[10px] font-medium transition-all ${
-                    noteType === t.value ? 'bg-primary/20 text-primary' : 'bg-white/5 text-muted-foreground'
+                    noteType === t.value ? 'bg-primary/20 text-primary' : 'bg-muted/50 text-muted-foreground'
                   }`}
                 >
                   {t.label}
@@ -1178,7 +1178,7 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
               value={content}
               onChange={e => setContent(e.target.value)}
               placeholder="Escribe una nota..."
-              className="bg-background/50 border-white/10 rounded-xl"
+              className="bg-card border-border rounded-xl"
               onKeyDown={e => e.key === 'Enter' && handleAdd()}
               data-testid="input-note-content"
             />
@@ -1205,7 +1205,7 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
           {notes.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()).map(n => {
             const Icon = getIcon(n.type);
             return (
-              <Card key={n.id} className="glass-card border-none" data-testid={`card-note-${n.id}`}>
+              <Card key={n.id} className="bg-card border border-border" data-testid={`card-note-${n.id}`}>
                 <CardContent className="p-3 flex items-start gap-2">
                   <Icon className="w-4 h-4 text-primary shrink-0 mt-0.5" />
                   <div className="flex-1 min-w-0">

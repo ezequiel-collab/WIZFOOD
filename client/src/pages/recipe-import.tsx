@@ -122,14 +122,14 @@ export default function RecipeImportPage() {
 
   if (user?.role !== 'B2B') {
     return (
-      <div className="p-6 text-center text-zinc-400">
+      <div className="p-6 text-center text-muted-foreground">
         Solo disponible para nutricionistas (B2B).
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 pb-24">
+    <div className="min-h-screen bg-background pb-24">
       <div className="p-4 space-y-4">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => setLocation('/recipes')} data-testid="button-back">
@@ -138,13 +138,13 @@ export default function RecipeImportPage() {
           <h1 className="text-xl font-bold text-white">Importar Recetas CSV</h1>
         </div>
 
-        <Card className="bg-zinc-900/60 border-zinc-800">
+        <Card className="bg-card border-border">
           <CardHeader className="pb-3">
             <CardTitle className="text-base text-white">1. Configurar país</CardTitle>
           </CardHeader>
           <CardContent>
             <Select value={country} onValueChange={setCountry} data-testid="select-country">
-              <SelectTrigger className="bg-zinc-800 border-zinc-700 text-white" data-testid="select-country-trigger">
+              <SelectTrigger className="bg-muted border-border text-white" data-testid="select-country-trigger">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -158,7 +158,7 @@ export default function RecipeImportPage() {
           </CardContent>
         </Card>
 
-        <Card className="bg-zinc-900/60 border-zinc-800">
+        <Card className="bg-card border-border">
           <CardHeader className="pb-3">
             <CardTitle className="text-base text-white">2. Seleccionar archivo CSV</CardTitle>
           </CardHeader>
@@ -173,7 +173,7 @@ export default function RecipeImportPage() {
             />
             <Button
               variant="outline"
-              className="w-full border-dashed border-zinc-700 bg-zinc-800/50 text-zinc-300 hover:bg-zinc-800 h-24 flex flex-col gap-2"
+              className="w-full border-dashed border-border bg-muted text-muted-foreground hover:bg-muted h-24 flex flex-col gap-2"
               onClick={() => fileInputRef.current?.click()}
               data-testid="button-select-file"
             >
@@ -186,7 +186,7 @@ export default function RecipeImportPage() {
             </Button>
 
             {csvText && (
-              <div className="flex items-center gap-2 text-xs text-zinc-400">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <FileText className="w-4 h-4" />
                 <span>{csvText.split('\n').length - 1} filas detectadas</span>
               </div>
@@ -205,7 +205,7 @@ export default function RecipeImportPage() {
               {loading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               Previsualizar
             </Button>
-            <Button variant="outline" onClick={handleReset} className="border-zinc-700" data-testid="button-reset">
+            <Button variant="outline" onClick={handleReset} className="border-border" data-testid="button-reset">
               Limpiar
             </Button>
           </div>
@@ -213,7 +213,7 @@ export default function RecipeImportPage() {
 
         {preview && !commitResult && (
           <>
-            <Card className="bg-zinc-900/60 border-zinc-800">
+            <Card className="bg-card border-border">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base text-white">
                   3. Preview — {preview.validRecipes}/{preview.totalRecipes} recetas válidas
@@ -245,17 +245,17 @@ export default function RecipeImportPage() {
                 {preview.rows.map((row) => (
                   <div
                     key={row.rowNumber}
-                    className="bg-zinc-800/60 border border-zinc-700 rounded-lg p-3 space-y-2"
+                    className="bg-muted border border-border rounded-lg p-3 space-y-2"
                     data-testid={`preview-row-${row.rowNumber}`}
                   >
                     <div className="flex items-center gap-2 justify-between">
                       <div className="flex items-center gap-2">
-                        <span className="text-xs text-zinc-500">#{row.rowNumber}</span>
+                        <span className="text-xs text-muted-foreground">#{row.rowNumber}</span>
                         <span className="text-sm font-medium text-white">{row.title}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         {row.mealSlot && (
-                          <Badge className={`text-[10px] ${MEAL_SLOT_COLORS[row.mealSlot] || 'bg-zinc-700 text-zinc-300'}`}>
+                          <Badge className={`text-[10px] ${MEAL_SLOT_COLORS[row.mealSlot] || 'bg-zinc-700 text-muted-foreground'}`}>
                             {MEAL_SLOT_LABELS[row.mealSlot] || row.mealSlot}
                           </Badge>
                         )}
@@ -318,7 +318,7 @@ export default function RecipeImportPage() {
         )}
 
         {commitResult && (
-          <Card className="bg-zinc-900/60 border-zinc-800">
+          <Card className="bg-card border-border">
             <CardHeader className="pb-3">
               <CardTitle className="text-base text-white flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-lime-400" />
@@ -326,7 +326,7 @@ export default function RecipeImportPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="text-sm text-zinc-300">
+              <div className="text-sm text-muted-foreground">
                 {commitResult.imported} de {commitResult.total} recetas importadas exitosamente al país {getCountryFlag(country)} {country}.
               </div>
 
@@ -356,7 +356,7 @@ export default function RecipeImportPage() {
                 <Button
                   variant="outline"
                   onClick={handleReset}
-                  className="border-zinc-700"
+                  className="border-border"
                   data-testid="button-import-more"
                 >
                   Importar más

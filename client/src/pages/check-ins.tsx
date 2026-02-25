@@ -242,7 +242,7 @@ export default function CheckInsPage() {
       )}
 
       {hasChartData && (
-        <Card className="glass-card border-white/5" data-testid="charts-checkins">
+        <Card className="glass-card border-border" data-testid="charts-checkins">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg flex items-center gap-2">
@@ -251,7 +251,7 @@ export default function CheckInsPage() {
               </CardTitle>
               <div className="flex items-center gap-2">
                 <Select value={chartView} onValueChange={(v) => setChartView(v as typeof chartView)}>
-                  <SelectTrigger className="w-[140px] h-8 text-xs bg-background/50 border-white/10" data-testid="select-chart-view">
+                  <SelectTrigger className="w-[140px] h-8 text-xs bg-card border-border" data-testid="select-chart-view">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -306,7 +306,7 @@ export default function CheckInsPage() {
       )}
 
       {checkIns.length === 0 && !showForm ? (
-        <Card className="glass-card border-white/5" data-testid="empty-checkins">
+        <Card className="glass-card border-border" data-testid="empty-checkins">
           <CardContent className="py-12 text-center">
             <Scale className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
             <p className="text-muted-foreground">No hay check-ins registrados.</p>
@@ -316,7 +316,7 @@ export default function CheckInsPage() {
       ) : (
         <div className="space-y-3">
           {checkIns.map((ci) => (
-            <Card key={ci.id} className="glass-card border-white/5" data-testid={`card-checkin-${ci.id}`}>
+            <Card key={ci.id} className="glass-card border-border" data-testid={`card-checkin-${ci.id}`}>
               <CardContent className="py-4">
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-primary">

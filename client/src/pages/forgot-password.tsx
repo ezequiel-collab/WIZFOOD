@@ -52,14 +52,14 @@ export default function ForgotPassword() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6 neon-glow">
+          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6">
             <Activity size={32} />
           </div>
           <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Recupera tu acceso</p>
         </div>
 
-        <Card className="glass-card border-none">
+        <Card className="bg-card border border-border">
           <CardHeader>
             <CardTitle>Restablecer Contraseña</CardTitle>
             <CardDescription>
@@ -74,7 +74,7 @@ export default function ForgotPassword() {
                 <Input
                   type="email"
                   placeholder="tu@email.com"
-                  className="h-14 bg-background/50 border-white/10 rounded-xl"
+                  className="h-14 bg-card border-border rounded-xl"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -113,7 +113,7 @@ export default function ForgotPassword() {
                     <p className="text-xs text-muted-foreground">
                       (MVP) Enlace de restablecimiento:
                     </p>
-                    <div className="p-3 rounded-xl bg-background/50 border border-white/10 break-all">
+                    <div className="p-3 rounded-xl bg-card border border-border break-all">
                       <code className="text-xs text-secondary" data-testid="text-reset-link">
                         {resetLink}
                       </code>
@@ -122,7 +122,7 @@ export default function ForgotPassword() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="rounded-lg border-white/10"
+                        className="rounded-lg border-border"
                         onClick={handleCopy}
                         data-testid="button-copy-link"
                       >
