@@ -188,7 +188,7 @@ export default function TodayPage() {
   const activeChallenges = data?.activeChallenges || [];
 
   const showCycleCard = profile?.sex === 'F' && !profile?.noMenstruo && profile?.lastMenstruationDate;
-  const cycleInfo = showCycleCard ? calculateCycleInfo(profile.lastMenstruationDate) : null;
+  const cycleInfo = showCycleCard && profile?.lastMenstruationDate ? calculateCycleInfo(profile.lastMenstruationDate) : null;
   const colors = cycleInfo ? phaseColors[cycleInfo.phase] : null;
 
   const tip = getTipOfTheDay(profile, cycleInfo);

@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
+import React from "react";
 
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth";
@@ -151,16 +152,61 @@ function Router() {
   );
 }
 
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-background p-6" data-testid="error-boundary-fallback">
+          <div className="bg-card border border-border rounded-xl p-8 max-w-md w-full text-center space-y-4">
+            <h2 className="text-lg font-semibold text-foreground">Algo salió mal</h2>
+            <p className="text-sm text-muted-foreground">
+              Ocurrió un error inesperado. Por favor recarga la página.
+            </p>
+            <p className="text-xs text-muted-foreground/60 font-mono break-all">
+              {this.state.error?.message}
+            </p>
+            <button
+              className="px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-medium"
+              onClick={() => {
+                this.setState({ hasError: false, error: null });
+                window.location.href = '/';
+              }}
+              data-testid="button-reload"
+            >
+              Recargar
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <AuthProvider>
-          <Router />
-        </AuthProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster />
+          <AuthProvider>
+            <Router />
+          </AuthProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

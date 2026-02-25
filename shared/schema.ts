@@ -18,7 +18,12 @@ export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
 
 // ─── COUNTRIES ───
-export const COUNTRY_OPTIONS: { code: string; label: string; flag: string }[] = [
+export const ALLOWED_COUNTRY_CODES = [
+  "AR", "PY", "UY", "CL", "BR", "PE", "CO", "EC", "VE", "BO", "MX", "ES", "US", "GLOBAL",
+] as const;
+export type CountryCode = (typeof ALLOWED_COUNTRY_CODES)[number];
+
+export const COUNTRY_OPTIONS: { code: CountryCode; label: string; flag: string }[] = [
   { code: "AR", label: "Argentina", flag: "🇦🇷" },
   { code: "PY", label: "Paraguay", flag: "🇵🇾" },
   { code: "UY", label: "Uruguay", flag: "🇺🇾" },
@@ -34,6 +39,10 @@ export const COUNTRY_OPTIONS: { code: string; label: string; flag: string }[] = 
   { code: "US", label: "Estados Unidos", flag: "🇺🇸" },
   { code: "GLOBAL", label: "Global", flag: "🌍" },
 ];
+
+export function isValidCountryCode(code: string): code is CountryCode {
+  return (ALLOWED_COUNTRY_CODES as readonly string[]).includes(code);
+}
 
 export function getCountryLabel(code: string | null | undefined): string {
   if (!code) return "Global";

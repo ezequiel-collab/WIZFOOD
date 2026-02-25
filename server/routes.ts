@@ -8,6 +8,7 @@ import { authMiddleware, requireRole, hashPassword, comparePassword, generateTok
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
+import { isValidCountryCode } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { openai } from "./replit_integrations/image/client";
 
@@ -242,6 +243,11 @@ export async function registerRoutes(
       return isNaN(n) ? null : n;
     };
 
+    const rawCountry = body.country || null;
+    if (rawCountry && !isValidCountryCode(rawCountry)) {
+      return { error: `País no válido: ${rawCountry}` };
+    }
+
     return {
       data: {
         userId,
@@ -268,7 +274,13 @@ export async function registerRoutes(
         muscleMassKg: toReal(body.muscleMassKg),
         waistCm: toReal(body.waistCm),
         hipCm: toReal(body.hipCm),
-        country: body.country || null,
+        country: rawCountry,
+        noPork: !!body.noPork,
+        noRedMeat: !!body.noRedMeat,
+        noLegumes: !!body.noLegumes,
+        mate: !!body.mate,
+        spicy: body.spicy !== false,
+        kosherRequired: !!body.kosherRequired,
       },
     };
   }
