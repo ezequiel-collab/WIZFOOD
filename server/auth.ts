@@ -29,7 +29,13 @@ export interface AuthRequest extends Request {
   userRole?: string;
 }
 
-export function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
+let _getUserById: ((id: string) => Promise<{ role: string } | undefined>) | null = null;
+
+export function setUserLookup(fn: (id: string) => Promise<{ role: string } | undefined>) {
+  _getUserById = fn;
+}
+
+export async function authMiddleware(req: AuthRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({ message: "Token no proporcionado" });
@@ -43,6 +49,14 @@ export function authMiddleware(req: AuthRequest, res: Response, next: NextFuncti
 
   req.userId = decoded.userId;
   req.userRole = decoded.role;
+
+  if (_getUserById) {
+    try {
+      const dbUser = await _getUserById(decoded.userId);
+      if (dbUser) req.userRole = dbUser.role;
+    } catch {}
+  }
+
   next();
 }
 

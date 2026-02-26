@@ -4,7 +4,7 @@ import crypto from "crypto";
 import path from "path";
 import fs from "fs";
 import multer from "multer";
-import { authMiddleware, requireRole, hashPassword, comparePassword, generateToken, type AuthRequest } from "./auth";
+import { authMiddleware, requireRole, hashPassword, comparePassword, generateToken, setUserLookup, type AuthRequest } from "./auth";
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
@@ -79,6 +79,8 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  setUserLookup(store.getUserById);
 
   // ════════════════════════════════════════════
   // AUTH
