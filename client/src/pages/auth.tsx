@@ -140,7 +140,7 @@ export default function AuthPage() {
               <div className="mt-4 text-center">
                 <button
                   onClick={() => setLocation('/auth/forgot')}
-                  className="text-sm text-secondary hover:text-secondary/80 transition-colors"
+                  className="text-sm text-[#C9CDD3] hover:text-white hover:underline transition-colors"
                   data-testid="button-forgot-password"
                 >
                   ¿Olvidaste tu contraseña?
@@ -151,7 +151,7 @@ export default function AuthPage() {
             <div className="mt-4 text-center">
               <button 
                 onClick={() => { setIsLogin(!isLogin); setError(null); }}
-                className="text-sm text-muted-foreground hover:text-primary transition-colors"
+                className="text-sm text-[#C9CDD3] hover:text-white hover:underline transition-colors"
                 data-testid="button-toggle-auth"
               >
                 {isLogin ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión'}

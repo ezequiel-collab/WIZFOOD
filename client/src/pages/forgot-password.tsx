@@ -149,7 +149,7 @@ export default function ForgotPassword() {
             <div className="mt-6 text-center">
               <button
                 onClick={() => setLocation('/auth')}
-                className="text-sm text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
+                className="text-sm text-[#C9CDD3] hover:text-white hover:underline transition-colors inline-flex items-center gap-1"
                 data-testid="button-back-login"
               >
                 <ArrowLeft size={14} /> Volver al login
