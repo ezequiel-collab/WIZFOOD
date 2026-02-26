@@ -445,13 +445,12 @@ export default function ClientDetail() {
               <CardDescription>Determina las recetas disponibles para este paciente</CardDescription>
             </CardHeader>
             <CardContent>
-              <Select value={profileData.country || ''} onValueChange={v => setProfileData({ ...profileData, country: v === 'NONE' ? '' : v })}>
+              <Select value={profileData.country || 'GLOBAL'} onValueChange={v => setProfileData({ ...profileData, country: v })}>
                 <SelectTrigger className="bg-card border-border" data-testid="select-client-country">
                   <SelectValue placeholder="Selecciona país" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="NONE">Sin especificar (Global)</SelectItem>
-                  {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+                  {COUNTRY_OPTIONS.map(c => (
                     <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
                   ))}
                 </SelectContent>

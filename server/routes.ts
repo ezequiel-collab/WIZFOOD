@@ -292,8 +292,8 @@ export async function registerRoutes(
       return isNaN(n) ? null : n;
     };
 
-    const rawCountry = body.country || null;
-    if (rawCountry && !isValidCountryCode(rawCountry)) {
+    const rawCountry = body.country && body.country !== '' ? body.country : "GLOBAL";
+    if (!isValidCountryCode(rawCountry)) {
       return { error: `País no válido: ${rawCountry}` };
     }
 

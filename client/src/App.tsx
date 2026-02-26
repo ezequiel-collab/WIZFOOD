@@ -78,6 +78,40 @@ function BlockedScreen() {
   );
 }
 
+function B2BPendingScreen() {
+  const { logout } = useAuth();
+  const handleLogout = () => {
+    logout();
+    window.location.href = '/auth';
+  };
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background p-6" data-testid="b2b-pending-screen">
+      <div className="bg-card border border-border rounded-xl p-8 max-w-md w-full text-center space-y-5">
+        <div className="flex justify-center">
+          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+            <ShieldAlert className="w-8 h-8 text-primary" />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold text-foreground" data-testid="text-b2b-pending-title">
+            Cuenta pendiente de aprobación
+          </h2>
+          <p className="text-sm text-muted-foreground" data-testid="text-b2b-pending-message">
+            Tu cuenta de nutricionista está siendo revisada por un administrador. Recibirás acceso una vez que sea aprobada.
+          </p>
+        </div>
+        <button
+          onClick={handleLogout}
+          className="w-full px-4 py-2.5 bg-muted hover:bg-muted/80 text-foreground rounded-xl text-sm font-medium transition-colors"
+          data-testid="button-b2b-pending-logout"
+        >
+          Cerrar sesión
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // Protected Route Component
 function ProtectedRoute({ component: Component, ...rest }: any) {
   const { user, isLoading } = useAuth();
@@ -120,6 +154,10 @@ function Router() {
 
   if (user && user.role === 'B2C' && user.accessExpired) {
     return <BlockedScreen />;
+  }
+
+  if (user && user.role === 'B2B' && user.adminVerified === false) {
+    return <B2BPendingScreen />;
   }
 
   return (

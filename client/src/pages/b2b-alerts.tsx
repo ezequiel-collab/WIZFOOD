@@ -212,49 +212,69 @@ export default function B2BAlerts() {
             </CardContent>
           </Card>
         ) : (
-          pendingVerifications.map(client => (
-            <Card key={client.id} className="bg-card border border-border" data-testid={`card-verification-${client.id}`}>
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
-                    <ShieldAlert className="w-4 h-4 text-amber-400" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate" data-testid={`text-client-name-${client.id}`}>{client.name}</div>
-                    <div className="text-[11px] text-muted-foreground" data-testid={`text-client-email-${client.id}`}>{client.email}</div>
-                    <div className="text-[10px] mt-0.5">
-                      {client.expired ? (
-                        <span className="text-red-400 font-medium" data-testid={`text-expired-${client.id}`}>Expirado</span>
-                      ) : (
-                        <span className="text-amber-400" data-testid={`text-remaining-${client.id}`}>
-                          Quedan {client.hoursRemaining != null ? `${Math.floor(client.hoursRemaining)}h ${Math.round((client.hoursRemaining % 1) * 60)}m` : '—'}
-                        </span>
-                      )}
-                      {client.createdAt && (
-                        <span className="text-muted-foreground/50 ml-2">
-                          Alta: {new Date(client.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
-                        </span>
-                      )}
+          [...pendingVerifications]
+            .sort((a, b) => {
+              if (a.expired && !b.expired) return -1;
+              if (!a.expired && b.expired) return 1;
+              return (a.hoursRemaining ?? 999) - (b.hoursRemaining ?? 999);
+            })
+            .map(client => {
+              const isUrgent = !client.expired && client.hoursRemaining != null && client.hoursRemaining < 12;
+              const borderClass = client.expired
+                ? 'border-red-500/30'
+                : isUrgent
+                ? 'border-amber-500/30'
+                : 'border-border';
+              return (
+                <Card key={client.id} className={`bg-card border ${borderClass}`} data-testid={`card-verification-${client.id}`}>
+                  <CardContent className="p-3">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                        client.expired ? 'bg-red-500/10' : isUrgent ? 'bg-amber-500/10' : 'bg-amber-500/10'
+                      }`}>
+                        <ShieldAlert className={`w-4 h-4 ${client.expired ? 'text-red-400' : 'text-amber-400'}`} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate" data-testid={`text-client-name-${client.id}`}>{client.name}</div>
+                        <div className="text-[11px] text-muted-foreground" data-testid={`text-client-email-${client.id}`}>{client.email}</div>
+                        <div className="text-[10px] mt-0.5">
+                          {client.expired ? (
+                            <span className="text-red-400 font-medium" data-testid={`text-expired-${client.id}`}>Expirado — acceso bloqueado</span>
+                          ) : isUrgent ? (
+                            <span className="text-amber-400 font-medium" data-testid={`text-remaining-${client.id}`}>
+                              Por vencer: {Math.floor(client.hoursRemaining)}h {Math.round((client.hoursRemaining % 1) * 60)}m restantes
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground" data-testid={`text-remaining-${client.id}`}>
+                              Quedan {client.hoursRemaining != null ? `${Math.floor(client.hoursRemaining)}h ${Math.round((client.hoursRemaining % 1) * 60)}m` : '—'}
+                            </span>
+                          )}
+                          {client.createdAt && (
+                            <span className="text-muted-foreground/50 ml-2">
+                              Alta: {new Date(client.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="shrink-0 rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-0"
+                        onClick={() => handleVerify(client.id)}
+                        disabled={verifyingId === client.id}
+                        data-testid={`button-verify-${client.id}`}
+                      >
+                        {verifyingId === client.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                        )}
+                        Validar
+                      </Button>
                     </div>
-                  </div>
-                  <Button
-                    size="sm"
-                    className="shrink-0 rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-0"
-                    onClick={() => handleVerify(client.id)}
-                    disabled={verifyingId === client.id}
-                    data-testid={`button-verify-${client.id}`}
-                  >
-                    {verifyingId === client.id ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                    ) : (
-                      <ShieldCheck className="w-3.5 h-3.5 mr-1" />
-                    )}
-                    Validar
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))
+                  </CardContent>
+                </Card>
+              );
+            })
         )}
       </div>
 

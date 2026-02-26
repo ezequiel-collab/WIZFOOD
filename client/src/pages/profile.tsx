@@ -160,7 +160,7 @@ export default function Profile() {
         muscleMassKg: formData.muscleMassKg ? Number(formData.muscleMassKg) : null,
         waistCm: formData.waistCm ? Number(formData.waistCm) : null,
         hipCm: formData.hipCm ? Number(formData.hipCm) : null,
-        country: formData.country || null,
+        country: formData.country || 'GLOBAL',
         noPork: formData.noPork,
         noRedMeat: formData.noRedMeat,
         noLegumes: formData.noLegumes,
@@ -236,13 +236,12 @@ export default function Profile() {
           <CardDescription>Tu país determina las recetas disponibles para tus planes</CardDescription>
         </CardHeader>
         <CardContent>
-          <Select value={formData.country || ''} onValueChange={v => setFormData({...formData, country: v === 'NONE' ? '' : v})}>
+          <Select value={formData.country || 'GLOBAL'} onValueChange={v => setFormData({...formData, country: v})}>
             <SelectTrigger className="bg-card border-border" data-testid="select-country">
               <SelectValue placeholder="Selecciona tu país" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="NONE">Sin especificar (Global)</SelectItem>
-              {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
+              {COUNTRY_OPTIONS.map(c => (
                 <SelectItem key={c.code} value={c.code}>{c.flag} {c.label}</SelectItem>
               ))}
             </SelectContent>
