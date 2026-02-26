@@ -6,7 +6,7 @@ import { Redirect } from 'wouter';
 import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
-  ShieldCheck, ShieldX, Clock
+  ShieldCheck, ShieldX, Clock, KeyRound
 } from 'lucide-react';
 
 type Tab = 'nutritionists' | 'reviews' | 'config';
@@ -220,38 +220,70 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
   onReject: () => void;
   loading: boolean;
 }) {
+  const { toast } = useToast();
+  const [showReset, setShowReset] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  const handleResetPassword = async () => {
+    if (!newPassword || newPassword.length < 6) {
+      toast({ title: 'Error', description: 'Mínimo 6 caracteres', variant: 'destructive' });
+      return;
+    }
+    setResetting(true);
+    try {
+      await apiRequest('POST', `/api/admin/users/${n.id}/reset-password`, { password: newPassword });
+      toast({ title: 'Contraseña reseteada', description: `Nueva contraseña asignada a ${n.email}` });
+      setShowReset(false);
+      setNewPassword('');
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo resetear la contraseña', variant: 'destructive' });
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
-    <div className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4" data-testid={`card-nutritionist-${n.id}`}>
-      <div className="flex items-center gap-3 min-w-0">
-        <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold ${
-          n.adminVerified ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-500'
-        }`}>
-          {n.name?.charAt(0).toUpperCase() || 'N'}
+    <div className="bg-card border border-border rounded-xl p-4 space-y-3" data-testid={`card-nutritionist-${n.id}`}>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold ${
+            n.adminVerified ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-500'
+          }`}>
+            {n.name?.charAt(0).toUpperCase() || 'N'}
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-medium truncate" data-testid={`text-nutritionist-name-${n.id}`}>{n.name}</p>
+            <p className="text-xs text-muted-foreground truncate">{n.email}</p>
+            {n.createdAt && (
+              <p className="text-[11px] text-muted-foreground/60 flex items-center gap-1 mt-0.5">
+                <Clock size={10} />
+                {new Date(n.createdAt).toLocaleDateString('es')}
+              </p>
+            )}
+          </div>
         </div>
-        <div className="min-w-0">
-          <p className="text-sm font-medium truncate" data-testid={`text-nutritionist-name-${n.id}`}>{n.name}</p>
-          <p className="text-xs text-muted-foreground truncate">{n.email}</p>
-          {n.createdAt && (
-            <p className="text-[11px] text-muted-foreground/60 flex items-center gap-1 mt-0.5">
-              <Clock size={10} />
-              {new Date(n.createdAt).toLocaleDateString('es')}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {n.adminVerified ? (
-          <span className="flex items-center gap-1 text-xs text-primary bg-primary/10 px-2.5 py-1 rounded-full font-medium" data-testid={`badge-verified-${n.id}`}>
-            <ShieldCheck size={12} />
-            Verificado
-          </span>
-        ) : (
-          <>
-            <button
-              onClick={onApprove}
-              disabled={loading}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
-              data-testid={`button-approve-${n.id}`}
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setShowReset(!showReset)}
+            className="flex items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
+            title="Resetear contraseña"
+            data-testid={`button-reset-pwd-toggle-${n.id}`}
+          >
+            <KeyRound size={12} />
+          </button>
+          {n.adminVerified ? (
+            <span className="flex items-center gap-1 text-xs text-primary bg-primary/10 px-2.5 py-1 rounded-full font-medium" data-testid={`badge-verified-${n.id}`}>
+              <ShieldCheck size={12} />
+              Verificado
+            </span>
+          ) : (
+            <>
+              <button
+                onClick={onApprove}
+                disabled={loading}
+                className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                data-testid={`button-approve-${n.id}`}
             >
               {loading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
               Aprobar
@@ -266,7 +298,29 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
             </button>
           </>
         )}
+        </div>
       </div>
+      {showReset && (
+        <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-${n.id}`}>
+          <input
+            type="text"
+            placeholder="Nueva contraseña (mín. 6)"
+            value={newPassword}
+            onChange={e => setNewPassword(e.target.value)}
+            className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+            data-testid={`input-reset-pwd-${n.id}`}
+          />
+          <button
+            onClick={handleResetPassword}
+            disabled={resetting}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+            data-testid={`button-reset-pwd-${n.id}`}
+          >
+            {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
+            Resetear
+          </button>
+        </div>
+      )}
     </div>
   );
 }

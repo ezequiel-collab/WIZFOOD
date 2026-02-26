@@ -3040,6 +3040,23 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
     }
   });
 
+  app.post("/api/admin/users/:id/reset-password", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { password } = req.body;
+      if (!password || password.length < 6) {
+        return res.status(400).json({ message: "La contraseña debe tener al menos 6 caracteres" });
+      }
+      const user = await store.getUserById(req.params.id);
+      if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
+      await store.updateUser(user.id, { password: hashPassword(password) });
+      log(`Admin reset password for user ${user.email}`, "admin");
+      res.json({ message: "Contraseña actualizada", email: user.email });
+    } catch (err: any) {
+      log(`Admin reset password error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al resetear contraseña" });
+    }
+  });
+
   return httpServer;
 }
 
