@@ -19,6 +19,38 @@ const TASK_LABELS: Record<string, string> = {
   ADJUSTMENT: 'Ajuste',
 };
 
+const FIELD_LABELS: Record<string, string> = {
+  country: 'País',
+  sex: 'Sexo',
+  age: 'Edad',
+  height: 'Estatura',
+  weight: 'Peso',
+  goal: 'Objetivo',
+  activityLevel: 'Nivel de actividad',
+  mealsPerDay: 'Comidas por día',
+};
+
+const VALID_GOALS = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
+const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+
+function getClientProfileMissingFields(pd: any): string[] {
+  if (!pd) return Object.values(FIELD_LABELS);
+  const missing: string[] = [];
+  if (!pd.country || (typeof pd.country === 'string' && !pd.country.trim())) missing.push(FIELD_LABELS.country);
+  if (pd.sex !== 'M' && pd.sex !== 'F') missing.push(FIELD_LABELS.sex);
+  const age = Number(pd.age);
+  if (!pd.age || !Number.isInteger(age) || age <= 0) missing.push(FIELD_LABELS.age);
+  const height = Number(pd.height);
+  if (!pd.height || !Number.isInteger(height) || height <= 0) missing.push(FIELD_LABELS.height);
+  const weight = Number(pd.weight);
+  if (!pd.weight || !Number.isInteger(weight) || weight <= 0) missing.push(FIELD_LABELS.weight);
+  if (!pd.goal || !VALID_GOALS.includes(pd.goal)) missing.push(FIELD_LABELS.goal);
+  if (!pd.activityLevel || !VALID_ACTIVITY.includes(pd.activityLevel)) missing.push(FIELD_LABELS.activityLevel);
+  const mealsPerDay = Number(pd.mealsPerDay);
+  if (!pd.mealsPerDay || !Number.isInteger(mealsPerDay) || mealsPerDay <= 0) missing.push(FIELD_LABELS.mealsPerDay);
+  return missing;
+}
+
 interface ConditionItem {
   id: string;
   name: string;
@@ -886,42 +918,43 @@ export default function ClientDetail() {
           ))
         )}
 
-        {!profileData?.country && (
-          <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-4">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-amber-300">País no configurado</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Selecciona el país del paciente en su perfil para generar planes con recetas locales.
-                </p>
-                <Button 
-                  size="sm" 
-                  variant="outline" 
-                  className="mt-2 text-xs border-amber-500/30 hover:bg-amber-500/20"
-                  onClick={() => setEditing(true)}
-                  data-testid="button-go-to-client-country"
-                >
-                  Editar Perfil
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
+        {(() => {
+          const missingFields = getClientProfileMissingFields(profileData);
+          if (missingFields.length > 0) {
+            return (
+              <Card className="bg-destructive/10 border border-destructive/20 rounded-xl" data-testid="card-client-profile-incomplete">
+                <CardContent className="p-4 flex items-start gap-3">
+                  <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-destructive mb-1" data-testid="text-client-profile-incomplete-title">Perfil incompleto</p>
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Completa los siguientes datos antes de generar el plan:
+                    </p>
+                    <ul className="list-disc list-inside text-xs text-muted-foreground mb-3 space-y-0.5" data-testid="list-client-missing-fields">
+                      {missingFields.map(field => (
+                        <li key={field} data-testid={`text-client-missing-field-${field}`}>{field}</li>
+                      ))}
+                    </ul>
+                    <Button
+                      size="sm"
+                      className="bg-destructive hover:bg-destructive/90 text-white rounded-xl"
+                      onClick={() => setEditing(true)}
+                      data-testid="button-edit-client-profile"
+                    >
+                      Completar ahora
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          }
+          return null;
+        })()}
 
         <Button
           className="w-full mt-4 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
-          disabled={!profileData?.country || generating}
+          disabled={getClientProfileMissingFields(profileData).length > 0 || generating}
           onClick={async () => {
-            if (!clientProfileComplete) {
-              toast({
-                variant: 'destructive',
-                title: 'Perfil del paciente incompleto',
-                description: 'Completa el perfil nutricional del paciente antes de generar su plan.',
-              });
-              setEditing(true);
-              return;
-            }
             setGenerating(true);
             try {
               const res = await apiRequest('POST', `/api/b2b/clients/${id}/plans/generate`);
@@ -945,6 +978,15 @@ export default function ClientDetail() {
             } catch (err: any) {
               let errorData: any = null;
               try { errorData = typeof err?.body === 'object' ? err.body : JSON.parse(err?.message || '{}'); } catch {}
+              if (errorData?.errorCode === 'PROFILE_INCOMPLETE' && errorData?.missingFields) {
+                toast({
+                  variant: 'destructive',
+                  title: 'Perfil incompleto',
+                  description: `Faltan: ${errorData.missingFields.join(', ')}`,
+                });
+                setEditing(true);
+                return;
+              }
               if (errorData?.requiresCountry) {
                 toast({
                   variant: 'destructive',

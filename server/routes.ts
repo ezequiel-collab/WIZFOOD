@@ -37,6 +37,25 @@ const recipeImageUpload = multer({
   },
 });
 
+function getProfileMissingFields(profile: any): string[] {
+  const missing: string[] = [];
+  if (!profile?.country || typeof profile.country !== 'string' || profile.country.trim() === '') missing.push("País");
+  if (!profile?.sex || (profile.sex !== 'M' && profile.sex !== 'F')) missing.push("Sexo");
+  const age = Number(profile?.age);
+  if (!age || age <= 0) missing.push("Edad");
+  const height = Number(profile?.height);
+  if (!height || height <= 0) missing.push("Estatura");
+  const weight = Number(profile?.weight);
+  if (!weight || weight <= 0) missing.push("Peso");
+  const validGoals = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
+  if (!profile?.goal || !validGoals.includes(profile.goal)) missing.push("Objetivo");
+  const validActivity = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+  if (!profile?.activityLevel || !validActivity.includes(profile.activityLevel)) missing.push("Nivel de actividad");
+  const mealsPerDay = Number(profile?.mealsPerDay);
+  if (!mealsPerDay || mealsPerDay <= 0) missing.push("Comidas por día");
+  return missing;
+}
+
 function getCulturalExclusions(profile: any): { tag: string; reason: string }[] {
   const exclusions: { tag: string; reason: string }[] = [];
   if (profile?.noPork) exclusions.push({ tag: 'pork', reason: 'No cerdo' });
@@ -805,11 +824,12 @@ export async function registerRoutes(
       log(`Plan generation started for user ${req.userId}`, "plans");
       const profile = await store.getProfileByUserId(req.userId!);
       if (!profile) {
-        return res.status(400).json({ message: "Debes completar tu perfil antes de generar un plan" });
+        return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields: ["País", "Sexo", "Edad", "Estatura", "Peso", "Objetivo", "Nivel de actividad", "Comidas por día"] });
       }
 
-      if (!profile.country) {
-        return res.status(400).json({ message: "Debes seleccionar tu país en el perfil antes de generar un plan", requiresCountry: true });
+      const missingFields = getProfileMissingFields(profile);
+      if (missingFields.length > 0) {
+        return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields });
       }
 
       const mode: "instant" | "supervised" = req.body?.mode === "supervised" ? "supervised" : "instant";
@@ -1764,12 +1784,13 @@ export async function registerRoutes(
       }
 
       const clientProfile = await store.getProfileByUserId(clientId);
-      if (!clientProfile || !clientProfile.age) {
-        return res.status(400).json({ message: "El paciente no tiene perfil nutricional completo. Complételo antes de generar un plan." });
+      if (!clientProfile) {
+        return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields: ["País", "Sexo", "Edad", "Estatura", "Peso", "Objetivo", "Nivel de actividad", "Comidas por día"] });
       }
 
-      if (!clientProfile.country) {
-        return res.status(400).json({ message: "El paciente debe tener un país asignado en su perfil", requiresCountry: true });
+      const missingFields = getProfileMissingFields(clientProfile);
+      if (missingFields.length > 0) {
+        return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields });
       }
 
       const result = await generatePlanForProfile(clientProfile, clientId, ` (${client.name})`, warnings);

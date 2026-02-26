@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
   AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
-  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera,
+  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera, ShieldAlert,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation } from 'wouter';
@@ -13,6 +13,34 @@ import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS, scaleNutrition, computeDelta } from '@shared/schema';
+
+const FIELD_LABELS: Record<string, string> = {
+  country: 'País',
+  sex: 'Sexo',
+  age: 'Edad',
+  height: 'Estatura',
+  weight: 'Peso',
+  goal: 'Objetivo',
+  activityLevel: 'Nivel de actividad',
+  mealsPerDay: 'Comidas por día',
+};
+
+const VALID_GOALS = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
+const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+
+function getProfileMissingFields(profile: any): string[] {
+  if (!profile) return Object.values(FIELD_LABELS);
+  const missing: string[] = [];
+  if (!profile.country || typeof profile.country !== 'string' || !profile.country.trim()) missing.push(FIELD_LABELS.country);
+  if (profile.sex !== 'M' && profile.sex !== 'F') missing.push(FIELD_LABELS.sex);
+  if (!profile.age || !Number.isInteger(Number(profile.age)) || Number(profile.age) <= 0) missing.push(FIELD_LABELS.age);
+  if (!profile.height || !Number.isInteger(Number(profile.height)) || Number(profile.height) <= 0) missing.push(FIELD_LABELS.height);
+  if (!profile.weight || !Number.isInteger(Number(profile.weight)) || Number(profile.weight) <= 0) missing.push(FIELD_LABELS.weight);
+  if (!profile.goal || !VALID_GOALS.includes(profile.goal)) missing.push(FIELD_LABELS.goal);
+  if (!profile.activityLevel || !VALID_ACTIVITY.includes(profile.activityLevel)) missing.push(FIELD_LABELS.activityLevel);
+  if (!profile.mealsPerDay || !Number.isInteger(Number(profile.mealsPerDay)) || Number(profile.mealsPerDay) <= 0) missing.push(FIELD_LABELS.mealsPerDay);
+  return missing;
+}
 
 interface CycleInfo {
   cycleDay: number;
@@ -704,22 +732,53 @@ export default function TodayPage() {
           ))}
         </div>
       ) : (
-        <Card className="bg-card border border-border">
-          <CardContent className="p-6 text-center space-y-3">
-            <p className="text-muted-foreground text-sm">
-              {user?.profileComplete
-                ? 'Aún no tienes un plan nutricional.'
-                : 'Completa tu perfil para generar un plan.'}
-            </p>
-            <Button
-              className="rounded-xl bg-primary hover:bg-primary/90"
-              onClick={() => setLocation(user?.profileComplete ? '/plans' : '/profile')}
-              data-testid="button-generate-plan"
-            >
-              {user?.profileComplete ? 'Generar mi primer plan' : 'Completar Perfil'}
-            </Button>
-          </CardContent>
-        </Card>
+        (() => {
+          const missingFields = getProfileMissingFields(profile);
+          if (missingFields.length > 0) {
+            return (
+              <Card className="bg-destructive/10 border border-destructive/20 rounded-xl" data-testid="card-today-profile-incomplete">
+                <CardContent className="p-4 flex items-start gap-3">
+                  <ShieldAlert className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-destructive mb-1" data-testid="text-today-profile-incomplete-title">Perfil incompleto</p>
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Completa los siguientes datos antes de generar tu plan:
+                    </p>
+                    <ul className="list-disc list-inside text-xs text-muted-foreground mb-3 space-y-0.5" data-testid="list-today-missing-fields">
+                      {missingFields.map(field => (
+                        <li key={field} data-testid={`text-today-missing-field-${field}`}>{field}</li>
+                      ))}
+                    </ul>
+                    <Button
+                      size="sm"
+                      className="bg-destructive hover:bg-destructive/90 text-white rounded-xl"
+                      onClick={() => setLocation('/profile')}
+                      data-testid="button-today-complete-profile"
+                    >
+                      Completar ahora
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          }
+          return (
+            <Card className="bg-card border border-border">
+              <CardContent className="p-6 text-center space-y-3">
+                <p className="text-muted-foreground text-sm">
+                  Aún no tienes un plan nutricional.
+                </p>
+                <Button
+                  className="rounded-xl bg-primary hover:bg-primary/90"
+                  onClick={() => setLocation('/plans')}
+                  data-testid="button-generate-plan"
+                >
+                  Generar mi primer plan
+                </Button>
+              </CardContent>
+            </Card>
+          );
+        })()
       )}
 
       <Card className="bg-card border border-border" data-testid="card-tip">

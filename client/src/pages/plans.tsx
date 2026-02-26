@@ -4,11 +4,39 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Wand2, AlertTriangle, Clock, User } from 'lucide-react';
+import { Loader2, Wand2, AlertTriangle, Clock, User, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
+
+const FIELD_LABELS: Record<string, string> = {
+  country: 'País',
+  sex: 'Sexo',
+  age: 'Edad',
+  height: 'Estatura',
+  weight: 'Peso',
+  goal: 'Objetivo',
+  activityLevel: 'Nivel de actividad',
+  mealsPerDay: 'Comidas por día',
+};
+
+const VALID_GOALS = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
+const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+
+function getProfileMissingFields(profile: any): string[] {
+  if (!profile) return Object.values(FIELD_LABELS);
+  const missing: string[] = [];
+  if (!profile.country || typeof profile.country !== 'string' || !profile.country.trim()) missing.push(FIELD_LABELS.country);
+  if (profile.sex !== 'M' && profile.sex !== 'F') missing.push(FIELD_LABELS.sex);
+  if (!profile.age || !Number.isInteger(Number(profile.age)) || Number(profile.age) <= 0) missing.push(FIELD_LABELS.age);
+  if (!profile.height || !Number.isInteger(Number(profile.height)) || Number(profile.height) <= 0) missing.push(FIELD_LABELS.height);
+  if (!profile.weight || !Number.isInteger(Number(profile.weight)) || Number(profile.weight) <= 0) missing.push(FIELD_LABELS.weight);
+  if (!profile.goal || !VALID_GOALS.includes(profile.goal)) missing.push(FIELD_LABELS.goal);
+  if (!profile.activityLevel || !VALID_ACTIVITY.includes(profile.activityLevel)) missing.push(FIELD_LABELS.activityLevel);
+  if (!profile.mealsPerDay || !Number.isInteger(Number(profile.mealsPerDay)) || Number(profile.mealsPerDay) <= 0) missing.push(FIELD_LABELS.mealsPerDay);
+  return missing;
+}
 
 interface Plan {
   id: string;
@@ -144,6 +172,15 @@ export default function PlansPage() {
     } catch (err: any) {
       let errorData: any = null;
       try { errorData = typeof err?.body === 'object' ? err.body : JSON.parse(err?.message || '{}'); } catch {}
+      if (errorData?.errorCode === 'PROFILE_INCOMPLETE' && errorData?.missingFields) {
+        toast({
+          variant: "destructive",
+          title: "Perfil incompleto",
+          description: `Faltan: ${errorData.missingFields.join(', ')}`,
+        });
+        setLocation('/profile');
+        return;
+      }
       if (errorData?.requiresCountry) {
         toast({
           variant: "destructive",
@@ -181,41 +218,51 @@ export default function PlansPage() {
         <p className="text-muted-foreground">Tu historial nutricional</p>
       </div>
 
-      {!profile?.country && (
-        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 mb-4">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-medium text-amber-300">País no configurado</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Selecciona tu país en tu perfil para generar planes con recetas locales.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                className="mt-2 text-xs border-amber-500/30 hover:bg-amber-500/20"
-                onClick={() => setLocation('/profile')}
-                data-testid="button-go-to-profile-country"
-              >
-                Ir a Perfil
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <Button
-        onClick={() => setModalOpen(true)}
-        disabled={!profile?.country || isGenerating}
-        className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
-        data-testid="button-generate-plan"
-      >
-        {isGenerating ? (
-          <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generando...</>
-        ) : (
-          <><Wand2 className="mr-2 h-5 w-5" /> Generar Nuevo Plan</>
-        )}
-      </Button>
+      {(() => {
+        const missingFields = getProfileMissingFields(profile);
+        if (missingFields.length > 0) {
+          return (
+            <Card className="bg-destructive/10 border border-destructive/20 rounded-xl" data-testid="card-profile-incomplete">
+              <CardContent className="p-4 flex items-start gap-3">
+                <ShieldAlert className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-destructive mb-1" data-testid="text-profile-incomplete-title">Perfil incompleto</p>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    Completa los siguientes datos antes de generar tu plan:
+                  </p>
+                  <ul className="list-disc list-inside text-xs text-muted-foreground mb-3 space-y-0.5" data-testid="list-missing-fields">
+                    {missingFields.map(field => (
+                      <li key={field} data-testid={`text-missing-field-${field}`}>{field}</li>
+                    ))}
+                  </ul>
+                  <Button
+                    size="sm"
+                    className="bg-destructive hover:bg-destructive/90 text-white rounded-xl"
+                    onClick={() => setLocation('/profile')}
+                    data-testid="button-complete-profile"
+                  >
+                    Completar ahora
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        }
+        return (
+          <Button
+            onClick={() => setModalOpen(true)}
+            disabled={isGenerating}
+            className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
+            data-testid="button-generate-plan"
+          >
+            {isGenerating ? (
+              <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Generando...</>
+            ) : (
+              <><Wand2 className="mr-2 h-5 w-5" /> Generar Nuevo Plan</>
+            )}
+          </Button>
+        );
+      })()}
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="max-w-sm rounded-2xl border-border bg-card">
