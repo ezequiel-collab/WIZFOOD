@@ -69,6 +69,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   if (!user) return <>{children}</>;
 
+  if (user.role === 'ADMIN') return <>{children}</>;
+
   const isB2B = user.role === 'B2B';
 
   const navItems = isB2B ? [

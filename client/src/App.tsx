@@ -36,6 +36,7 @@ import B2BChallenges from "@/pages/b2b-challenges";
 import B2BReviews from "@/pages/b2b-reviews";
 import B2BAgenda from "@/pages/b2b-agenda";
 import FridgeScanPage from "@/pages/fridge-scan";
+import AdminPanel from "@/pages/admin";
 
 
 function BlockedScreen() {
@@ -97,6 +98,7 @@ function B2BHome() {
 
 function HomeRouter() {
   const { user } = useAuth();
+  if (user?.role === 'ADMIN') return <Redirect to="/admin" />;
   if (user?.role === 'B2B') return <B2BHome />;
   return <B2CHome />;
 }
@@ -206,6 +208,10 @@ function Router() {
 
         <Route path="/fridge-scan">
           <ProtectedRoute component={FridgeScanPage} />
+        </Route>
+
+        <Route path="/admin">
+          <ProtectedRoute component={AdminPanel} />
         </Route>
 
         <Route component={NotFound} />

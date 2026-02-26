@@ -1,7 +1,7 @@
 import { useState, useEffect, createContext, useContext, useCallback } from 'react';
 import { queryClient } from '@/lib/queryClient';
 
-export type Role = 'B2C' | 'B2B';
+export type Role = 'B2C' | 'B2B' | 'ADMIN';
 
 export interface User {
   id: string;
@@ -15,6 +15,7 @@ export interface User {
   createdAt?: string;
   trialDeadline?: string;
   accessExpired?: boolean;
+  adminVerified?: boolean;
 }
 
 interface AuthContextType {

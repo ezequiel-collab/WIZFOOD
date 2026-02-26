@@ -158,6 +158,7 @@ export async function registerRoutes(
         profileComplete: !!profile?.age,
         profile: profile || null,
         staffVerified: user.staffVerified ?? false,
+        adminVerified: user.adminVerified ?? false,
         createdAt: user.createdAt ? user.createdAt.toISOString() : null,
         trialDeadline,
         accessExpired,
@@ -2926,6 +2927,114 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
     } catch (err: any) {
       log(`Recommend from fridge error: ${err.message}`, "vision");
       res.status(500).json({ message: 'Error al generar recomendaciones.' });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // ADMIN PANEL
+  // ════════════════════════════════════════════
+  app.get("/api/admin/nutritionists", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const status = req.query.status as "pending" | "approved" | undefined;
+      const list = await store.listNutritionists(status);
+      res.json(list);
+    } catch (err: any) {
+      log(`Admin list nutritionists error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al listar nutricionistas" });
+    }
+  });
+
+  app.post("/api/admin/nutritionists/:id/approve", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const user = await store.adminVerifyNutritionist(req.params.id);
+      if (!user) return res.status(404).json({ message: "Nutricionista no encontrado" });
+      res.json({ id: user.id, email: user.email, name: user.name, adminVerified: user.adminVerified });
+    } catch (err: any) {
+      log(`Admin approve nutritionist error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al aprobar nutricionista" });
+    }
+  });
+
+  app.post("/api/admin/nutritionists/:id/reject", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const user = await store.adminRejectNutritionist(req.params.id);
+      if (!user) return res.status(404).json({ message: "Nutricionista no encontrado" });
+      res.json({ id: user.id, email: user.email, name: user.name, adminVerified: user.adminVerified });
+    } catch (err: any) {
+      log(`Admin reject nutritionist error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al rechazar nutricionista" });
+    }
+  });
+
+  app.get("/api/admin/reviews", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const list = await store.listPendingReviewPlans();
+      res.json(list);
+    } catch (err: any) {
+      log(`Admin list reviews error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al listar revisiones" });
+    }
+  });
+
+  app.get("/api/admin/reviews/:planId", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.getPlanById(req.params.planId);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      const client = await store.getUserById(plan.userId);
+      res.json({ ...plan, clientName: client?.name ?? "", clientEmail: client?.email ?? "" });
+    } catch (err: any) {
+      log(`Admin get review error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al obtener plan" });
+    }
+  });
+
+  app.post("/api/admin/reviews/:planId/approve", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.updatePlanStatus(req.params.planId, "APPROVED", req.userId!, undefined);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      const task = await store.getReviewTaskByPlanId(req.params.planId);
+      if (task) await store.updateReviewTaskStatus(task.id, "DONE");
+      res.json(plan);
+    } catch (err: any) {
+      log(`Admin approve plan error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al aprobar plan" });
+    }
+  });
+
+  app.post("/api/admin/reviews/:planId/request-changes", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { comment } = req.body;
+      if (!comment) return res.status(400).json({ message: "Se requiere un comentario" });
+      const plan = await store.updatePlanStatus(req.params.planId, "REJECTED", req.userId!, comment);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      const task = await store.getReviewTaskByPlanId(req.params.planId);
+      if (task) await store.updateReviewTaskStatus(task.id, "DONE");
+      res.json(plan);
+    } catch (err: any) {
+      log(`Admin request changes error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al solicitar cambios" });
+    }
+  });
+
+  app.get("/api/admin/config", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const hours = await store.getUnverifiedAccessHours();
+      res.json({ unverifiedAccessHours: hours });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener configuración" });
+    }
+  });
+
+  app.put("/api/admin/config", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { unverifiedAccessHours } = req.body;
+      if (unverifiedAccessHours === undefined || typeof unverifiedAccessHours !== "number" || unverifiedAccessHours < 1) {
+        return res.status(400).json({ message: "unverifiedAccessHours debe ser un número mayor a 0" });
+      }
+      await store.setConfigValue("unverifiedAccessHours", String(unverifiedAccessHours));
+      res.json({ unverifiedAccessHours });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar configuración" });
     }
   });
 

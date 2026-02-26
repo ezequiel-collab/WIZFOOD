@@ -907,3 +907,44 @@ export async function updateTaskEvent(
   }).where(eq(taskEvents.id, id)).returning();
   return event;
 }
+
+// ─── ADMIN ───
+export async function listNutritionists(status?: "pending" | "approved") {
+  let rows = await db.select().from(users).where(eq(users.role, "B2B"));
+  if (status === "pending") rows = rows.filter(u => !u.adminVerified);
+  else if (status === "approved") rows = rows.filter(u => !!u.adminVerified);
+  return rows.map(u => ({
+    id: u.id, email: u.email, name: u.name,
+    adminVerified: u.adminVerified ?? false,
+    adminVerifiedAt: u.adminVerifiedAt,
+    createdAt: u.createdAt,
+  }));
+}
+
+export async function adminVerifyNutritionist(nutritionistId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    adminVerified: true,
+    adminVerifiedAt: new Date(),
+  }).where(eq(users.id, nutritionistId)).returning();
+  return user;
+}
+
+export async function adminRejectNutritionist(nutritionistId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    adminVerified: false,
+    adminVerifiedAt: null,
+  }).where(eq(users.id, nutritionistId)).returning();
+  return user;
+}
+
+export async function listPendingReviewPlans() {
+  const pending = await db.select().from(plans).where(eq(plans.status, "PENDING_REVIEW"));
+  const userIds = [...new Set(pending.map(p => p.userId))];
+  const allUsers = userIds.length > 0 ? await db.select().from(users).where(inArray(users.id, userIds)) : [];
+  const userMap = new Map(allUsers.map(u => [u.id, u]));
+  return pending.map(p => ({
+    ...p,
+    clientName: userMap.get(p.userId)?.name ?? "",
+    clientEmail: userMap.get(p.userId)?.email ?? "",
+  }));
+}

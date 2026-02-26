@@ -1,0 +1,511 @@
+import { useState, useEffect } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { apiRequest } from '@/lib/queryClient';
+import { useToast } from '@/hooks/use-toast';
+import { Redirect } from 'wouter';
+import {
+  Users, ClipboardCheck, Settings, LogOut, Check, X,
+  Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
+  ShieldCheck, ShieldX, Clock
+} from 'lucide-react';
+
+type Tab = 'nutritionists' | 'reviews' | 'config';
+
+interface Nutritionist {
+  id: string;
+  email: string;
+  name: string;
+  adminVerified: boolean;
+  adminVerifiedAt: string | null;
+  createdAt: string | null;
+}
+
+interface PendingPlan {
+  id: string;
+  name: string;
+  status: string;
+  clientName: string;
+  clientEmail: string;
+  submittedAt: string | null;
+  createdAt: string | null;
+}
+
+export default function AdminPanel() {
+  const { user, logout } = useAuth();
+  const { toast } = useToast();
+  const [tab, setTab] = useState<Tab>('nutritionists');
+
+  if (!user || user.role !== 'ADMIN') {
+    return <Redirect to="/auth" />;
+  }
+
+  const handleLogout = () => {
+    logout();
+    window.location.href = '/auth';
+  };
+
+  const tabs: { key: Tab; label: string; icon: any }[] = [
+    { key: 'nutritionists', label: 'Nutricionistas', icon: Users },
+    { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
+    { key: 'config', label: 'Config', icon: Settings },
+  ];
+
+  return (
+    <div className="min-h-screen bg-background text-foreground" data-testid="admin-panel">
+      <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
+        <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
+            W
+          </div>
+          <span>Wizfood</span>
+          <span className="text-[10px] bg-red-500/15 text-red-400 px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-muted-foreground hidden sm:inline">{user.email}</span>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1.5 text-sm text-red-400 hover:text-red-300 transition-colors"
+            data-testid="button-admin-logout"
+          >
+            <LogOut size={16} />
+            Salir
+          </button>
+        </div>
+      </header>
+
+      <div className="flex border-b border-border bg-card">
+        {tabs.map(t => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium transition-colors border-b-2 ${
+              tab === t.key
+                ? 'border-primary text-primary'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+            data-testid={`tab-admin-${t.key}`}
+          >
+            <t.icon size={16} />
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <main className="p-4 sm:p-6 max-w-3xl mx-auto">
+        {tab === 'nutritionists' && <NutritionistsTab />}
+        {tab === 'reviews' && <ReviewsTab />}
+        {tab === 'config' && <ConfigTab />}
+      </main>
+    </div>
+  );
+}
+
+function NutritionistsTab() {
+  const { toast } = useToast();
+  const [nutritionists, setNutritionists] = useState<Nutritionist[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<'all' | 'pending' | 'approved'>('all');
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const url = filter === 'all' ? '/api/admin/nutritionists' : `/api/admin/nutritionists?status=${filter}`;
+      const res = await apiRequest('GET', url);
+      const data = await res.json();
+      setNutritionists(data);
+    } catch {
+      toast({ title: 'Error', description: 'No se pudieron cargar los nutricionistas', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchData(); }, [filter]);
+
+  const approve = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/nutritionists/${id}/approve`);
+      toast({ title: 'Aprobado', description: 'Nutricionista verificado correctamente.' });
+      fetchData();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo aprobar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const reject = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/nutritionists/${id}/reject`);
+      toast({ title: 'Rechazado', description: 'Nutricionista rechazado.' });
+      fetchData();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo rechazar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const pending = nutritionists.filter(n => !n.adminVerified);
+  const approved = nutritionists.filter(n => n.adminVerified);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold" data-testid="text-nutritionists-title">Nutricionistas</h2>
+        <div className="flex gap-1 bg-muted rounded-lg p-0.5">
+          {(['all', 'pending', 'approved'] as const).map(f => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                filter === f ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid={`button-filter-${f}`}
+            >
+              {f === 'all' ? 'Todos' : f === 'pending' ? 'Pendientes' : 'Aprobados'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : nutritionists.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground text-sm" data-testid="text-no-nutritionists">
+          No hay nutricionistas {filter === 'pending' ? 'pendientes' : filter === 'approved' ? 'aprobados' : ''}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filter === 'all' && pending.length > 0 && (
+            <p className="text-xs font-semibold text-amber-400 uppercase tracking-wider">Pendientes ({pending.length})</p>
+          )}
+          {(filter === 'all' ? pending : nutritionists.filter(n => filter === 'pending' ? !n.adminVerified : n.adminVerified)).map(n => (
+            <NutritionistCard
+              key={n.id}
+              nutritionist={n}
+              onApprove={() => approve(n.id)}
+              onReject={() => reject(n.id)}
+              loading={actionLoading === n.id}
+            />
+          ))}
+          {filter === 'all' && approved.length > 0 && (
+            <>
+              <p className="text-xs font-semibold text-primary uppercase tracking-wider mt-6">Aprobados ({approved.length})</p>
+              {approved.map(n => (
+                <NutritionistCard
+                  key={n.id}
+                  nutritionist={n}
+                  onApprove={() => approve(n.id)}
+                  onReject={() => reject(n.id)}
+                  loading={actionLoading === n.id}
+                />
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
+  nutritionist: Nutritionist;
+  onApprove: () => void;
+  onReject: () => void;
+  loading: boolean;
+}) {
+  return (
+    <div className="bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4" data-testid={`card-nutritionist-${n.id}`}>
+      <div className="flex items-center gap-3 min-w-0">
+        <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold ${
+          n.adminVerified ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-500'
+        }`}>
+          {n.name?.charAt(0).toUpperCase() || 'N'}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-medium truncate" data-testid={`text-nutritionist-name-${n.id}`}>{n.name}</p>
+          <p className="text-xs text-muted-foreground truncate">{n.email}</p>
+          {n.createdAt && (
+            <p className="text-[11px] text-muted-foreground/60 flex items-center gap-1 mt-0.5">
+              <Clock size={10} />
+              {new Date(n.createdAt).toLocaleDateString('es')}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2 shrink-0">
+        {n.adminVerified ? (
+          <span className="flex items-center gap-1 text-xs text-primary bg-primary/10 px-2.5 py-1 rounded-full font-medium" data-testid={`badge-verified-${n.id}`}>
+            <ShieldCheck size={12} />
+            Verificado
+          </span>
+        ) : (
+          <>
+            <button
+              onClick={onApprove}
+              disabled={loading}
+              className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              data-testid={`button-approve-${n.id}`}
+            >
+              {loading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+              Aprobar
+            </button>
+            <button
+              onClick={onReject}
+              disabled={loading}
+              className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 transition-colors disabled:opacity-50"
+              data-testid={`button-reject-${n.id}`}
+            >
+              <X size={12} />
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReviewsTab() {
+  const { toast } = useToast();
+  const [plans, setPlans] = useState<PendingPlan[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [commentPlanId, setCommentPlanId] = useState<string | null>(null);
+  const [comment, setComment] = useState('');
+
+  const fetchPlans = async () => {
+    try {
+      setLoading(true);
+      const res = await apiRequest('GET', '/api/admin/reviews');
+      setPlans(await res.json());
+    } catch {
+      toast({ title: 'Error', description: 'No se pudieron cargar las revisiones', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchPlans(); }, []);
+
+  const approvePlan = async (planId: string) => {
+    setActionLoading(planId);
+    try {
+      await apiRequest('POST', `/api/admin/reviews/${planId}/approve`);
+      toast({ title: 'Plan aprobado', description: 'El plan fue aprobado exitosamente.' });
+      fetchPlans();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo aprobar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const requestChanges = async (planId: string) => {
+    if (!comment.trim()) {
+      toast({ title: 'Error', description: 'Escribí un comentario', variant: 'destructive' });
+      return;
+    }
+    setActionLoading(planId);
+    try {
+      await apiRequest('POST', `/api/admin/reviews/${planId}/request-changes`, { comment: comment.trim() });
+      toast({ title: 'Cambios solicitados', description: 'Se notificó al cliente.' });
+      setCommentPlanId(null);
+      setComment('');
+      fetchPlans();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo enviar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-lg font-semibold" data-testid="text-reviews-title">Planes pendientes de revisión</h2>
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : plans.length === 0 ? (
+        <div className="text-center py-12" data-testid="text-no-reviews">
+          <ClipboardCheck className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
+          <p className="text-sm text-muted-foreground">No hay planes pendientes de revisión</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {plans.map(plan => (
+            <div key={plan.id} className="bg-card border border-border rounded-xl overflow-hidden" data-testid={`card-review-${plan.id}`}>
+              <div
+                className="p-4 flex items-center justify-between cursor-pointer hover:bg-muted/30 transition-colors"
+                onClick={() => setExpandedId(expandedId === plan.id ? null : plan.id)}
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate" data-testid={`text-plan-name-${plan.id}`}>{plan.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {plan.clientName} · {plan.clientEmail}
+                  </p>
+                  {plan.submittedAt && (
+                    <p className="text-[11px] text-muted-foreground/60 mt-0.5">
+                      Enviado: {new Date(plan.submittedAt).toLocaleDateString('es')}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] bg-amber-500/10 text-amber-500 px-2 py-0.5 rounded-full font-medium">PENDIENTE</span>
+                  {expandedId === plan.id ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+                </div>
+              </div>
+
+              {expandedId === plan.id && (
+                <div className="border-t border-border p-4 space-y-3">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => approvePlan(plan.id)}
+                      disabled={actionLoading === plan.id}
+                      className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                      data-testid={`button-approve-plan-${plan.id}`}
+                    >
+                      {actionLoading === plan.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                      Aprobar plan
+                    </button>
+                    <button
+                      onClick={() => setCommentPlanId(commentPlanId === plan.id ? null : plan.id)}
+                      className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-amber-500/10 text-amber-500 rounded-lg hover:bg-amber-500/20 transition-colors"
+                      data-testid={`button-request-changes-${plan.id}`}
+                    >
+                      <MessageSquare size={12} />
+                      Pedir cambios
+                    </button>
+                  </div>
+
+                  {commentPlanId === plan.id && (
+                    <div className="space-y-2">
+                      <textarea
+                        value={comment}
+                        onChange={e => setComment(e.target.value)}
+                        placeholder="Describí los cambios necesarios..."
+                        className="w-full bg-muted border border-border rounded-lg p-3 text-sm resize-none h-24 focus:outline-none focus:ring-1 focus:ring-primary"
+                        data-testid={`input-comment-${plan.id}`}
+                      />
+                      <button
+                        onClick={() => requestChanges(plan.id)}
+                        disabled={actionLoading === plan.id || !comment.trim()}
+                        className="px-4 py-2 text-xs font-medium bg-amber-500 text-white rounded-lg hover:bg-amber-600 transition-colors disabled:opacity-50"
+                        data-testid={`button-send-changes-${plan.id}`}
+                      >
+                        {actionLoading === plan.id ? <Loader2 size={12} className="animate-spin inline mr-1" /> : null}
+                        Enviar comentario
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConfigTab() {
+  const { toast } = useToast();
+  const [hours, setHours] = useState<number>(24);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiRequest('GET', '/api/admin/config');
+        const data = await res.json();
+        setHours(data.unverifiedAccessHours ?? 24);
+      } catch {} finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await apiRequest('PUT', '/api/admin/config', { unverifiedAccessHours: hours });
+      toast({ title: 'Guardado', description: `Ventana de acceso: ${hours} horas.` });
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo guardar', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const presets = [12, 24, 48, 72];
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-lg font-semibold" data-testid="text-config-title">Configuración global</h2>
+
+      <div className="bg-card border border-border rounded-xl p-5 space-y-4" data-testid="card-config-access-hours">
+        <div>
+          <h3 className="text-sm font-semibold">Ventana sin validación staff (horas)</h3>
+          <p className="text-xs text-muted-foreground mt-1">
+            Tiempo que un usuario B2C puede usar la app sin ser verificado por un nutricionista.
+          </p>
+        </div>
+
+        {loading ? (
+          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+        ) : (
+          <>
+            <div className="flex gap-2 flex-wrap">
+              {presets.map(p => (
+                <button
+                  key={p}
+                  onClick={() => setHours(p)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                    hours === p
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-muted border-border text-muted-foreground hover:text-foreground'
+                  }`}
+                  data-testid={`button-preset-${p}`}
+                >
+                  {p}h
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <label className="text-xs text-muted-foreground shrink-0">Personalizado:</label>
+              <input
+                type="number"
+                value={hours}
+                onChange={e => setHours(Math.max(1, parseInt(e.target.value) || 1))}
+                min={1}
+                className="w-24 bg-muted border border-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                data-testid="input-custom-hours"
+              />
+              <span className="text-xs text-muted-foreground">horas</span>
+            </div>
+
+            <button
+              onClick={save}
+              disabled={saving}
+              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              data-testid="button-save-config"
+            >
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+              Guardar
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
