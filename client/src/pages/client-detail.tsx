@@ -978,6 +978,94 @@ export default function ClientDetail() {
           <BarChart3 className="w-4 h-4 mr-2" /> Ver Reporte Completo
         </Button>
       </div>
+
+      {showTaskModal && (
+        <>
+          <div className="fixed inset-0 z-50 bg-black/60" onClick={() => setShowTaskModal(false)} />
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90%] max-w-sm bg-card border border-border rounded-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-200" data-testid="modal-new-task">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <CalendarPlus size={18} className="text-primary" />
+              Nueva tarea
+            </h3>
+            <p className="text-sm text-muted-foreground">Agendar para <span className="font-medium text-foreground">{client.name}</span></p>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Tipo de tarea</Label>
+              <Select value={taskType} onValueChange={(v: any) => setTaskType(v)}>
+                <SelectTrigger className="bg-background border-border" data-testid="select-task-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="FOLLOW_UP">
+                    <span className="flex items-center gap-2"><UserCheck size={14} className="text-emerald-400" /> Seguimiento</span>
+                  </SelectItem>
+                  <SelectItem value="CALL">
+                    <span className="flex items-center gap-2"><Phone size={14} className="text-blue-400" /> Llamada</span>
+                  </SelectItem>
+                  <SelectItem value="ADJUSTMENT">
+                    <span className="flex items-center gap-2"><Settings2 size={14} className="text-amber-400" /> Ajuste</span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Fecha</Label>
+                <Input
+                  type="date"
+                  value={taskDate}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setTaskDate(e.target.value)}
+                  className="bg-background border-border"
+                  data-testid="input-task-date"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Hora</Label>
+                <Input
+                  type="time"
+                  value={taskTime}
+                  onChange={(e) => setTaskTime(e.target.value)}
+                  className="bg-background border-border"
+                  data-testid="input-task-time"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Notas (opcional)</Label>
+              <Textarea
+                value={taskNotes}
+                onChange={(e) => setTaskNotes(e.target.value)}
+                placeholder="Detalles de la tarea..."
+                className="bg-background border-border resize-none h-20"
+                data-testid="input-task-notes"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <Button
+                variant="outline"
+                className="flex-1 border-border"
+                onClick={() => setShowTaskModal(false)}
+                data-testid="button-cancel-task"
+              >
+                Cancelar
+              </Button>
+              <Button
+                className="flex-1"
+                onClick={handleScheduleTask}
+                disabled={savingTask || !taskDate || !taskTime}
+                data-testid="button-schedule-task"
+              >
+                {savingTask ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <CalendarPlus className="w-4 h-4 mr-1" />}
+                Agendar
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1326,94 +1414,6 @@ function CoachNotesPanel({ clientId }: { clientId: string }) {
             );
           })}
         </div>
-      )}
-
-      {showTaskModal && (
-        <>
-          <div className="fixed inset-0 z-50 bg-black/60" onClick={() => setShowTaskModal(false)} />
-          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90%] max-w-sm bg-card border border-border rounded-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-200" data-testid="modal-new-task">
-            <h3 className="text-lg font-semibold flex items-center gap-2">
-              <CalendarPlus size={18} className="text-primary" />
-              Nueva tarea
-            </h3>
-            <p className="text-sm text-muted-foreground">Agendar para <span className="font-medium text-foreground">{client.name}</span></p>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Tipo de tarea</Label>
-              <Select value={taskType} onValueChange={(v: any) => setTaskType(v)}>
-                <SelectTrigger className="bg-background border-border" data-testid="select-task-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="FOLLOW_UP">
-                    <span className="flex items-center gap-2"><UserCheck size={14} className="text-emerald-400" /> Seguimiento</span>
-                  </SelectItem>
-                  <SelectItem value="CALL">
-                    <span className="flex items-center gap-2"><Phone size={14} className="text-blue-400" /> Llamada</span>
-                  </SelectItem>
-                  <SelectItem value="ADJUSTMENT">
-                    <span className="flex items-center gap-2"><Settings2 size={14} className="text-amber-400" /> Ajuste</span>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Fecha</Label>
-                <Input
-                  type="date"
-                  value={taskDate}
-                  min={new Date().toISOString().slice(0, 10)}
-                  onChange={(e) => setTaskDate(e.target.value)}
-                  className="bg-background border-border"
-                  data-testid="input-task-date"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Hora</Label>
-                <Input
-                  type="time"
-                  value={taskTime}
-                  onChange={(e) => setTaskTime(e.target.value)}
-                  className="bg-background border-border"
-                  data-testid="input-task-time"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs text-muted-foreground">Notas (opcional)</Label>
-              <Textarea
-                value={taskNotes}
-                onChange={(e) => setTaskNotes(e.target.value)}
-                placeholder="Detalles de la tarea..."
-                className="bg-background border-border resize-none h-20"
-                data-testid="input-task-notes"
-              />
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <Button
-                variant="outline"
-                className="flex-1 border-border"
-                onClick={() => setShowTaskModal(false)}
-                data-testid="button-cancel-task"
-              >
-                Cancelar
-              </Button>
-              <Button
-                className="flex-1"
-                onClick={handleScheduleTask}
-                disabled={savingTask || !taskDate || !taskTime}
-                data-testid="button-schedule-task"
-              >
-                {savingTask ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <CalendarPlus className="w-4 h-4 mr-1" />}
-                Agendar
-              </Button>
-            </div>
-          </div>
-        </>
       )}
     </div>
   );
