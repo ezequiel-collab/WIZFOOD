@@ -94,6 +94,13 @@ export const profiles = pgTable("profiles", {
   mate: boolean("mate").default(false),
   spicy: boolean("spicy").default(true),
   kosherRequired: boolean("kosher_required").default(false),
+  bodyFatPercent: real("body_fat_percent"),
+  leanMassKg: real("lean_mass_kg"),
+  bmrMeasured: integer("bmr_measured"),
+  computedBmr: integer("computed_bmr"),
+  computedTdee: integer("computed_tdee"),
+  lastTargetKcal: integer("last_target_kcal"),
+  lastMacros: jsonb("last_macros").$type<{ proteinG: number; carbsG: number; fatG: number }>(),
 });
 
 export const insertProfileSchema = createInsertSchema(profiles).omit({ id: true });
@@ -297,6 +304,14 @@ export const plans = pgTable("plans", {
   reviewedAt: timestamp("reviewed_at"),
   reviewerUserId: varchar("reviewer_user_id"),
   reviewNotes: text("review_notes"),
+  targetKcal: integer("target_kcal"),
+  targetProteinG: integer("target_protein_g"),
+  targetCarbsG: integer("target_carbs_g"),
+  targetFatG: integer("target_fat_g"),
+  kcalTolerancePct: integer("kcal_tolerance_pct").default(7),
+  proteinTolerancePct: integer("protein_tolerance_pct").default(10),
+  carbTolerancePct: integer("carb_tolerance_pct").default(15),
+  fatTolerancePct: integer("fat_tolerance_pct").default(15),
 });
 export type Plan = typeof plans.$inferSelect;
 export type PlanStatus = "DRAFT" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";

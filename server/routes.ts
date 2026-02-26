@@ -11,6 +11,7 @@ import { parseCsvBatch } from "./csv-import";
 import { isValidCountryCode } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { openai } from "./replit_integrations/image/client";
+import { calculateTargets, profileToTargetInputs, type TargetResult } from "./tdee-engine";
 
 const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
 if (!fs.existsSync(uploadsDir)) {
@@ -284,6 +285,19 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/profile/targets", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const profile = await store.getProfileByUserId(req.userId!);
+      if (!profile) return res.status(404).json({ message: "Perfil no encontrado" });
+      const inputs = profileToTargetInputs(profile);
+      if (!inputs) return res.status(400).json({ message: "Datos insuficientes para calcular targets" });
+      const targets = calculateTargets(inputs);
+      res.json(targets);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al calcular targets" });
+    }
+  });
+
   function sanitizeProfileBody(body: any, userId: string) {
     const toNum = (v: any): number | null => {
       if (v === null || v === undefined || v === '') return null;
@@ -349,6 +363,9 @@ export async function registerRoutes(
         mate: !!body.mate,
         spicy: body.spicy !== false,
         kosherRequired: !!body.kosherRequired,
+        bodyFatPercent: toReal(body.bodyFatPercent),
+        leanMassKg: toReal(body.leanMassKg),
+        bmrMeasured: toNum(body.bmrMeasured),
       },
     };
   }
@@ -667,42 +684,17 @@ export async function registerRoutes(
     return { desayuno, merienda, almuerzos, cenas };
   }
 
-  function calculateDailyCalories(profile: any, warnings: string[]): number {
-    if (profile.calorieTargetKcal) return profile.calorieTargetKcal;
-
-    let bmr = profile.bmrKcal;
-    if (!bmr && profile.weight && profile.height && profile.age && profile.sex) {
-      if (profile.sex === "M") {
-        bmr = Math.round(10 * profile.weight + 6.25 * profile.height - 5 * profile.age + 5);
-      } else {
-        bmr = Math.round(10 * profile.weight + 6.25 * profile.height - 5 * profile.age - 161);
-      }
-      warnings.push(`BMR calculado automáticamente: ${bmr} kcal (Mifflin-St Jeor).`);
+  function computeTargetsForProfile(profile: any, warnings: string[]): TargetResult | null {
+    const inputs = profileToTargetInputs(profile);
+    if (!inputs) {
+      warnings.push("Datos insuficientes para calcular targets (falta sex/age/height/weight).");
+      return null;
     }
-
-    if (!bmr) return 0;
-
-    const activityMultipliers: Record<string, number> = {
-      SEDENTARY: 1.2, LIGHT: 1.375, MODERATE: 1.55, ACTIVE: 1.725, VERY_ACTIVE: 1.9,
-    };
-    const multiplier = activityMultipliers[profile.activityLevel || "MODERATE"] || 1.55;
-    let tdee = Math.round(bmr * multiplier);
-
-    const goalAdjustments: Record<string, number> = {
-      LOSE_WEIGHT: -500, MAINTAIN: 0, GAIN_MUSCLE: 300,
-    };
-    tdee += goalAdjustments[profile.goal || "MAINTAIN"] || 0;
-
-    return tdee;
-  }
-
-  function calculateMacroGrams(calories: number, profile: any): { proteinG: number; carbsG: number; fatG: number } | null {
-    if (profile.proteinPct == null || profile.carbsPct == null || profile.fatPct == null) return null;
-    return {
-      proteinG: Math.round((calories * profile.proteinPct / 100) / 4),
-      carbsG: Math.round((calories * profile.carbsPct / 100) / 4),
-      fatG: Math.round((calories * profile.fatPct / 100) / 9),
-    };
+    const targets = calculateTargets(inputs);
+    const bmrSource = inputs.bmrMeasured ? "medido" : "Mifflin-St Jeor";
+    warnings.push(`BMR ${bmrSource}: ${targets.bmr} kcal → TDEE: ${targets.tdee} kcal → Target: ${targets.targetKcal} kcal.`);
+    warnings.push(`Macros: P ${targets.proteinG}g / C ${targets.carbsG}g / F ${targets.fatG}g.`);
+    return targets;
   }
 
   async function generatePlanForProfile(profile: any, userId: string, planNameSuffix: string, warnings: string[]) {
@@ -757,8 +749,8 @@ export async function registerRoutes(
 
     const macroType = profile.macroType || "BALANCED";
 
-    const dailyCalories = calculateDailyCalories(profile, warnings);
-    const macros = calculateMacroGrams(dailyCalories, profile);
+    const targets = computeTargetsForProfile(profile, warnings);
+    const dailyCalories = targets?.targetKcal ?? 0;
 
     const mealsPerDay = 4;
     const mealTypes = ["Desayuno", "Almuerzo", "Cena", "Merienda"];
@@ -800,15 +792,42 @@ export async function registerRoutes(
       meals.push({ day, type: 'Merienda', recipeId: batch.merienda.id, prescribedGrams: computePrescribed(batch.merienda) });
     }
 
-    const macrosApprox = dailyCalories > 0 ? {
-      dailyCalories,
-      ...(macros || {}),
+    const macrosApprox = targets ? {
+      dailyCalories: targets.targetKcal,
+      proteinG: targets.proteinG,
+      carbsG: targets.carbsG,
+      fatG: targets.fatG,
+      bmr: targets.bmr,
+      tdee: targets.tdee,
     } : undefined;
+
+    if (targets) {
+      try {
+        await store.updateProfileTargets(userId, {
+          computedBmr: targets.bmr,
+          computedTdee: targets.tdee,
+          lastTargetKcal: targets.targetKcal,
+          lastMacros: { proteinG: targets.proteinG, carbsG: targets.carbsG, fatG: targets.fatG },
+        });
+      } catch (e) {
+        warnings.push("No se pudieron guardar los targets en el perfil.");
+      }
+    }
 
     const planName = `Plan Semanal - ${macroType}${planNameSuffix}`;
     const plan = await store.createPlan({
       userId, name: planName,
       macroType, meals,
+      ...(targets ? {
+        targetKcal: targets.targetKcal,
+        targetProteinG: targets.proteinG,
+        targetCarbsG: targets.carbsG,
+        targetFatG: targets.fatG,
+        kcalTolerancePct: targets.kcalTolerancePct,
+        proteinTolerancePct: targets.proteinTolerancePct,
+        carbTolerancePct: targets.carbTolerancePct,
+        fatTolerancePct: targets.fatTolerancePct,
+      } : {}),
     });
 
     return { error: null, plan, warnings, macrosApprox };

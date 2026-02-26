@@ -69,6 +69,20 @@ export async function upsertProfile(data: InsertProfile): Promise<Profile> {
   return created;
 }
 
+export async function updateProfileTargets(userId: string, data: {
+  computedBmr: number;
+  computedTdee: number;
+  lastTargetKcal: number;
+  lastMacros: { proteinG: number; carbsG: number; fatG: number };
+}): Promise<void> {
+  await db.update(profiles).set({
+    computedBmr: data.computedBmr,
+    computedTdee: data.computedTdee,
+    lastTargetKcal: data.lastTargetKcal,
+    lastMacros: data.lastMacros,
+  }).where(eq(profiles.userId, userId));
+}
+
 // ─── FOOD GROUPS ───
 export async function getAllFoodGroups() {
   return db.select().from(foodGroups);
@@ -235,10 +249,22 @@ export async function deleteRecipe(id: string) {
 }
 
 // ─── PLANS ───
-export async function createPlan(data: { userId: string; name: string; macroType?: string; meals: PlanMealData[] }): Promise<Plan> {
+export async function createPlan(data: {
+  userId: string; name: string; macroType?: string; meals: PlanMealData[];
+  targetKcal?: number; targetProteinG?: number; targetCarbsG?: number; targetFatG?: number;
+  kcalTolerancePct?: number; proteinTolerancePct?: number; carbTolerancePct?: number; fatTolerancePct?: number;
+}): Promise<Plan> {
   const [plan] = await db.insert(plans).values({
     userId: data.userId, name: data.name,
     macroType: data.macroType || null, status: "DRAFT",
+    targetKcal: data.targetKcal ?? null,
+    targetProteinG: data.targetProteinG ?? null,
+    targetCarbsG: data.targetCarbsG ?? null,
+    targetFatG: data.targetFatG ?? null,
+    kcalTolerancePct: data.kcalTolerancePct ?? 7,
+    proteinTolerancePct: data.proteinTolerancePct ?? 10,
+    carbTolerancePct: data.carbTolerancePct ?? 15,
+    fatTolerancePct: data.fatTolerancePct ?? 15,
   }).returning();
 
   await db.insert(planVersions).values({
