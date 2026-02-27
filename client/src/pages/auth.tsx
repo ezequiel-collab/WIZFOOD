@@ -80,7 +80,11 @@ export default function AuthPage() {
             <CardContent className="p-4 flex items-start gap-3">
               {inviteInfo.valid ? (
                 <>
-                  <UserCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                  {inviteInfo.nutritionistLogoUrl ? (
+                    <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="w-10 h-10 shrink-0 object-contain" data-testid="img-invite-logo" />
+                  ) : (
+                    <UserCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                  )}
                   <div>
                     <p className="text-sm font-medium text-primary" data-testid="text-invite-valid">Invitación de {inviteInfo.nutritionistName}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">Completá tu registro para comenzar tu plan nutricional personalizado.</p>

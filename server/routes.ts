@@ -18,6 +18,38 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
+const logosDir = path.resolve(process.cwd(), 'public/uploads/logos');
+if (!fs.existsSync(logosDir)) {
+  fs.mkdirSync(logosDir, { recursive: true });
+}
+
+function sanitizeSvg(raw: string): string {
+  const stripped = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/on\w+\s*=\s*"[^"]*"/gi, '')
+    .replace(/on\w+\s*=\s*'[^']*'/gi, '')
+    .replace(/javascript\s*:/gi, '')
+    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<embed[\s\S]*?\/?\s*>/gi, '')
+    .replace(/<object[\s\S]*?<\/object>/gi, '')
+    .replace(/xlink:href\s*=\s*"(?!#)[^"]*"/gi, '')
+    .replace(/href\s*=\s*"(?!#)[^"]*"/gi, '');
+  return stripped;
+}
+
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 256 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'image/svg+xml' || file.originalname.toLowerCase().endsWith('.svg')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Solo se permite formato SVG.'));
+    }
+  },
+});
+
 const recipeImageUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadsDir),
@@ -226,6 +258,7 @@ export async function registerRoutes(
           id: user.id, email: user.email, name: user.name, role: user.role,
           adminVerified: user.adminVerified ?? false,
           staffVerified: user.staffVerified ?? false,
+          logoUrl: user.logoUrl || null,
         },
       });
     } catch (err: any) {
@@ -256,6 +289,7 @@ export async function registerRoutes(
         createdAt: user.createdAt ? user.createdAt.toISOString() : null,
         trialDeadline,
         accessExpired,
+        logoUrl: user.logoUrl || null,
       });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
@@ -495,6 +529,55 @@ export async function registerRoutes(
       const url = `/uploads/recipes/${req.file.filename}`;
       res.json({ url });
     });
+  });
+
+  app.post("/api/uploads/logo", authMiddleware, requireRole("B2B"), (req: AuthRequest, res) => {
+    logoUpload.single('file')(req, res, async (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(413).json({ message: 'El archivo excede el límite de 256 KB.' });
+        }
+        return res.status(400).json({ message: err.message || 'Error al subir logo.' });
+      }
+      if (!req.file) {
+        return res.status(400).json({ message: 'No se recibió ningún archivo.' });
+      }
+      try {
+        const raw = req.file.buffer.toString('utf-8');
+        if (!raw.includes('<svg')) {
+          return res.status(400).json({ message: 'Archivo SVG inválido.' });
+        }
+        const clean = sanitizeSvg(raw);
+        const safeName = `logo_${req.userId}_${Date.now()}.svg`;
+        const filePath = path.join(logosDir, safeName);
+        fs.writeFileSync(filePath, clean, 'utf-8');
+        const url = `/uploads/logos/${safeName}`;
+        const user = await store.getUserById(req.userId!);
+        if (user?.logoUrl) {
+          const oldPath = path.join(process.cwd(), 'public', user.logoUrl);
+          if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+        }
+        await store.updateUser(req.userId!, { logoUrl: url });
+        res.json({ url });
+      } catch (e: any) {
+        log(`Logo upload error: ${e.message}`, "express");
+        res.status(500).json({ message: 'Error al procesar el logo.' });
+      }
+    });
+  });
+
+  app.delete("/api/uploads/logo", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (user?.logoUrl) {
+        const oldPath = path.join(process.cwd(), 'public', user.logoUrl);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+        await store.updateUser(req.userId!, { logoUrl: null });
+      }
+      res.json({ ok: true });
+    } catch (e: any) {
+      res.status(500).json({ message: 'Error al eliminar logo.' });
+    }
   });
 
   // ════════════════════════════════════════════
@@ -2260,6 +2343,7 @@ export async function registerRoutes(
       res.json({
         valid: true,
         nutritionistName: nutritionist?.name || "Nutricionista",
+        nutritionistLogoUrl: nutritionist?.logoUrl || undefined,
         clientName: invitation.clientName || undefined,
         country: invitation.country || undefined,
       });

@@ -74,8 +74,15 @@ export default function B2BDashboard() {
   return (
     <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
       <div className="space-y-2">
-        <h2 className="text-3xl font-bold tracking-tight">Panel de Control</h2>
-        <p className="text-muted-foreground">Vista de riesgo y alertas de tus pacientes</p>
+        <div className="flex items-center gap-3">
+          {user?.logoUrl && (
+            <img src={user.logoUrl} alt="Logo" className="w-10 h-10 object-contain" data-testid="img-dashboard-logo" />
+          )}
+          <div>
+            <h2 className="text-3xl font-bold tracking-tight">Panel de Control</h2>
+            <p className="text-muted-foreground">Vista de riesgo y alertas de tus pacientes</p>
+          </div>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">

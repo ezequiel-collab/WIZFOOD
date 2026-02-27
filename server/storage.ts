@@ -104,7 +104,7 @@ export async function getAdminUsers(): Promise<User[]> {
   return db.select().from(users).where(eq(users.role, "ADMIN"));
 }
 
-export async function updateUser(id: string, data: { name?: string; email?: string; password?: string; pendingAdminAcceptance?: boolean; adminVerified?: boolean; coachId?: string | null }): Promise<User | undefined> {
+export async function updateUser(id: string, data: { name?: string; email?: string; password?: string; pendingAdminAcceptance?: boolean; adminVerified?: boolean; coachId?: string | null; logoUrl?: string | null }): Promise<User | undefined> {
   const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
   return updated;
 }

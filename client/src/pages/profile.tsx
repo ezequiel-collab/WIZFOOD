@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { Loader2, LogOut, CalendarHeart, Globe } from 'lucide-react';
+import { Loader2, LogOut, CalendarHeart, Globe, Upload, Trash2, ImageIcon } from 'lucide-react';
 import { COUNTRY_OPTIONS } from '@shared/schema';
 
 interface Condition {
@@ -194,24 +194,7 @@ export default function Profile() {
   };
 
   if (user?.role === 'B2B') {
-    return (
-      <div className="space-y-6 animate-in fade-in pb-24">
-        <h2 className="text-3xl font-bold tracking-tight">Perfil de Coach</h2>
-        <Card className="bg-card border border-border">
-          <CardContent className="p-6">
-            <p className="text-muted-foreground">Configuración de perfil para nutricionistas (próximamente).</p>
-          </CardContent>
-        </Card>
-        <Button
-          onClick={handleLogout}
-          variant="outline"
-          className="w-full h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
-          data-testid="button-logout-profile"
-        >
-          <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
-        </Button>
-      </div>
-    );
+    return <B2BProfile user={user} handleLogout={handleLogout} />;
   }
 
   if (loading) {
@@ -631,6 +614,140 @@ export default function Profile() {
               'Guardar Perfil'
             )}
           </Button>
+        </CardContent>
+      </Card>
+
+      <Button
+        onClick={handleLogout}
+        variant="outline"
+        className="w-full h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+        data-testid="button-logout-profile"
+      >
+        <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
+      </Button>
+    </div>
+  );
+}
+
+function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => void }) {
+  const { toast } = useToast();
+  const [logoUrl, setLogoUrl] = useState<string | null>(user?.logoUrl || null);
+  const [uploading, setUploading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.svg')) {
+      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite SVG.' });
+      return;
+    }
+    if (file.size > 256 * 1024) {
+      toast({ variant: 'destructive', title: 'Archivo muy grande', description: 'Máximo 256 KB.' });
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/uploads/logo', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || 'Error al subir');
+      }
+      const { url } = await res.json();
+      setLogoUrl(url);
+      toast({ title: 'Logo actualizado', description: 'Tu logo se ha guardado correctamente.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo subir el logo.' });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleLogoDelete = async () => {
+    setDeleting(true);
+    try {
+      await apiRequest('DELETE', '/api/uploads/logo');
+      setLogoUrl(null);
+      toast({ title: 'Logo eliminado' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo eliminar el logo.' });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in pb-24">
+      <h2 className="text-3xl font-bold tracking-tight">Perfil de Coach</h2>
+
+      <Card className="bg-card border border-border">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ImageIcon size={20} className="text-primary" /> Logo
+          </CardTitle>
+          <CardDescription>
+            Tu logo aparecerá en invitaciones y en la vista de tus clientes. Solo formato SVG, máximo 256 KB.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center gap-4">
+            <div
+              className="w-20 h-20 rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-muted/50 overflow-hidden shrink-0"
+              data-testid="logo-preview"
+            >
+              {logoUrl ? (
+                <img src={logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+              ) : (
+                <ImageIcon size={28} className="text-muted-foreground" />
+              )}
+            </div>
+            <div className="flex flex-col gap-2 flex-1">
+              <label
+                className="flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 cursor-pointer transition-colors"
+                data-testid="button-upload-logo"
+              >
+                {uploading ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                {uploading ? 'Subiendo...' : logoUrl ? 'Cambiar logo' : 'Subir logo'}
+                <input
+                  type="file"
+                  accept=".svg,image/svg+xml"
+                  className="hidden"
+                  onChange={handleLogoUpload}
+                  disabled={uploading}
+                  data-testid="input-logo-file"
+                />
+              </label>
+              {logoUrl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleLogoDelete}
+                  disabled={deleting}
+                  className="border-red-500/30 text-red-400 hover:bg-red-500/10"
+                  data-testid="button-delete-logo"
+                >
+                  {deleting ? <Loader2 size={14} className="animate-spin mr-1" /> : <Trash2 size={14} className="mr-1" />}
+                  Eliminar
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-card border border-border">
+        <CardContent className="p-6 space-y-2">
+          <p className="text-sm text-muted-foreground">Nombre</p>
+          <p className="font-medium" data-testid="text-coach-name">{user?.name}</p>
+          <p className="text-sm text-muted-foreground mt-3">Email</p>
+          <p className="font-medium" data-testid="text-coach-email">{user?.email}</p>
         </CardContent>
       </Card>
 

@@ -19,6 +19,7 @@ export const users = pgTable("users", {
   adminVerifiedAt: timestamp("admin_verified_at"),
   pendingAdminAcceptance: boolean("pending_admin_acceptance").default(false),
   inviteToken: text("invite_token"),
+  logoUrl: text("logo_url"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
