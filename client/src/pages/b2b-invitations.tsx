@@ -57,7 +57,13 @@ export default function B2BInvitationsPage() {
       setClientEmail('');
       setClientName('');
       fetchInvitations();
-      toast({ title: 'Invitación creada', description: 'Compartí el link o QR con tu cliente.' });
+      if (data.emailSent) {
+        toast({ title: 'Invitación creada', description: 'Email enviado al cliente.' });
+      } else if (data.emailError) {
+        toast({ title: 'Invitación creada', description: 'No se pudo enviar email. Compartí el link manualmente.' });
+      } else {
+        toast({ title: 'Invitación creada', description: 'Compartí el link o QR con tu cliente.' });
+      }
     } catch {
       toast({ variant: 'destructive', title: 'Error', description: 'No se pudo crear la invitación.' });
     } finally {
@@ -75,14 +81,16 @@ export default function B2BInvitationsPage() {
     try {
       const res = await apiRequest('POST', `/api/b2b/invitations/${inv.id}/resend`);
       const data = await res.json();
-      if (data.copyText) {
+      if (data.emailSent) {
+        toast({ title: 'Email reenviado', description: `Se envió el email a ${inv.clientEmail}.` });
+      } else if (data.copyText) {
         navigator.clipboard.writeText(data.copyText).then(() => {
-          toast({ title: 'Mensaje copiado', description: 'Pegalo en WhatsApp o email.' });
+          toast({ title: 'Mensaje copiado', description: data.emailError || 'Pegalo en WhatsApp o email.' });
         });
       }
       fetchInvitations();
-    } catch {
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo reenviar.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo reenviar.' });
     }
   };
 
@@ -175,6 +183,17 @@ export default function B2BInvitationsPage() {
             </div>
           ) : (
             <div className="space-y-4">
+              {newInviteResult.emailSent ? (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-primary/10 border border-primary/20">
+                  <Check className="w-4 h-4 text-primary shrink-0" />
+                  <p className="text-sm text-primary">Email de invitación enviado.</p>
+                </div>
+              ) : newInviteResult.emailError ? (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <p className="text-sm text-amber-300">{newInviteResult.emailError}</p>
+                </div>
+              ) : null}
               <div className="flex justify-center">
                 <div className="bg-white p-3 rounded-xl">
                   <QRCodeSVG value={newInviteResult.inviteLink} size={180} />

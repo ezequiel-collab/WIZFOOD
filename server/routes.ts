@@ -2263,18 +2263,39 @@ export async function registerRoutes(
       const existing = await store.getUserByEmail(email);
       if (existing) return res.status(409).json({ message: "Email ya registrado" });
 
-      const tempPassword = `temp-${Math.random().toString(36).substr(2, 8)}`;
-      const user = await store.createUser({
-        email,
-        name: name || email.split("@")[0],
-        password: hashPassword(tempPassword),
-        role: "B2C",
-        coachId: req.userId!,
+      const token = crypto.randomBytes(24).toString("hex");
+      const expiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+      const invitation = await store.createInvitation({
+        token,
+        nutritionistId: req.userId!,
+        clientEmail: email,
+        clientName: name || undefined,
+        expiresAt,
       });
 
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'] || 'localhost:5000';
+      const inviteLink = `${protocol}://${host}/auth?invite=${token}`;
+
+      const nutritionist = await store.getUserById(req.userId!);
+      const { buildInviteEmail, sendEmail } = await import('./email');
+      const emailContent = buildInviteEmail({
+        clientName: name || undefined,
+        nutritionistName: nutritionist?.name || 'Tu nutricionista',
+        inviteLink,
+      });
+      const emailResult = await sendEmail({ to: email, ...emailContent });
+
+      await store.updateInvitationSent(invitation.id);
+
       res.status(201).json({
-        id: user.id, email: user.email, name: user.name,
-        tempPassword,
+        invitation,
+        inviteLink,
+        emailSent: emailResult.sent,
+        emailError: emailResult.error,
+        emailProvider: emailResult.provider,
+        fallbackHtml: emailResult.fallbackHtml,
+        copyText: `¡Hola${name ? ` ${name}` : ''}! Te invito a usar Wizfood para gestionar tu nutrición. Registrate aquí: ${inviteLink}`,
       });
     } catch (err: any) {
       log(`Create client error: ${err.message}`, "b2b");
@@ -2301,7 +2322,26 @@ export async function registerRoutes(
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers['host'] || 'localhost:5000';
       const inviteLink = `${protocol}://${host}/auth?invite=${token}`;
-      res.status(201).json({ invitation, inviteLink });
+
+      let emailSent = false;
+      let emailError: string | undefined;
+      let fallbackHtml: string | undefined;
+      if (clientEmail) {
+        const nutritionist = await store.getUserById(req.userId!);
+        const { buildInviteEmail, sendEmail } = await import('./email');
+        const emailContent = buildInviteEmail({
+          clientName: clientName || undefined,
+          nutritionistName: nutritionist?.name || 'Tu nutricionista',
+          inviteLink,
+        });
+        const result = await sendEmail({ to: clientEmail, ...emailContent });
+        emailSent = result.sent;
+        emailError = result.error;
+        fallbackHtml = result.fallbackHtml;
+        await store.updateInvitationSent(invitation.id);
+      }
+
+      res.status(201).json({ invitation, inviteLink, emailSent, emailError, fallbackHtml });
     } catch (err: any) {
       log(`Create invitation error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al crear invitación" });
@@ -2330,12 +2370,36 @@ export async function registerRoutes(
     try {
       const updated = await store.updateInvitationSent(req.params.id);
       if (!updated) return res.status(404).json({ message: "Invitación no encontrada" });
+      if (updated.expiresAt && new Date(updated.expiresAt) < new Date()) {
+        return res.status(410).json({ message: "Invitación expirada. Creá una nueva." });
+      }
       const protocol = req.headers['x-forwarded-proto'] || 'https';
       const host = req.headers['host'] || 'localhost:5000';
       const inviteLink = `${protocol}://${host}/auth?invite=${updated.token}`;
+
+      let emailSent = false;
+      let emailError: string | undefined;
+      let fallbackHtml: string | undefined;
+      if (updated.clientEmail) {
+        const nutritionist = await store.getUserById(req.userId!);
+        const { buildInviteEmail, sendEmail } = await import('./email');
+        const emailContent = buildInviteEmail({
+          clientName: updated.clientName || undefined,
+          nutritionistName: nutritionist?.name || 'Tu nutricionista',
+          inviteLink,
+        });
+        const result = await sendEmail({ to: updated.clientEmail, ...emailContent });
+        emailSent = result.sent;
+        emailError = result.error;
+        fallbackHtml = result.fallbackHtml;
+      }
+
       res.json({
         invitation: updated,
         inviteLink,
+        emailSent,
+        emailError,
+        fallbackHtml,
         copyText: `¡Hola${updated.clientName ? ` ${updated.clientName}` : ''}! Te invito a usar Wizfood para gestionar tu nutrición. Registrate aquí: ${inviteLink}`,
       });
     } catch (err: any) {
@@ -2356,6 +2420,7 @@ export async function registerRoutes(
         nutritionistName: nutritionist?.name || "Nutricionista",
         nutritionistLogoUrl: nutritionist?.logoUrl || undefined,
         clientName: invitation.clientName || undefined,
+        clientEmail: invitation.clientEmail || undefined,
         country: invitation.country || undefined,
       });
     } catch (err: any) {

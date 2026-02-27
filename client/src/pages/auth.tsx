@@ -24,7 +24,7 @@ export default function AuthPage() {
 
   const [inviteInfo, setInviteInfo] = useState<{
     valid: boolean; nutritionistName?: string; nutritionistLogoUrl?: string;
-    clientName?: string; country?: string; reason?: string;
+    clientName?: string; clientEmail?: string; country?: string; reason?: string;
   } | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
 
@@ -38,6 +38,7 @@ export default function AuthPage() {
         .then(data => {
           setInviteInfo(data);
           if (data.clientName) setName(data.clientName);
+          if (data.clientEmail) setEmail(data.clientEmail);
         })
         .catch(() => setInviteInfo({ valid: false, reason: 'error' }))
         .finally(() => setInviteLoading(false));
@@ -151,9 +152,10 @@ export default function AuthPage() {
                 <Input
                   type="email"
                   placeholder="tu@email.com"
-                  className="h-14 bg-card border-border rounded-xl"
+                  className={`h-14 bg-card border-border rounded-xl ${inviteInfo?.valid && inviteInfo.clientEmail ? 'opacity-70' : ''}`}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  readOnly={!!(inviteInfo?.valid && inviteInfo.clientEmail)}
                   required
                   data-testid="input-email"
                 />

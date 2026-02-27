@@ -4,11 +4,12 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, UserPlus, ChevronRight, Loader2 } from 'lucide-react';
+import { Search, UserPlus, ChevronRight, Loader2, Copy, Check, Link2, QrCode, Mail, AlertTriangle } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { QRCodeSVG } from 'qrcode.react';
 
 export default function ClientsPage() {
   const { user } = useAuth();
@@ -22,6 +23,16 @@ export default function ClientsPage() {
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [resultData, setResultData] = useState<{
+    inviteLink: string;
+    emailSent: boolean;
+    emailError?: string;
+    copyText: string;
+    fallbackHtml?: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const [showFallback, setShowFallback] = useState(false);
 
   const fetchClients = async () => {
     setLoading(true);
@@ -49,11 +60,12 @@ export default function ClientsPage() {
     try {
       const res = await apiRequest('POST', '/api/b2b/clients', { email: newEmail.trim(), name: newName.trim() || undefined });
       const data = await res.json();
-      toast({
-        title: 'Cliente creado',
-        description: `Contraseña temporal: ${data.tempPassword}`,
-        className: 'bg-primary text-primary-foreground border-none',
-        duration: 15000,
+      setResultData({
+        inviteLink: data.inviteLink,
+        emailSent: data.emailSent,
+        emailError: data.emailError,
+        copyText: data.copyText,
+        fallbackHtml: data.fallbackHtml,
       });
       setDialogOpen(false);
       setNewEmail('');
@@ -63,6 +75,17 @@ export default function ClientsPage() {
       toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo crear el cliente.' });
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCopyLink = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      toast({ title: 'Copiado', description: 'Link copiado al portapapeles.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo copiar.' });
     }
   };
 
@@ -149,6 +172,9 @@ export default function ClientsPage() {
           <DialogHeader>
             <DialogTitle>Nuevo Paciente</DialogTitle>
           </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Se enviará una invitación por email. El paciente creará su propia contraseña.
+          </p>
           <div className="space-y-4 pt-2">
             <div className="space-y-2">
               <Label htmlFor="client-email">Email *</Label>
@@ -179,10 +205,104 @@ export default function ClientsPage() {
               disabled={creating}
               data-testid="button-create-client"
             >
-              {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-              Crear Paciente
+              {creating ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Mail size={16} className="mr-2" />}
+              Enviar Invitación
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!resultData} onOpenChange={(open) => { if (!open) { setResultData(null); setShowQr(false); setShowFallback(false); } }}>
+        <DialogContent className="bg-background border-border max-w-md">
+          <DialogHeader>
+            <DialogTitle>Invitación creada</DialogTitle>
+          </DialogHeader>
+          {resultData && (
+            <div className="space-y-4">
+              {resultData.emailSent ? (
+                <div className="flex items-center gap-2 p-3 rounded-xl bg-primary/10 border border-primary/20">
+                  <Check size={18} className="text-primary shrink-0" />
+                  <p className="text-sm text-primary">Email enviado correctamente.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                    <AlertTriangle size={18} className="text-amber-400 shrink-0" />
+                    <p className="text-sm text-amber-300">
+                      {resultData.emailError || 'No se pudo enviar el email.'}
+                    </p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Compartí el link manualmente con tu paciente.
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Link de invitación</p>
+                <div className="flex gap-2">
+                  <Input
+                    readOnly
+                    value={resultData.inviteLink}
+                    className="bg-card border-border rounded-xl text-xs"
+                    data-testid="input-invite-link"
+                  />
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="shrink-0 rounded-xl border-border"
+                    onClick={() => handleCopyLink(resultData.inviteLink)}
+                    data-testid="button-copy-link"
+                  >
+                    {copied ? <Check size={16} className="text-primary" /> : <Copy size={16} />}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 rounded-xl border-border text-sm"
+                  onClick={() => handleCopyLink(resultData.copyText)}
+                  data-testid="button-copy-message"
+                >
+                  <Link2 size={14} className="mr-1" /> Copiar mensaje
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1 rounded-xl border-border text-sm"
+                  onClick={() => setShowQr(!showQr)}
+                  data-testid="button-show-qr"
+                >
+                  <QrCode size={14} className="mr-1" /> {showQr ? 'Ocultar' : 'Ver'} QR
+                </Button>
+              </div>
+
+              {showQr && (
+                <div className="flex justify-center p-4 bg-white rounded-xl">
+                  <QRCodeSVG value={resultData.inviteLink} size={200} data-testid="qr-invite" />
+                </div>
+              )}
+
+              {!resultData.emailSent && resultData.fallbackHtml && (
+                <div className="space-y-2">
+                  <Button
+                    variant="ghost"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => setShowFallback(!showFallback)}
+                    data-testid="button-show-email-preview"
+                  >
+                    {showFallback ? 'Ocultar' : 'Ver'} contenido del email
+                  </Button>
+                  {showFallback && (
+                    <div className="border border-border rounded-xl p-3 max-h-48 overflow-auto">
+                      <div dangerouslySetInnerHTML={{ __html: resultData.fallbackHtml }} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
