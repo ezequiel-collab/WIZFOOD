@@ -7,7 +7,7 @@ import {
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
   planTemplates, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
-  taskEvents,
+  taskEvents, weeklyCheckins, planAdjustments,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
@@ -26,6 +26,7 @@ import {
   type ReviewTask, type InsertReviewTask,
   type AppConfig, DEFAULT_UNVERIFIED_ACCESS_HOURS,
   type TaskEvent, type InsertTaskEvent, type TaskEventType, type TaskEventStatus,
+  type WeeklyCheckin, type InsertWeeklyCheckin, type PlanAdjustment,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -973,4 +974,48 @@ export async function listPendingReviewPlans() {
     clientName: userMap.get(p.userId)?.name ?? "",
     clientEmail: userMap.get(p.userId)?.email ?? "",
   }));
+}
+
+// ─── WEEKLY CHECK-INS ───
+export async function getWeeklyCheckinsByUser(userId: string): Promise<WeeklyCheckin[]> {
+  return db.select().from(weeklyCheckins).where(eq(weeklyCheckins.userId, userId));
+}
+
+export async function getWeeklyCheckinByWeek(userId: string, weekStart: string): Promise<WeeklyCheckin | undefined> {
+  const [row] = await db.select().from(weeklyCheckins)
+    .where(and(eq(weeklyCheckins.userId, userId), eq(weeklyCheckins.weekStart, weekStart)));
+  return row;
+}
+
+export async function getRecentWeeklyCheckins(userId: string, limit: number = 4): Promise<WeeklyCheckin[]> {
+  return db.select().from(weeklyCheckins)
+    .where(eq(weeklyCheckins.userId, userId))
+    .orderBy(desc(weeklyCheckins.weekStart))
+    .limit(limit);
+}
+
+export async function createWeeklyCheckin(data: InsertWeeklyCheckin): Promise<WeeklyCheckin> {
+  const [row] = await db.insert(weeklyCheckins).values(data).returning();
+  return row;
+}
+
+export async function updateWeeklyCheckin(id: string, userId: string, data: Partial<InsertWeeklyCheckin>): Promise<WeeklyCheckin | undefined> {
+  const [row] = await db.update(weeklyCheckins)
+    .set(data)
+    .where(and(eq(weeklyCheckins.id, id), eq(weeklyCheckins.userId, userId)))
+    .returning();
+  return row;
+}
+
+// ─── PLAN ADJUSTMENTS ───
+export async function createPlanAdjustment(data: {
+  planId: string; userId: string; deltaKcal: number; newTargetKcal?: number;
+  reason: string; appliedBy: string; weeklyCheckinId?: string;
+}): Promise<PlanAdjustment> {
+  const [row] = await db.insert(planAdjustments).values(data).returning();
+  return row;
+}
+
+export async function getPlanAdjustments(planId: string): Promise<PlanAdjustment[]> {
+  return db.select().from(planAdjustments).where(eq(planAdjustments.planId, planId));
 }

@@ -420,6 +420,37 @@ export const insertCheckInSchema = createInsertSchema(checkIns).omit({ id: true,
 export type InsertCheckIn = z.infer<typeof insertCheckInSchema>;
 export type CheckIn = typeof checkIns.$inferSelect;
 
+// ─── WEEKLY CHECK-INS ───
+export const weeklyCheckins = pgTable("weekly_checkins", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  weekStart: text("week_start").notNull(),
+  weightEntries: jsonb("weight_entries").$type<number[]>().default([]),
+  weightAvg: real("weight_avg"),
+  hunger: integer("hunger"),
+  energy: integer("energy"),
+  adherencePct: integer("adherence_pct"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit({ id: true, createdAt: true });
+export type InsertWeeklyCheckin = z.infer<typeof insertWeeklyCheckinSchema>;
+export type WeeklyCheckin = typeof weeklyCheckins.$inferSelect;
+
+// ─── PLAN ADJUSTMENTS ───
+export const planAdjustments = pgTable("plan_adjustments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  planId: varchar("plan_id").notNull(),
+  userId: varchar("user_id").notNull(),
+  deltaKcal: integer("delta_kcal").notNull(),
+  newTargetKcal: integer("new_target_kcal"),
+  reason: text("reason").notNull(),
+  appliedBy: text("applied_by").notNull().default("AI"),
+  weeklyCheckinId: varchar("weekly_checkin_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type PlanAdjustment = typeof planAdjustments.$inferSelect;
+
 // ─── PASSWORD RESET TOKENS ───
 export const passwordResetTokens = pgTable("password_reset_tokens", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
