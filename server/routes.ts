@@ -299,16 +299,29 @@ export async function registerRoutes(
         trialDeadline = deadline.toISOString();
         accessExpired = Date.now() > deadline.getTime();
       }
+      let nutritionistLogoUrl: string | null = null;
+      let nutritionistName: string | null = null;
+      if (user.role === "B2C" && user.coachId) {
+        const coach = await store.getUserById(user.coachId);
+        if (coach) {
+          nutritionistLogoUrl = coach.logoUrl || null;
+          nutritionistName = coach.name || null;
+        }
+      }
+
       res.json({
         id: user.id, email: user.email, name: user.name, role: user.role,
         profileComplete: !!profile?.age,
         profile: profile || null,
+        coachId: user.coachId || null,
         staffVerified: user.staffVerified ?? false,
         adminVerified: user.adminVerified ?? false,
         createdAt: user.createdAt ? user.createdAt.toISOString() : null,
         trialDeadline,
         accessExpired,
         logoUrl: user.logoUrl || null,
+        nutritionistLogoUrl,
+        nutritionistName,
       });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });

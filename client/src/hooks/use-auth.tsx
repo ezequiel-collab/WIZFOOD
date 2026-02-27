@@ -11,12 +11,14 @@ export interface User {
   profileComplete: boolean;
   avatar?: string;
   logoUrl?: string | null;
-  coachId?: string;
+  coachId?: string | null;
   staffVerified?: boolean;
   createdAt?: string;
   trialDeadline?: string;
   accessExpired?: boolean;
   adminVerified?: boolean;
+  nutritionistLogoUrl?: string | null;
+  nutritionistName?: string | null;
 }
 
 interface AuthContextType {
@@ -51,13 +53,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             name: data.name,
             role: data.role as Role,
             profileComplete: data.profileComplete,
-            coachId: data.coachId,
+            coachId: data.coachId || null,
             staffVerified: data.staffVerified,
             adminVerified: data.adminVerified,
             createdAt: data.createdAt,
             trialDeadline: data.trialDeadline,
             accessExpired: data.accessExpired,
             logoUrl: data.logoUrl || null,
+            nutritionistLogoUrl: data.nutritionistLogoUrl || null,
+            nutritionistName: data.nutritionistName || null,
           });
         })
         .catch(() => {
@@ -95,13 +99,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(prev => prev ? {
             ...prev,
             profileComplete: meData.profileComplete,
-            coachId: meData.coachId,
+            coachId: meData.coachId || null,
             staffVerified: meData.staffVerified,
             adminVerified: meData.adminVerified,
             createdAt: meData.createdAt,
             trialDeadline: meData.trialDeadline,
             accessExpired: meData.accessExpired,
             logoUrl: meData.logoUrl || null,
+            nutritionistLogoUrl: meData.nutritionistLogoUrl || null,
+            nutritionistName: meData.nutritionistName || null,
           } : null);
         }
       } catch {}

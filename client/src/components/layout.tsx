@@ -104,7 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
-          <WizfoodLogo size="sm" />
+          <WizfoodLogo size="sm" overrideLogoUrl={user.role === 'B2C' ? user.nutritionistLogoUrl : undefined} />
           <span>Wizfood</span>
           {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
         </div>
