@@ -50,13 +50,21 @@ function sanitizeSvg(raw: string): string {
 }
 
 const logoUpload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 256 * 1024 },
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, logosDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase() || '.png';
+      const safeName = `logo_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+      cb(null, safeName);
+    },
+  }),
+  limits: { fileSize: 1 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype === 'image/svg+xml' || file.originalname.toLowerCase().endsWith('.svg')) {
+    const allowed = ['image/png', 'image/jpeg'];
+    if (allowed.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Solo se permite formato SVG.'));
+      cb(new Error('Solo se permite formato PNG o JPG.'));
     }
   },
 });
@@ -546,7 +554,7 @@ export async function registerRoutes(
     logoUpload.single('file')(req, res, async (err: any) => {
       if (err) {
         if (err.code === 'LIMIT_FILE_SIZE') {
-          return res.status(413).json({ message: 'El archivo excede el límite de 256 KB.' });
+          return res.status(413).json({ message: 'El archivo excede el límite de 1 MB.' });
         }
         return res.status(400).json({ message: err.message || 'Error al subir logo.' });
       }
@@ -554,15 +562,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: 'No se recibió ningún archivo.' });
       }
       try {
-        const raw = req.file.buffer.toString('utf-8');
-        if (!raw.includes('<svg')) {
-          return res.status(400).json({ message: 'Archivo SVG inválido.' });
-        }
-        const clean = sanitizeSvg(raw);
-        const safeName = `logo_${req.userId}_${Date.now()}.svg`;
-        const filePath = path.join(logosDir, safeName);
-        fs.writeFileSync(filePath, clean, 'utf-8');
-        const url = `/uploads/logos/${safeName}`;
+        const url = `/uploads/logos/${req.file.filename}`;
         const user = await store.getUserById(req.userId!);
         if (user?.logoUrl) {
           const oldPath = path.join(process.cwd(), 'public', user.logoUrl);

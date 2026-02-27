@@ -638,12 +638,15 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.svg')) {
-      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite SVG.' });
+    const allowedTypes = ['image/png', 'image/jpeg'];
+    const allowedExts = ['.png', '.jpg', '.jpeg'];
+    const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+    if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
+      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite PNG o JPG.' });
       return;
     }
-    if (file.size > 256 * 1024) {
-      toast({ variant: 'destructive', title: 'Archivo muy grande', description: 'Máximo 256 KB.' });
+    if (file.size > 1 * 1024 * 1024) {
+      toast({ variant: 'destructive', title: 'Archivo muy grande', description: 'Máximo 1 MB.' });
       return;
     }
     setUploading(true);
@@ -693,7 +696,7 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
             <ImageIcon size={20} className="text-primary" /> Logo
           </CardTitle>
           <CardDescription>
-            Tu logo aparecerá en invitaciones y en la vista de tus clientes. Solo formato SVG, máximo 256 KB.
+            Tu logo aparecerá en invitaciones y en la vista de tus clientes. Formato PNG o JPG, máximo 1 MB.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -717,7 +720,7 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
                 {uploading ? 'Subiendo...' : logoUrl ? 'Cambiar logo' : 'Subir logo'}
                 <input
                   type="file"
-                  accept=".svg,image/svg+xml"
+                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                   className="hidden"
                   onChange={handleLogoUpload}
                   disabled={uploading}
