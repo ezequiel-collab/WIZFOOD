@@ -623,6 +623,64 @@ export async function registerRoutes(
     }
   });
 
+  // ─── WEEKLY CHECK-INS (B2C) ───
+  app.get("/api/weekly-checkins", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const checkins = await store.getRecentWeeklyCheckins(req.userId!, 12);
+      res.json(checkins);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener check-ins semanales" });
+    }
+  });
+
+  app.post("/api/weekly-checkins", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { weekStart, weightEntries, hunger, energy, notes } = req.body;
+      if (!weekStart) return res.status(400).json({ message: "weekStart requerido" });
+
+      const weights = Array.isArray(weightEntries) ? weightEntries.map(Number).filter(w => w > 0) : [];
+      const weightAvg = weights.length > 0 ? Math.round((weights.reduce((a, b) => a + b, 0) / weights.length) * 10) / 10 : null;
+
+      const existing = await store.getWeeklyCheckinByWeek(req.userId!, weekStart);
+      if (existing) {
+        const updated = await store.updateWeeklyCheckin(existing.id, req.userId!, {
+          weightEntries: weights,
+          weightAvg,
+          hunger: hunger != null ? Number(hunger) : undefined,
+          energy: energy != null ? Number(energy) : undefined,
+          notes: notes || undefined,
+        });
+        return res.json(updated);
+      }
+
+      const checkin = await store.createWeeklyCheckin({
+        userId: req.userId!,
+        weekStart,
+        weightEntries: weights,
+        weightAvg,
+        hunger: hunger != null ? Number(hunger) : null,
+        energy: energy != null ? Number(energy) : null,
+        adherencePct: null,
+        notes: notes || null,
+      });
+
+      // Auto-adjust evaluation
+      const recentCheckins = await store.getRecentWeeklyCheckins(req.userId!, 4);
+      const profile = await store.getProfileByUserId(req.userId!);
+      let recommendation = null;
+      if (profile) {
+        const { evaluateAutoAdjust } = await import("./auto-adjust");
+        const currentKcal = profile.lastTargetKcal ?? 0;
+        recommendation = evaluateAutoAdjust(recentCheckins as any, currentKcal, profile.goal || '');
+      }
+
+      res.json({ checkin, recommendation });
+    } catch (err: any) {
+      log(`Weekly checkin error: ${err.message}`, "checkins");
+      res.status(500).json({ message: "Error al registrar check-in semanal" });
+    }
+  });
+
   // ════════════════════════════════════════════
   // PLAN GENERATOR HELPERS
   // ════════════════════════════════════════════
@@ -1878,6 +1936,178 @@ export async function registerRoutes(
       res.json(checkIns);
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener check-ins del cliente" });
+    }
+  });
+
+  // B2B: get client weekly checkins
+  app.get("/api/b2b/clients/:clientId/weekly-checkins", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const checkins = await store.getRecentWeeklyCheckins(clientId, 12);
+      res.json(checkins);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener check-ins semanales" });
+    }
+  });
+
+  // B2B: get client targets summary (current kcal, macros, tolerances, adherence)
+  app.get("/api/b2b/clients/:clientId/targets", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const profile = await store.getProfileByUserId(clientId);
+      if (!profile) return res.json({ targets: null });
+
+      let computedTargets: any = null;
+      const canCompute = profile.sex && profile.age && profile.height && profile.weight;
+      if (canCompute) {
+        try {
+          const { calculateTargets, profileToTargetInputs } = await import("./tdee-engine");
+          const inputs = profileToTargetInputs(profile as any);
+          computedTargets = calculateTargets(inputs);
+        } catch {}
+      }
+
+      const storedTargets = {
+        targetKcal: profile.lastTargetKcal ?? computedTargets?.targetKcal ?? 0,
+        proteinG: profile.lastMacros ? (profile.lastMacros as any).proteinG : (computedTargets?.proteinG ?? 0),
+        carbsG: profile.lastMacros ? (profile.lastMacros as any).carbsG : (computedTargets?.carbsG ?? 0),
+        fatG: profile.lastMacros ? (profile.lastMacros as any).fatG : (computedTargets?.fatG ?? 0),
+        bmr: profile.computedBmr ?? computedTargets?.bmr ?? 0,
+        tdee: profile.computedTdee ?? computedTargets?.tdee ?? 0,
+      };
+
+      const activePlan = (await store.getPlansByUser(clientId)).find(p => p.status === 'APPROVED' || p.status === 'DRAFT');
+      const adjustments = activePlan ? await store.getPlanAdjustments(activePlan.id) : [];
+
+      res.json({
+        targets: storedTargets,
+        tolerances: computedTargets?.tolerances ?? null,
+        activePlanId: activePlan?.id ?? null,
+        adjustments,
+      });
+    } catch (err: any) {
+      log(`B2B targets error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al obtener targets" });
+    }
+  });
+
+  // B2B: adjust client target (with audit)
+  app.post("/api/b2b/clients/:clientId/adjust-target", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const { targetKcal, proteinG, carbsG, fatG, reason } = req.body;
+      if (!reason || typeof reason !== 'string' || !reason.trim()) {
+        return res.status(400).json({ message: "Motivo obligatorio" });
+      }
+      if (!targetKcal || Number(targetKcal) <= 0) {
+        return res.status(400).json({ message: "targetKcal inválido" });
+      }
+
+      const profile = await store.getProfileByUserId(clientId);
+      const oldKcal = profile?.lastTargetKcal ?? 0;
+      const newKcal = Number(targetKcal);
+      const deltaKcal = newKcal - oldKcal;
+
+      const newMacros = {
+        proteinG: Number(proteinG) || 0,
+        carbsG: Number(carbsG) || 0,
+        fatG: Number(fatG) || 0,
+      };
+
+      await store.updateProfileTargets(clientId, {
+        lastTargetKcal: newKcal,
+        lastMacros: newMacros,
+      });
+
+      const activePlan = (await store.getPlansByUser(clientId)).find(p => p.status === 'APPROVED' || p.status === 'DRAFT');
+      let adjustment = null;
+      if (activePlan) {
+        adjustment = await store.createPlanAdjustment({
+          planId: activePlan.id,
+          userId: clientId,
+          deltaKcal,
+          newTargetKcal: newKcal,
+          reason: reason.trim(),
+          appliedBy: `B2B:${req.userId}`,
+        });
+      }
+
+      log(`B2B adjusted targets for client ${clientId} by coach ${req.userId}: ${oldKcal}→${newKcal} kcal, reason: ${reason}`, "b2b");
+
+      res.json({
+        success: true,
+        adjustment,
+        newTargets: { targetKcal: newKcal, ...newMacros },
+      });
+    } catch (err: any) {
+      log(`B2B adjust-target error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al ajustar target" });
+    }
+  });
+
+  // B2B: simplify plan (reduce variety - repeat top recipes across days)
+  app.post("/api/b2b/clients/:clientId/simplify-plan", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+
+      const activePlan = (await store.getPlansByUser(clientId)).find(p => p.status === 'APPROVED' || p.status === 'DRAFT');
+      if (!activePlan) {
+        return res.status(404).json({ message: "No hay plan activo para simplificar" });
+      }
+
+      const latestVersion = await store.getLatestPlanVersion(activePlan.id);
+      if (!latestVersion) {
+        return res.status(404).json({ message: "Plan sin versiones" });
+      }
+
+      const meals = latestVersion.meals as any[];
+      const mealTypes = [...new Set(meals.map(m => m.type))];
+
+      const simplifiedMeals = meals.map(m => {
+        const sameTypeMeals = meals.filter(x => x.type === m.type);
+        const firstOfType = sameTypeMeals[0];
+        return {
+          ...m,
+          recipeId: firstOfType.recipeId,
+          prescribedGrams: firstOfType.prescribedGrams,
+          prescribedKcal: firstOfType.prescribedKcal,
+          prescribedProteinG: firstOfType.prescribedProteinG,
+          prescribedCarbsG: firstOfType.prescribedCarbsG,
+          prescribedFatG: firstOfType.prescribedFatG,
+        };
+      });
+
+      await store.createPlanVersion(activePlan.id, simplifiedMeals);
+
+      await store.createPlanAdjustment({
+        planId: activePlan.id,
+        userId: clientId,
+        deltaKcal: 0,
+        reason: "Plan simplificado: misma receta por comida para mayor adherencia",
+        appliedBy: `B2B:${req.userId}`,
+      });
+
+      log(`B2B simplified plan ${activePlan.id} for client ${clientId}`, "b2b");
+      res.json({ success: true, message: "Plan simplificado exitosamente" });
+    } catch (err: any) {
+      log(`B2B simplify-plan error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al simplificar plan" });
     }
   });
 

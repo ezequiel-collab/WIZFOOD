@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
@@ -888,6 +888,8 @@ export default function ClientDetail() {
         </div>
       )}
 
+      <ClientTargetsPanel clientId={id!} />
+
       <CoachNotesPanel clientId={id!} />
 
       <ChallengesPanel clientId={id!} />
@@ -1322,6 +1324,346 @@ function ChallengesPanel({ clientId }: { clientId: string }) {
             </div>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+function ClientTargetsPanel({ clientId }: { clientId: string }) {
+  const { toast } = useToast();
+  const [targets, setTargets] = useState<any>(null);
+  const [tolerances, setTolerances] = useState<any>(null);
+  const [adjustments, setAdjustments] = useState<any[]>([]);
+  const [weeklyCheckins, setWeeklyCheckins] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showAdjustModal, setShowAdjustModal] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [simplifying, setSimplifying] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [activePlanId, setActivePlanId] = useState<string | null>(null);
+  const [adjustForm, setAdjustForm] = useState({ targetKcal: '', proteinG: '', carbsG: '', fatG: '', reason: '' });
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const [targetsRes, checkinsRes] = await Promise.all([
+          apiRequest('GET', `/api/b2b/clients/${clientId}/targets`),
+          apiRequest('GET', `/api/b2b/clients/${clientId}/weekly-checkins`),
+        ]);
+        const td = await targetsRes.json();
+        const wd = await checkinsRes.json();
+        if (td.targets) {
+          setTargets(td.targets);
+          setTolerances(td.tolerances);
+          setAdjustments(td.adjustments || []);
+          setActivePlanId(td.activePlanId);
+          setAdjustForm({
+            targetKcal: String(td.targets.targetKcal || ''),
+            proteinG: String(td.targets.proteinG || ''),
+            carbsG: String(td.targets.carbsG || ''),
+            fatG: String(td.targets.fatG || ''),
+            reason: '',
+          });
+        }
+        setWeeklyCheckins(Array.isArray(wd) ? wd : []);
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [clientId]);
+
+  const handleAdjust = async () => {
+    if (!adjustForm.reason.trim()) {
+      toast({ variant: 'destructive', title: 'Error', description: 'El motivo es obligatorio.' });
+      return;
+    }
+    setAdjusting(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/clients/${clientId}/adjust-target`, {
+        targetKcal: Number(adjustForm.targetKcal),
+        proteinG: Number(adjustForm.proteinG),
+        carbsG: Number(adjustForm.carbsG),
+        fatG: Number(adjustForm.fatG),
+        reason: adjustForm.reason,
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTargets(data.newTargets);
+        if (data.adjustment) setAdjustments(prev => [data.adjustment, ...prev]);
+        setShowAdjustModal(false);
+        setAdjustForm(prev => ({ ...prev, reason: '' }));
+        toast({ title: 'Target ajustado', description: 'Los nuevos targets han sido aplicados.' });
+      }
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'Error al ajustar' });
+    } finally {
+      setAdjusting(false);
+    }
+  };
+
+  const handleSimplify = async () => {
+    setSimplifying(true);
+    try {
+      const res = await apiRequest('POST', `/api/b2b/clients/${clientId}/simplify-plan`);
+      const data = await res.json();
+      if (data.success) {
+        toast({ title: 'Plan simplificado', description: 'Se repiten las mejores recetas para mayor adherencia.' });
+      }
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'Error al simplificar' });
+    } finally {
+      setSimplifying(false);
+    }
+  };
+
+  if (loading) return <div className="flex justify-center py-6"><Loader2 className="animate-spin text-muted-foreground" /></div>;
+  if (!targets) return null;
+
+  const weightData = weeklyCheckins.filter(c => c.weightAvg != null).reverse();
+  const weightTrend = weightData.length >= 2
+    ? weightData[weightData.length - 1].weightAvg - weightData[weightData.length - 2].weightAvg
+    : 0;
+
+  return (
+    <div className="space-y-4 pt-2" data-testid="panel-client-targets">
+      <h3 className="font-semibold text-lg flex items-center gap-2">
+        <Target size={20} className="text-primary" /> Targets y Adherencia
+      </h3>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Kcal Objetivo</p>
+            <p className="text-2xl font-bold text-primary" data-testid="text-target-kcal">{targets.targetKcal || '—'}</p>
+          </CardContent>
+        </Card>
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">BMR / TDEE</p>
+            <p className="text-sm font-semibold" data-testid="text-bmr-tdee">{targets.bmr || '—'} / {targets.tdee || '—'}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-card border border-border">
+        <CardContent className="p-3">
+          <p className="text-xs text-muted-foreground mb-2">Distribución de macros</p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <p className="text-lg font-bold text-blue-400" data-testid="text-target-protein">{targets.proteinG || 0}g</p>
+              <p className="text-[10px] text-muted-foreground">Proteína</p>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-amber-400" data-testid="text-target-carbs">{targets.carbsG || 0}g</p>
+              <p className="text-[10px] text-muted-foreground">Carbos</p>
+            </div>
+            <div>
+              <p className="text-lg font-bold text-rose-400" data-testid="text-target-fat">{targets.fatG || 0}g</p>
+              <p className="text-[10px] text-muted-foreground">Grasas</p>
+            </div>
+          </div>
+          {tolerances && (
+            <p className="text-[10px] text-muted-foreground mt-2 text-center">
+              Tolerancias: kcal ±{tolerances.kcalPct}%, prot ±{tolerances.proteinPct}%, carbs ±{tolerances.carbsPct}%, fat ±{tolerances.fatPct}%
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {weightData.length > 0 && (
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+              Tendencia de peso
+              {weightTrend < -0.1 && <TrendingDown size={14} className="text-green-400" />}
+              {weightTrend > 0.1 && <TrendingUp size={14} className="text-amber-400" />}
+              {Math.abs(weightTrend) <= 0.1 && <Minus size={14} className="text-muted-foreground" />}
+            </p>
+            <div className="flex items-end gap-1 h-16">
+              {weightData.map((w: any, i: number) => {
+                const min = Math.min(...weightData.map((d: any) => d.weightAvg));
+                const max = Math.max(...weightData.map((d: any) => d.weightAvg));
+                const range = max - min || 1;
+                const height = 20 + ((w.weightAvg - min) / range) * 80;
+                return (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
+                    <div
+                      className="w-full bg-primary/30 rounded-t"
+                      style={{ height: `${height}%` }}
+                      title={`${w.weightAvg} kg - ${w.weekStart}`}
+                    />
+                    <span className="text-[8px] text-muted-foreground">{w.weightAvg}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1 text-center">
+              Último: {weightData[weightData.length - 1]?.weightAvg} kg
+              {weightTrend !== 0 && ` (${weightTrend > 0 ? '+' : ''}${weightTrend.toFixed(1)} kg)`}
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {weeklyCheckins.length > 0 && weeklyCheckins[0].hunger != null && (
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground mb-1">Último check-in semanal</p>
+            <div className="grid grid-cols-3 gap-2 text-center text-sm">
+              <div>
+                <p className="font-semibold" data-testid="text-last-hunger">{weeklyCheckins[0].hunger}/5</p>
+                <p className="text-[10px] text-muted-foreground">Hambre</p>
+              </div>
+              <div>
+                <p className="font-semibold" data-testid="text-last-energy">{weeklyCheckins[0].energy}/5</p>
+                <p className="text-[10px] text-muted-foreground">Energía</p>
+              </div>
+              <div>
+                <p className="font-semibold" data-testid="text-last-adherence">{weeklyCheckins[0].adherencePct ?? '—'}%</p>
+                <p className="text-[10px] text-muted-foreground">Adherencia</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          className="flex-1 rounded-xl bg-primary hover:bg-primary/90"
+          onClick={() => setShowAdjustModal(true)}
+          data-testid="button-adjust-target"
+        >
+          <Settings2 size={14} className="mr-1" /> Ajustar target
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="flex-1 rounded-xl border-border"
+          disabled={!activePlanId || simplifying}
+          onClick={handleSimplify}
+          data-testid="button-simplify-plan"
+        >
+          {simplifying ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Utensils size={14} className="mr-1" />}
+          Simplificar plan
+        </Button>
+      </div>
+
+      {adjustments.length > 0 && (
+        <div>
+          <button
+            className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 mb-2"
+            onClick={() => setShowHistory(!showHistory)}
+            data-testid="button-toggle-adjustment-history"
+          >
+            <History size={12} /> Historial de ajustes ({adjustments.length})
+            <ChevronDown size={12} className={`transition-transform ${showHistory ? 'rotate-180' : ''}`} />
+          </button>
+          {showHistory && (
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {adjustments.map((a: any) => (
+                <div key={a.id} className="bg-background/50 rounded-lg p-2 border border-border/50 text-xs" data-testid={`adjustment-${a.id}`}>
+                  <div className="flex justify-between items-center">
+                    <span className="font-medium">
+                      {a.deltaKcal > 0 ? '+' : ''}{a.deltaKcal} kcal
+                      {a.newTargetKcal && ` → ${a.newTargetKcal} kcal`}
+                    </span>
+                    <span className="text-muted-foreground text-[10px]">{a.appliedBy}</span>
+                  </div>
+                  <p className="text-muted-foreground mt-0.5">{a.reason}</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {a.createdAt ? new Date(a.createdAt).toLocaleDateString('es') : ''}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showAdjustModal && (
+        <>
+          <div className="fixed inset-0 z-50 bg-black/60" onClick={() => setShowAdjustModal(false)} />
+          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[90%] max-w-sm bg-card border border-border rounded-2xl p-5 space-y-4 animate-in fade-in zoom-in-95 duration-200" data-testid="modal-adjust-target">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Target size={18} className="text-primary" /> Ajustar Target
+            </h3>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Calorías objetivo (kcal)</Label>
+                <Input
+                  type="number"
+                  value={adjustForm.targetKcal}
+                  onChange={(e) => setAdjustForm(f => ({ ...f, targetKcal: e.target.value }))}
+                  className="bg-background border-border"
+                  data-testid="input-adjust-kcal"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Proteína (g)</Label>
+                  <Input
+                    type="number"
+                    value={adjustForm.proteinG}
+                    onChange={(e) => setAdjustForm(f => ({ ...f, proteinG: e.target.value }))}
+                    className="bg-background border-border"
+                    data-testid="input-adjust-protein"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Carbos (g)</Label>
+                  <Input
+                    type="number"
+                    value={adjustForm.carbsG}
+                    onChange={(e) => setAdjustForm(f => ({ ...f, carbsG: e.target.value }))}
+                    className="bg-background border-border"
+                    data-testid="input-adjust-carbs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Grasas (g)</Label>
+                  <Input
+                    type="number"
+                    value={adjustForm.fatG}
+                    onChange={(e) => setAdjustForm(f => ({ ...f, fatG: e.target.value }))}
+                    className="bg-background border-border"
+                    data-testid="input-adjust-fat"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Motivo del ajuste *</Label>
+                <Textarea
+                  value={adjustForm.reason}
+                  onChange={(e) => setAdjustForm(f => ({ ...f, reason: e.target.value }))}
+                  placeholder="Ej: Estancamiento de peso por 2 semanas..."
+                  className="bg-background border-border min-h-[80px]"
+                  data-testid="input-adjust-reason"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                className="flex-1 bg-primary hover:bg-primary/90 rounded-xl"
+                disabled={adjusting || !adjustForm.reason.trim()}
+                onClick={handleAdjust}
+                data-testid="button-confirm-adjust"
+              >
+                {adjusting ? <Loader2 size={14} className="mr-1 animate-spin" /> : <Save size={14} className="mr-1" />}
+                Aplicar ajuste
+              </Button>
+              <Button
+                variant="outline"
+                className="rounded-xl border-border"
+                onClick={() => setShowAdjustModal(false)}
+                data-testid="button-cancel-adjust"
+              >
+                Cancelar
+              </Button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );

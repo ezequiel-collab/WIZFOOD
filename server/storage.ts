@@ -71,17 +71,19 @@ export async function upsertProfile(data: InsertProfile): Promise<Profile> {
 }
 
 export async function updateProfileTargets(userId: string, data: {
-  computedBmr: number;
-  computedTdee: number;
-  lastTargetKcal: number;
-  lastMacros: { proteinG: number; carbsG: number; fatG: number };
+  computedBmr?: number;
+  computedTdee?: number;
+  lastTargetKcal?: number;
+  lastMacros?: { proteinG: number; carbsG: number; fatG: number };
 }): Promise<void> {
-  await db.update(profiles).set({
-    computedBmr: data.computedBmr,
-    computedTdee: data.computedTdee,
-    lastTargetKcal: data.lastTargetKcal,
-    lastMacros: data.lastMacros,
-  }).where(eq(profiles.userId, userId));
+  const setData: any = {};
+  if (data.computedBmr !== undefined) setData.computedBmr = data.computedBmr;
+  if (data.computedTdee !== undefined) setData.computedTdee = data.computedTdee;
+  if (data.lastTargetKcal !== undefined) setData.lastTargetKcal = data.lastTargetKcal;
+  if (data.lastMacros !== undefined) setData.lastMacros = data.lastMacros;
+  if (Object.keys(setData).length > 0) {
+    await db.update(profiles).set(setData).where(eq(profiles.userId, userId));
+  }
 }
 
 // ─── FOOD GROUPS ───
