@@ -50,6 +50,42 @@ export function buildInviteEmail(params: {
   };
 }
 
+export function buildResetEmail(params: {
+  userName?: string;
+  resetLink: string;
+}): { subject: string; html: string } {
+  const { userName, resetLink } = params;
+  const greeting = userName ? `Hola ${userName}` : 'Hola';
+
+  return {
+    subject: 'Restablecer tu contraseña - Wizfood',
+    html: `
+      <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 480px; margin: 0 auto; background: #1a1d23; color: #e2e8f0; padding: 32px; border-radius: 16px;">
+        <div style="text-align: center; margin-bottom: 24px;">
+          <div style="display: inline-block; width: 48px; height: 48px; background: #4ade80; border-radius: 12px; line-height: 48px; font-size: 24px; font-weight: bold; color: white;">W</div>
+        </div>
+        <h2 style="text-align: center; color: #f1f5f9; margin-bottom: 8px;">${greeting},</h2>
+        <p style="text-align: center; color: #94a3b8; font-size: 15px; line-height: 1.6;">
+          Recibimos una solicitud para restablecer tu contraseña en Wizfood.
+        </p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${resetLink}" style="display: inline-block; background: #4ade80; color: #0a0c0f; padding: 14px 32px; border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 16px;">
+            Restablecer contraseña
+          </a>
+        </div>
+        <p style="text-align: center; color: #64748b; font-size: 13px;">
+          Este enlace expira en 30 minutos.<br/>
+          Si no solicitaste este cambio, ignorá este email.
+        </p>
+        <hr style="border: none; border-top: 1px solid #2d3748; margin: 24px 0;" />
+        <p style="text-align: center; color: #475569; font-size: 12px;">
+          Wizfood — Tu nutrición, tu control.
+        </p>
+      </div>
+    `,
+  };
+}
+
 export async function sendEmail(options: EmailOptions): Promise<SendResult> {
   const resendKey = process.env.RESEND_API_KEY;
 

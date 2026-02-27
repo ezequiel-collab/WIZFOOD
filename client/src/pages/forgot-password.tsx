@@ -3,14 +3,17 @@ import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, ArrowLeft, Copy, Check } from 'lucide-react';
+import { Loader2, ArrowLeft, Copy, Check, ExternalLink, AlertTriangle } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [resetLink, setResetLink] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [, setLocation] = useLocation();
@@ -31,9 +34,10 @@ export default function ForgotPassword() {
         return;
       }
       setSent(true);
-      if (data.resetLink) {
-        setResetLink(data.resetLink);
-      }
+      setMessage(data.message);
+      setEmailSent(data.emailSent ?? false);
+      if (data.resetLink) setResetLink(data.resetLink);
+      if (data.emailError) setEmailError(data.emailError);
     } catch {
       setError('Error de conexión. Intenta de nuevo.');
     } finally {
@@ -90,7 +94,7 @@ export default function ForgotPassword() {
 
                 <Button
                   type="submit"
-                  className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
+                  className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
                   disabled={submitting}
                   data-testid="button-forgot-submit"
                 >
@@ -102,20 +106,36 @@ export default function ForgotPassword() {
                 </Button>
               </form>
             ) : (
-              <div className="space-y-6">
-                <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
-                  <p className="text-sm text-primary" data-testid="text-forgot-success">
-                    Si existe una cuenta con ese email, recibirás un enlace para restablecer tu contraseña.
-                  </p>
-                </div>
+              <div className="space-y-4">
+                {emailSent ? (
+                  <div className="p-4 rounded-xl bg-primary/10 border border-primary/20">
+                    <p className="text-sm text-primary" data-testid="text-forgot-success">
+                      {message}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="text-sm font-medium text-amber-300" data-testid="text-forgot-demo">
+                          {message || 'Modo demo: no se envía email.'}
+                        </p>
+                        {emailError && (
+                          <p className="text-xs text-amber-400/70 mt-1">{emailError}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {resetLink && (
                   <div className="space-y-3">
                     <p className="text-xs text-muted-foreground">
-                      (MVP) Enlace de restablecimiento:
+                      Enlace de restablecimiento:
                     </p>
-                    <div className="p-3 rounded-xl bg-card border border-border break-all">
-                      <code className="text-xs text-secondary" data-testid="text-reset-link">
+                    <div className="p-3 rounded-xl bg-muted border border-border break-all">
+                      <code className="text-xs text-foreground" data-testid="text-reset-link">
                         {resetLink}
                       </code>
                     </div>
@@ -123,7 +143,7 @@ export default function ForgotPassword() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="rounded-lg border-border"
+                        className="flex-1 rounded-lg border-border"
                         onClick={handleCopy}
                         data-testid="button-copy-link"
                       >
@@ -132,13 +152,14 @@ export default function ForgotPassword() {
                       </Button>
                       <Button
                         size="sm"
-                        className="rounded-lg bg-secondary hover:bg-secondary/90"
+                        className="flex-1 rounded-lg bg-primary hover:bg-primary/90"
                         onClick={() => {
                           const url = new URL(resetLink);
                           setLocation(url.pathname + url.search);
                         }}
                         data-testid="button-go-reset"
                       >
+                        <ExternalLink size={14} className="mr-1" />
                         Ir al enlace
                       </Button>
                     </div>

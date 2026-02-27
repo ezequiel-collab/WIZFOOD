@@ -345,11 +345,9 @@ export async function registerRoutes(
         return res.status(429).json({ message: "Demasiados intentos. Intenta de nuevo en 15 minutos." });
       }
 
-      const genericMsg = "Si existe una cuenta con ese email, recibirás un enlace para restablecer tu contraseña.";
-
       const user = await store.getUserByEmail(email.toLowerCase().trim());
       if (!user) {
-        return res.json({ message: genericMsg });
+        return res.json({ message: "Si existe una cuenta con ese email, recibirás un enlace.", emailSent: false });
       }
 
       const rawToken = crypto.randomBytes(32).toString("hex");
@@ -358,10 +356,24 @@ export async function registerRoutes(
 
       await store.createPasswordResetToken(user.id, tokenHash, expiresAt);
 
-      const resetUrl = `${req.protocol}://${req.get("host")}/auth/reset?token=${rawToken}`;
+      const protocol = req.headers['x-forwarded-proto'] || req.protocol;
+      const resetUrl = `${protocol}://${req.get("host")}/auth/reset?token=${rawToken}`;
       log(`[RESET LINK] ${resetUrl}`, "auth");
 
-      res.json({ message: genericMsg, resetLink: resetUrl });
+      const { buildResetEmail, sendEmail } = await import('./email');
+      const emailContent = buildResetEmail({ userName: user.name, resetLink: resetUrl });
+      const result = await sendEmail({ to: user.email, ...emailContent });
+
+      if (result.sent) {
+        res.json({ message: "Te enviamos un enlace para restablecer tu contraseña.", emailSent: true });
+      } else {
+        res.json({
+          message: "Modo demo: no se envía email. Usá el enlace de abajo.",
+          emailSent: false,
+          resetLink: resetUrl,
+          emailError: result.error,
+        });
+      }
     } catch (err: any) {
       log(`Forgot password error: ${err.message}`, "auth");
       res.status(500).json({ message: "Error al procesar la solicitud" });

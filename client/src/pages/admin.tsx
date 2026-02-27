@@ -7,7 +7,7 @@ import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
-  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw
+  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 
@@ -209,17 +209,27 @@ function ClientsTab() {
     }
   };
 
-  const handleResetPassword = async (id: string) => {
-    if (!newPassword || newPassword.length < 6) {
+  const [lastResetResult, setLastResetResult] = useState<{ email: string; password: string } | null>(null);
+
+  const generateTempPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let pwd = '';
+    for (let i = 0; i < 10; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
+    return pwd + '!';
+  };
+
+  const handleResetPassword = async (id: string, autoGenerate = false) => {
+    const pwd = autoGenerate ? generateTempPassword() : newPassword;
+    if (!pwd || pwd.length < 6) {
       toast({ title: 'Error', description: 'Mínimo 6 caracteres', variant: 'destructive' });
       return;
     }
     setResetting(true);
     try {
-      await apiRequest('POST', `/api/admin/users/${id}/reset-password`, { password: newPassword });
+      await apiRequest('POST', `/api/admin/users/${id}/reset-password`, { password: pwd });
       const client = clients.find(c => c.id === id);
+      setLastResetResult({ email: client?.email || '', password: pwd });
       toast({ title: 'Contraseña reseteada', description: `Nueva contraseña asignada a ${client?.email}` });
-      setResetId(null);
       setNewPassword('');
     } catch {
       toast({ title: 'Error', description: 'No se pudo resetear', variant: 'destructive' });
@@ -370,24 +380,54 @@ function ClientsTab() {
               )}
 
               {resetId === c.id && (
-                <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-client-${c.id}`}>
-                  <input
-                    type="text"
-                    placeholder="Nueva contraseña (mín. 6)"
-                    value={newPassword}
-                    onChange={e => setNewPassword(e.target.value)}
-                    className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    data-testid={`input-client-reset-pwd-${c.id}`}
-                  />
+                <div className="space-y-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-client-${c.id}`}>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nueva contraseña (mín. 6)"
+                      value={newPassword}
+                      onChange={e => setNewPassword(e.target.value)}
+                      className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      data-testid={`input-client-reset-pwd-${c.id}`}
+                    />
+                    <button
+                      onClick={() => handleResetPassword(c.id)}
+                      disabled={resetting}
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                      data-testid={`button-client-reset-pwd-${c.id}`}
+                    >
+                      {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
+                      Resetear
+                    </button>
+                  </div>
                   <button
-                    onClick={() => handleResetPassword(c.id)}
+                    onClick={() => handleResetPassword(c.id, true)}
                     disabled={resetting}
-                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
-                    data-testid={`button-client-reset-pwd-${c.id}`}
+                    className="text-xs text-primary hover:text-primary/80 transition-colors"
+                    data-testid={`button-generate-temp-pwd-${c.id}`}
                   >
-                    {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
-                    Resetear
+                    Generar contraseña temporal automática
                   </button>
+                  {lastResetResult && lastResetResult.email === c.email && (
+                    <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 space-y-1.5">
+                      <p className="text-[11px] text-muted-foreground">Contraseña asignada:</p>
+                      <div className="flex items-center gap-2">
+                        <code className="flex-1 text-xs font-mono text-primary bg-background px-2 py-1 rounded" data-testid={`text-temp-pwd-${c.id}`}>
+                          {lastResetResult.password}
+                        </code>
+                        <button
+                          onClick={() => {
+                            navigator.clipboard.writeText(lastResetResult.password);
+                            toast({ title: 'Copiada', description: 'Contraseña copiada al portapapeles' });
+                          }}
+                          className="p-1.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                          data-testid={`button-copy-temp-pwd-${c.id}`}
+                        >
+                          <Copy size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -523,16 +563,26 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
   const [newPassword, setNewPassword] = useState('');
   const [resetting, setResetting] = useState(false);
 
-  const handleResetPassword = async () => {
-    if (!newPassword || newPassword.length < 6) {
+  const [lastResetPwd, setLastResetPwd] = useState<string | null>(null);
+
+  const generateTempPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let pwd = '';
+    for (let i = 0; i < 10; i++) pwd += chars[Math.floor(Math.random() * chars.length)];
+    return pwd + '!';
+  };
+
+  const handleResetPassword = async (autoGenerate = false) => {
+    const pwd = autoGenerate ? generateTempPassword() : newPassword;
+    if (!pwd || pwd.length < 6) {
       toast({ title: 'Error', description: 'Mínimo 6 caracteres', variant: 'destructive' });
       return;
     }
     setResetting(true);
     try {
-      await apiRequest('POST', `/api/admin/users/${n.id}/reset-password`, { password: newPassword });
+      await apiRequest('POST', `/api/admin/users/${n.id}/reset-password`, { password: pwd });
+      setLastResetPwd(pwd);
       toast({ title: 'Contraseña reseteada', description: `Nueva contraseña asignada a ${n.email}` });
-      setShowReset(false);
       setNewPassword('');
     } catch {
       toast({ title: 'Error', description: 'No se pudo resetear la contraseña', variant: 'destructive' });
@@ -599,24 +649,54 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
         </div>
       </div>
       {showReset && (
-        <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-${n.id}`}>
-          <input
-            type="text"
-            placeholder="Nueva contraseña (mín. 6)"
-            value={newPassword}
-            onChange={e => setNewPassword(e.target.value)}
-            className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-            data-testid={`input-reset-pwd-${n.id}`}
-          />
+        <div className="space-y-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-${n.id}`}>
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              placeholder="Nueva contraseña (mín. 6)"
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              data-testid={`input-reset-pwd-${n.id}`}
+            />
+            <button
+              onClick={() => handleResetPassword()}
+              disabled={resetting}
+              className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+              data-testid={`button-reset-pwd-${n.id}`}
+            >
+              {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
+              Resetear
+            </button>
+          </div>
           <button
-            onClick={handleResetPassword}
+            onClick={() => handleResetPassword(true)}
             disabled={resetting}
-            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
-            data-testid={`button-reset-pwd-${n.id}`}
+            className="text-xs text-primary hover:text-primary/80 transition-colors"
+            data-testid={`button-generate-temp-pwd-${n.id}`}
           >
-            {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
-            Resetear
+            Generar contraseña temporal automática
           </button>
+          {lastResetPwd && (
+            <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 space-y-1.5">
+              <p className="text-[11px] text-muted-foreground">Contraseña asignada:</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 text-xs font-mono text-primary bg-background px-2 py-1 rounded" data-testid={`text-temp-pwd-${n.id}`}>
+                  {lastResetPwd}
+                </code>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(lastResetPwd);
+                    toast({ title: 'Copiada', description: 'Contraseña copiada al portapapeles' });
+                  }}
+                  className="p-1.5 rounded bg-primary/20 text-primary hover:bg-primary/30 transition-colors"
+                  data-testid={`button-copy-temp-pwd-${n.id}`}
+                >
+                  <Copy size={12} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
