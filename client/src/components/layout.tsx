@@ -31,7 +31,7 @@ function NutritionistLogo({ url, name }: { url: string; name?: string | null }) 
     <img
       src={url}
       alt={name || 'Nutricionista'}
-      className="h-10 max-w-[160px] object-contain rounded-lg"
+      className="h-24 sm:h-28 md:h-[120px] w-auto max-w-[260px] object-contain"
       onError={() => setError(true)}
       data-testid="img-nutritionist-logo"
     />
@@ -126,7 +126,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
         </div>
       )}
-      <header className={`sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-3 ${hasNutritionistLogo ? 'grid grid-cols-[40px_1fr_40px] items-center' : 'flex justify-between items-center'}`}>
+      <header className={`sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 ${hasNutritionistLogo ? 'py-5 grid grid-cols-[40px_1fr_40px] items-center' : 'py-3 flex justify-between items-center'}`}>
         {hasNutritionistLogo ? (
           <>
             <div />
