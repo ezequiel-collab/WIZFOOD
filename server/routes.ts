@@ -953,7 +953,12 @@ export async function registerRoutes(
       }
     }
 
-    const planName = `Plan Semanal - ${macroType}${planNameSuffix}`;
+    const totalPlans = await store.countTotalPlansByUser(userId);
+    const planNumber = totalPlans + 1;
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timeStr = now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const planName = `Plan #${planNumber} - ${dateStr} ${timeStr}${planNameSuffix}`;
     const plan = await store.createPlan({
       userId, name: planName,
       macroType, meals,
@@ -988,6 +993,15 @@ export async function registerRoutes(
       const missingFields = getProfileMissingFields(profile);
       if (missingFields.length > 0) {
         return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields });
+      }
+
+      const plansToday = await store.countPlansToday(req.userId!);
+      if (plansToday >= 2) {
+        return res.status(429).json({
+          message: "Alcanzaste el máximo de 2 planes por día. Probá mañana o pedí supervisión a tu nutricionista.",
+          errorCode: "DAILY_PLAN_LIMIT",
+          plansToday,
+        });
       }
 
       const mode: "instant" | "supervised" = req.body?.mode === "supervised" ? "supervised" : "instant";
@@ -2293,8 +2307,11 @@ export async function registerRoutes(
     try {
       const reviewCount = await store.getUnreadReviewCount(req.userId!);
       const now = new Date();
-      const clients = await store.getUsersByCoach(req.userId!);
-      const pendingVerifications = clients.filter(c => !c.staffVerified).length;
+      const ownClients = await store.getUsersByCoach(req.userId!);
+      const orphaned = await store.getOrphanedB2CClients();
+      const seen = new Set(ownClients.map(c => c.id));
+      const mergedClients = [...ownClients, ...orphaned.filter(c => !seen.has(c.id))];
+      const pendingVerifications = mergedClients.filter(c => !c.staffVerified).length;
       const dueTasks = await store.listTaskEvents({
         nutritionistId: req.userId!,
         from: new Date(0),
@@ -3135,18 +3152,22 @@ export async function registerRoutes(
     try {
       const now = new Date();
       const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-      const clients = await store.getUsersByCoach(req.userId!);
+      const ownClients = await store.getUsersByCoach(req.userId!);
+      const orphaned = await store.getOrphanedB2CClients();
+      const seen = new Set(ownClients.map(c => c.id));
+      const allClients = [...ownClients, ...orphaned.filter(c => !seen.has(c.id))];
+      const orphanedIds = new Set(orphaned.map(c => c.id));
       const accessHours = await store.getUnverifiedAccessHours();
 
-      const pendingVerifications = clients
+      const pendingVerifications = allClients
         .filter(c => !c.staffVerified)
         .map(c => {
           const deadline = c.createdAt ? new Date(c.createdAt.getTime() + accessHours * 3600000) : null;
           const hoursRemaining = deadline ? Math.max(0, (deadline.getTime() - now.getTime()) / 3600000) : null;
-          return { id: c.id, name: c.name, email: c.email, createdAt: c.createdAt, hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null, expired: hoursRemaining !== null && hoursRemaining <= 0 };
+          return { id: c.id, name: c.name, email: c.email, createdAt: c.createdAt, hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null, expired: hoursRemaining !== null && hoursRemaining <= 0, isOrphaned: orphanedIds.has(c.id) };
         });
 
-      const clientMap = new Map(clients.map(c => [c.id, c]));
+      const clientMap = new Map(allClients.map(c => [c.id, c]));
       const enrichTasks = (tasks: any[]) => tasks.map(t => ({
         ...t,
         clientName: clientMap.get(t.clientId)?.name || t.clientId,

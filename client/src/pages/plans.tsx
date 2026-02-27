@@ -181,6 +181,14 @@ export default function PlansPage() {
         setLocation('/profile');
         return;
       }
+      if (errorData?.errorCode === 'DAILY_PLAN_LIMIT') {
+        toast({
+          variant: "destructive",
+          title: "Límite diario alcanzado",
+          description: "Alcanzaste el máximo de 2 planes por día. Probá mañana o pedí supervisión a tu nutricionista.",
+        });
+        return;
+      }
       if (errorData?.requiresCountry) {
         toast({
           variant: "destructive",

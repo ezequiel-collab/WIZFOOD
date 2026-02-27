@@ -33,6 +33,7 @@ export default function B2BAlerts() {
   const [dueTasks, setDueTasks] = useState<any[]>([]);
   const [upcomingTasks, setUpcomingTasks] = useState<any[]>([]);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [claimingId, setClaimingId] = useState<string | null>(null);
   const [markingDoneId, setMarkingDoneId] = useState<string | null>(null);
   const [rescheduleTask, setRescheduleTask] = useState<any | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState('');
@@ -81,6 +82,19 @@ export default function B2BAlerts() {
       toast({ variant: 'destructive', title: 'Error', description: 'No se pudo verificar.' });
     } finally {
       setVerifyingId(null);
+    }
+  };
+
+  const handleClaim = async (clientId: string) => {
+    setClaimingId(clientId);
+    try {
+      await apiRequest('POST', `/api/b2b/clients/${clientId}/claim`);
+      setPendingVerifications(prev => prev.map(c => c.id === clientId ? { ...c, isOrphaned: false } : c));
+      toast({ title: 'Cliente asignado', description: 'Ahora sos el nutricionista de este cliente.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo tomar el cliente.' });
+    } finally {
+      setClaimingId(null);
     }
   };
 
@@ -235,7 +249,12 @@ export default function B2BAlerts() {
                         <ShieldAlert className={`w-4 h-4 ${client.expired ? 'text-red-400' : 'text-amber-400'}`} />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium truncate" data-testid={`text-client-name-${client.id}`}>{client.name}</div>
+                        <div className="text-sm font-medium truncate flex items-center gap-2" data-testid={`text-client-name-${client.id}`}>
+                          {client.name}
+                          {client.isOrphaned && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-500/15 text-orange-400 font-medium whitespace-nowrap" data-testid={`badge-orphaned-${client.id}`}>Sin asignar</span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-muted-foreground" data-testid={`text-client-email-${client.id}`}>{client.email}</div>
                         <div className="text-[10px] mt-0.5">
                           {client.expired ? (
@@ -256,20 +275,38 @@ export default function B2BAlerts() {
                           )}
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        className="shrink-0 rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-0"
-                        onClick={() => handleVerify(client.id)}
-                        disabled={verifyingId === client.id}
-                        data-testid={`button-verify-${client.id}`}
-                      >
-                        {verifyingId === client.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
-                        ) : (
-                          <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {client.isOrphaned && (
+                          <Button
+                            size="sm"
+                            className="rounded-full bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 border-0"
+                            onClick={() => handleClaim(client.id)}
+                            disabled={claimingId === client.id}
+                            data-testid={`button-claim-${client.id}`}
+                          >
+                            {claimingId === client.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                            ) : (
+                              <UserCheck className="w-3.5 h-3.5 mr-1" />
+                            )}
+                            Tomar
+                          </Button>
                         )}
-                        Validar
-                      </Button>
+                        <Button
+                          size="sm"
+                          className="rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-0"
+                          onClick={() => handleVerify(client.id)}
+                          disabled={verifyingId === client.id}
+                          data-testid={`button-verify-${client.id}`}
+                        >
+                          {verifyingId === client.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
+                          ) : (
+                            <ShieldCheck className="w-3.5 h-3.5 mr-1" />
+                          )}
+                          Validar
+                        </Button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>

@@ -331,6 +331,19 @@ export async function getPlansByUser(userId: string) {
   return db.select().from(plans).where(eq(plans.userId, userId));
 }
 
+export async function countPlansToday(userId: string): Promise<number> {
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+  const rows = await db.select().from(plans)
+    .where(and(eq(plans.userId, userId), gte(plans.createdAt, todayStart)));
+  return rows.length;
+}
+
+export async function countTotalPlansByUser(userId: string): Promise<number> {
+  const rows = await db.select().from(plans).where(eq(plans.userId, userId));
+  return rows.length;
+}
+
 export async function getPlanById(id: string) {
   const [plan] = await db.select().from(plans).where(eq(plans.id, id));
   if (!plan) return undefined;
