@@ -3,7 +3,8 @@ import { useLocation, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Activity, Loader2, CheckCircle2 } from 'lucide-react';
+import { Loader2, CheckCircle2 } from 'lucide-react';
+import { WizfoodLogo } from '@/components/wizfood-logo';
 
 export default function ResetPassword() {
   const search = useSearch();
@@ -74,8 +75,8 @@ export default function ResetPassword() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6">
-            <Activity size={32} />
+          <div className="mb-6">
+            <WizfoodLogo size="lg" />
           </div>
           <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nueva contraseña</p>

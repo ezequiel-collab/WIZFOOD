@@ -24,18 +24,29 @@ if (!fs.existsSync(logosDir)) {
 }
 
 function sanitizeSvg(raw: string): string {
-  const stripped = raw
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/on\w+\s*=\s*"[^"]*"/gi, '')
-    .replace(/on\w+\s*=\s*'[^']*'/gi, '')
-    .replace(/javascript\s*:/gi, '')
-    .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<embed[\s\S]*?\/?\s*>/gi, '')
-    .replace(/<object[\s\S]*?<\/object>/gi, '')
-    .replace(/xlink:href\s*=\s*"(?!#)[^"]*"/gi, '')
-    .replace(/href\s*=\s*"(?!#)[^"]*"/gi, '');
-  return stripped;
+  let s = raw;
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
+  s = s.replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '');
+  s = s.replace(/<iframe[\s\S]*?<\/iframe>/gi, '');
+  s = s.replace(/<embed[\s\S]*?\/?\s*>/gi, '');
+  s = s.replace(/<object[\s\S]*?<\/object>/gi, '');
+  s = s.replace(/<use[\s\S]*?\/?\s*>/gi, '');
+  s = s.replace(/<animate[\s\S]*?\/?\s*>/gi, '');
+  s = s.replace(/<animateTransform[\s\S]*?\/?\s*>/gi, '');
+  s = s.replace(/<set[\s\S]*?\/?\s*>/gi, '');
+  s = s.replace(/<handler[\s\S]*?<\/handler>/gi, '');
+  s = s.replace(/on\w+\s*=\s*"[^"]*"/gi, '');
+  s = s.replace(/on\w+\s*=\s*'[^']*'/gi, '');
+  s = s.replace(/on\w+\s*=\s*[^\s>]*/gi, '');
+  s = s.replace(/javascript\s*:/gi, '');
+  s = s.replace(/data\s*:\s*text\/html/gi, '');
+  s = s.replace(/data\s*:\s*image\/svg/gi, '');
+  s = s.replace(/xlink:href\s*=\s*"(?!#)[^"]*"/gi, '');
+  s = s.replace(/xlink:href\s*=\s*'(?!#)[^']*'/gi, '');
+  s = s.replace(/href\s*=\s*"(?!#)[^"]*"/gi, '');
+  s = s.replace(/href\s*=\s*'(?!#)[^']*'/gi, '');
+  s = s.replace(/<style[\s\S]*?<\/style>/gi, '');
+  return s;
 }
 
 const logoUpload = multer({
@@ -3914,6 +3925,72 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       res.json({ unverifiedAccessHours });
     } catch (err: any) {
       res.status(500).json({ message: "Error al actualizar configuración" });
+    }
+  });
+
+  app.get("/api/branding", async (_req, res) => {
+    try {
+      const logoUrl = await store.getConfigValue("wizfoodLogoUrl");
+      res.json({ logoUrl: logoUrl || null });
+    } catch {
+      res.json({ logoUrl: null });
+    }
+  });
+
+  app.get("/api/admin/branding", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const logoUrl = await store.getConfigValue("wizfoodLogoUrl");
+      const updatedAt = await store.getConfigValue("wizfoodLogoUpdatedAt");
+      res.json({ logoUrl: logoUrl || null, updatedAt: updatedAt || null });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener branding" });
+    }
+  });
+
+  app.put("/api/admin/branding", authMiddleware, requireRole("ADMIN"), (req: AuthRequest, res) => {
+    logoUpload.single('file')(req, res, async (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: 'El archivo excede el límite de 256 KB.' });
+        return res.status(400).json({ message: err.message || 'Error al subir logo.' });
+      }
+      if (!req.file) return res.status(400).json({ message: 'No se recibió ningún archivo.' });
+      try {
+        const raw = req.file.buffer.toString('utf-8');
+        if (!raw.includes('<svg')) return res.status(400).json({ message: 'Archivo SVG inválido.' });
+        const clean = sanitizeSvg(raw);
+        const safeName = `wizfood_logo_${Date.now()}.svg`;
+        const filePath = path.join(logosDir, safeName);
+        const oldUrl = await store.getConfigValue("wizfoodLogoUrl");
+        if (oldUrl) {
+          const oldPath = path.join(process.cwd(), 'public', oldUrl);
+          if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+        }
+        fs.writeFileSync(filePath, clean, 'utf-8');
+        const url = `/uploads/logos/${safeName}`;
+        await store.setConfigValue("wizfoodLogoUrl", url);
+        await store.setConfigValue("wizfoodLogoUpdatedAt", new Date().toISOString());
+        log(`Admin ${req.userId} updated global Wizfood logo`, "admin");
+        res.json({ logoUrl: url });
+      } catch (e: any) {
+        log(`Branding upload error: ${e.message}`, "admin");
+        res.status(500).json({ message: 'Error al procesar el logo.' });
+      }
+    });
+  });
+
+  app.post("/api/admin/branding/reset", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const oldUrl = await store.getConfigValue("wizfoodLogoUrl");
+      if (oldUrl) {
+        const oldPath = path.join(process.cwd(), 'public', oldUrl);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+      await store.setConfigValue("wizfoodLogoUrl", "");
+      await store.setConfigValue("wizfoodLogoUpdatedAt", new Date().toISOString());
+      log(`Admin ${req.userId} reset global Wizfood logo to default`, "admin");
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al restaurar logo" });
     }
   });
 

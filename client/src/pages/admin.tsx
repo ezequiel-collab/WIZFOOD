@@ -7,8 +7,9 @@ import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
-  AlertTriangle, UserCheck, Wrench
+  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw
 } from 'lucide-react';
+import { WizfoodLogo } from '@/components/wizfood-logo';
 
 type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config';
 
@@ -57,9 +58,7 @@ export default function AdminPanel() {
     <div className="min-h-screen bg-background text-foreground" data-testid="admin-panel">
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
-            W
-          </div>
+          <WizfoodLogo size="sm" />
           <span>Wizfood</span>
           <span className="text-[10px] bg-red-500/15 text-red-400 px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
         </div>
@@ -901,6 +900,143 @@ function AcceptancesTab() {
   );
 }
 
+function BrandingSection() {
+  const { toast } = useToast();
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiRequest('GET', '/api/admin/branding');
+        const data = await res.json();
+        setLogoUrl(data.logoUrl || null);
+        setUpdatedAt(data.updatedAt || null);
+      } catch {} finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith('.svg')) {
+      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite SVG.' });
+      return;
+    }
+    if (file.size > 256 * 1024) {
+      toast({ variant: 'destructive', title: 'Archivo muy grande', description: 'Máximo 256 KB.' });
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/admin/branding', {
+        method: 'PUT',
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        body: formData,
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message);
+      }
+      const data = await res.json();
+      setLogoUrl(data.logoUrl);
+      setUpdatedAt(new Date().toISOString());
+      const { invalidateBrandingCache } = await import('@/hooks/use-branding');
+      invalidateBrandingCache();
+      toast({ title: 'Logo global actualizado', description: 'El nuevo logo ya está visible en toda la app.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo subir.' });
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleReset = async () => {
+    setResetting(true);
+    try {
+      await apiRequest('POST', '/api/admin/branding/reset');
+      setLogoUrl(null);
+      setUpdatedAt(new Date().toISOString());
+      const { invalidateBrandingCache } = await import('@/hooks/use-branding');
+      invalidateBrandingCache();
+      toast({ title: 'Logo restaurado', description: 'Se restauró el logo por defecto.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo restaurar.' });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-xl p-5 space-y-4" data-testid="card-branding">
+      <div>
+        <h3 className="text-sm font-semibold flex items-center gap-2"><ImageIcon size={16} className="text-primary" /> Branding — Logo global</h3>
+        <p className="text-xs text-muted-foreground mt-1">
+          Logo principal de Wizfood. Se muestra en login, barra superior y todas las pantallas (excepto invitaciones con logo de nutricionista).
+        </p>
+      </div>
+
+      {loading ? (
+        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+      ) : (
+        <div className="flex items-center gap-4">
+          <div
+            className="w-16 h-16 rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-muted/50 overflow-hidden shrink-0"
+            data-testid="branding-logo-preview"
+          >
+            {logoUrl ? (
+              <img src={logoUrl} alt="Logo Wizfood" className="w-full h-full object-contain p-1" />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">W</div>
+            )}
+          </div>
+          <div className="flex flex-col gap-2 flex-1">
+            <label
+              className="flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 cursor-pointer transition-colors"
+              data-testid="button-upload-branding"
+            >
+              {uploading ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              {uploading ? 'Subiendo...' : logoUrl ? 'Cambiar logo' : 'Subir logo SVG'}
+              <input
+                type="file"
+                accept=".svg,image/svg+xml"
+                className="hidden"
+                onChange={handleUpload}
+                disabled={uploading}
+                data-testid="input-branding-file"
+              />
+            </label>
+            {logoUrl && (
+              <button
+                onClick={handleReset}
+                disabled={resetting}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border text-muted-foreground rounded-lg hover:text-foreground hover:border-foreground/30 transition-colors disabled:opacity-50"
+                data-testid="button-reset-branding"
+              >
+                {resetting ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                Restaurar logo por defecto
+              </button>
+            )}
+            {updatedAt && (
+              <p className="text-[10px] text-muted-foreground">
+                Actualizado {new Date(updatedAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ConfigTab() {
   const { toast } = useToast();
   const [hours, setHours] = useState<number>(24);
@@ -936,6 +1072,8 @@ function ConfigTab() {
   return (
     <div className="space-y-6">
       <h2 className="text-lg font-semibold" data-testid="text-config-title">Configuración global</h2>
+
+      <BrandingSection />
 
       <div className="bg-card border border-border rounded-xl p-5 space-y-4" data-testid="card-config-access-hours">
         <div>

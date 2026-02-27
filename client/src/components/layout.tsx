@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
 import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock, CalendarClock, UserPlus } from 'lucide-react';
+import { WizfoodLogo } from '@/components/wizfood-logo';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -103,9 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
-            W
-          </div>
+          <WizfoodLogo size="sm" />
           <span>Wizfood</span>
           {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
         </div>

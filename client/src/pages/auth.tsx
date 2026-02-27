@@ -4,7 +4,8 @@ import { useLocation, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Activity, Loader2, UserCheck, AlertTriangle } from 'lucide-react';
+import { Loader2, UserCheck, AlertTriangle } from 'lucide-react';
+import { WizfoodLogo } from '@/components/wizfood-logo';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -22,8 +23,8 @@ export default function AuthPage() {
   const inviteToken = params.get('invite');
 
   const [inviteInfo, setInviteInfo] = useState<{
-    valid: boolean; nutritionistName?: string; clientName?: string;
-    country?: string; reason?: string;
+    valid: boolean; nutritionistName?: string; nutritionistLogoUrl?: string;
+    clientName?: string; country?: string; reason?: string;
   } | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
 
@@ -68,8 +69,14 @@ export default function AuthPage() {
     <div className="min-h-screen flex items-center justify-center p-4 bg-background">
       <div className="w-full max-w-md space-y-8 animate-in fade-in zoom-in duration-500">
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-primary/20 text-primary rounded-2xl mx-auto flex items-center justify-center mb-6">
-            <Activity size={32} />
+          <div className="mb-6">
+            {inviteInfo?.valid && inviteInfo.nutritionistLogoUrl ? (
+              <div className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center overflow-hidden" data-testid="wizfood-logo-invite">
+                <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="w-full h-full object-contain" />
+              </div>
+            ) : (
+              <WizfoodLogo size="lg" />
+            )}
           </div>
           <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nutrición inteligente y adaptable</p>
