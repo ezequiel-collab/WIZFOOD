@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { eq, and, inArray, not, desc, gte, lte } from "drizzle-orm";
+import { eq, and, inArray, not, desc, gte, lte, ilike, or } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
@@ -74,6 +74,29 @@ export async function isValidCoach(coachId: string | null | undefined): Promise<
   if (!coachId) return false;
   const coach = await getUserById(coachId);
   return !!(coach && coach.role === "B2B");
+}
+
+export async function searchClients(query: string): Promise<User[]> {
+  const q = `%${query}%`;
+  return db.select().from(users)
+    .where(and(
+      eq(users.role, "B2C"),
+      or(ilike(users.email, q), ilike(users.name, q))
+    ))
+    .limit(50);
+}
+
+export async function revokeStaffVerification(userId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    staffVerified: false,
+    staffVerifiedAt: null,
+    staffVerifiedByUserId: null,
+  }).where(eq(users.id, userId)).returning();
+  return user;
+}
+
+export async function listVerifiedB2BUsers(): Promise<User[]> {
+  return db.select().from(users).where(and(eq(users.role, "B2B"), eq(users.adminVerified, true)));
 }
 
 export async function updateUser(id: string, data: { name?: string; email?: string; password?: string }): Promise<User | undefined> {

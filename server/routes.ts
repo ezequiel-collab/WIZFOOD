@@ -3489,6 +3489,97 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
     }
   });
 
+  app.get("/api/admin/clients/search", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const q = (req.query.q as string || "").trim();
+      let clients: any[];
+      if (q.length > 0) {
+        clients = await store.searchClients(q);
+      } else {
+        const allB2C = await store.searchClients("");
+        clients = allB2C;
+      }
+      const accessHours = await store.getUnverifiedAccessHours();
+      const now = new Date();
+      const result = await Promise.all(clients.map(async (c) => {
+        const deadline = c.createdAt ? new Date(c.createdAt.getTime() + accessHours * 3600000) : null;
+        const hoursRemaining = deadline ? Math.max(0, (deadline.getTime() - now.getTime()) / 3600000) : null;
+        let coachName: string | null = null;
+        if (c.coachId) {
+          const coach = await store.getUserById(c.coachId);
+          coachName = coach ? coach.name : null;
+        }
+        return {
+          id: c.id, email: c.email, name: c.name, role: c.role,
+          staffVerified: c.staffVerified,
+          coachId: c.coachId,
+          coachName,
+          createdAt: c.createdAt,
+          hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null,
+          expired: hoursRemaining !== null && hoursRemaining <= 0 && !c.staffVerified,
+        };
+      }));
+      res.json(result);
+    } catch (err: any) {
+      log(`Admin search clients error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al buscar clientes" });
+    }
+  });
+
+  app.get("/api/admin/b2b-list", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const list = await store.listVerifiedB2BUsers();
+      res.json(list.map(u => ({ id: u.id, name: u.name, email: u.email })));
+    } catch (err: any) {
+      log(`Admin list B2B error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error" });
+    }
+  });
+
+  app.patch("/api/admin/clients/:id/assign", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { coachId } = req.body;
+      const client = await store.getUserById(req.params.id);
+      if (!client || client.role !== "B2C") return res.status(404).json({ message: "Cliente no encontrado" });
+      if (coachId) {
+        const coach = await store.getUserById(coachId);
+        if (!coach || coach.role !== "B2B") return res.status(400).json({ message: "Nutricionista no válido" });
+      }
+      const updated = await store.reassignClient(client.id, coachId || null as any);
+      log(`Admin assigned client ${client.email} to coach ${coachId || 'none'}`, "admin");
+      res.json(updated);
+    } catch (err: any) {
+      log(`Admin assign client error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al asignar nutricionista" });
+    }
+  });
+
+  app.post("/api/admin/clients/:id/verify", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const client = await store.getUserById(req.params.id);
+      if (!client || client.role !== "B2C") return res.status(404).json({ message: "Cliente no encontrado" });
+      const updated = await store.verifyUser(client.id, req.userId!);
+      log(`Admin verified client ${client.email}`, "admin");
+      res.json(updated);
+    } catch (err: any) {
+      log(`Admin verify client error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al verificar cliente" });
+    }
+  });
+
+  app.post("/api/admin/clients/:id/revoke", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const client = await store.getUserById(req.params.id);
+      if (!client || client.role !== "B2C") return res.status(404).json({ message: "Cliente no encontrado" });
+      const updated = await store.revokeStaffVerification(client.id);
+      log(`Admin revoked verification for client ${client.email}`, "admin");
+      res.json(updated);
+    } catch (err: any) {
+      log(`Admin revoke client error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al revocar verificación" });
+    }
+  });
+
   app.post("/api/admin/users/:id/reset-password", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
     try {
       const { password } = req.body;

@@ -6,10 +6,11 @@ import { Redirect } from 'wouter';
 import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
-  ShieldCheck, ShieldX, Clock, KeyRound
+  ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
+  AlertTriangle, UserCheck
 } from 'lucide-react';
 
-type Tab = 'nutritionists' | 'reviews' | 'config';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'config';
 
 interface Nutritionist {
   id: string;
@@ -46,6 +47,7 @@ export default function AdminPanel() {
 
   const tabs: { key: Tab; label: string; icon: any }[] = [
     { key: 'nutritionists', label: 'Nutricionistas', icon: Users },
+    { key: 'clients', label: 'Clientes', icon: UserCheck },
     { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
     { key: 'config', label: 'Config', icon: Settings },
   ];
@@ -93,9 +95,304 @@ export default function AdminPanel() {
 
       <main className="p-4 sm:p-6 max-w-3xl mx-auto">
         {tab === 'nutritionists' && <NutritionistsTab />}
+        {tab === 'clients' && <ClientsTab />}
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'config' && <ConfigTab />}
       </main>
+    </div>
+  );
+}
+
+interface AdminClient {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  staffVerified: boolean;
+  coachId: string | null;
+  coachName: string | null;
+  createdAt: string | null;
+  hoursRemaining: number | null;
+  expired: boolean;
+}
+
+interface B2BOption {
+  id: string;
+  name: string;
+  email: string;
+}
+
+function ClientsTab() {
+  const { toast } = useToast();
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [clients, setClients] = useState<AdminClient[]>([]);
+  const [b2bList, setB2bList] = useState<B2BOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [selectedCoachId, setSelectedCoachId] = useState<string>('');
+  const [resetId, setResetId] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const fetchClients = async () => {
+    try {
+      setLoading(true);
+      const url = debouncedQuery
+        ? `/api/admin/clients/search?q=${encodeURIComponent(debouncedQuery)}`
+        : '/api/admin/clients/search';
+      const res = await apiRequest('GET', url);
+      setClients(await res.json());
+    } catch {
+      toast({ title: 'Error', description: 'No se pudieron cargar los clientes', variant: 'destructive' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchB2BList = async () => {
+    try {
+      const res = await apiRequest('GET', '/api/admin/b2b-list');
+      setB2bList(await res.json());
+    } catch {}
+  };
+
+  useEffect(() => { fetchClients(); }, [debouncedQuery]);
+  useEffect(() => { fetchB2BList(); }, []);
+
+  const handleVerify = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/clients/${id}/verify`);
+      toast({ title: 'Verificado', description: 'Cliente verificado correctamente.' });
+      fetchClients();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo verificar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleRevoke = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/clients/${id}/revoke`);
+      toast({ title: 'Revocado', description: 'Verificación revocada.' });
+      fetchClients();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo revocar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleAssign = async (clientId: string) => {
+    if (!selectedCoachId) return;
+    setActionLoading(clientId);
+    try {
+      await apiRequest('PATCH', `/api/admin/clients/${clientId}/assign`, { coachId: selectedCoachId });
+      toast({ title: 'Asignado', description: 'Nutricionista asignado correctamente.' });
+      setAssigningId(null);
+      setSelectedCoachId('');
+      fetchClients();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo asignar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleResetPassword = async (id: string) => {
+    if (!newPassword || newPassword.length < 6) {
+      toast({ title: 'Error', description: 'Mínimo 6 caracteres', variant: 'destructive' });
+      return;
+    }
+    setResetting(true);
+    try {
+      await apiRequest('POST', `/api/admin/users/${id}/reset-password`, { password: newPassword });
+      const client = clients.find(c => c.id === id);
+      toast({ title: 'Contraseña reseteada', description: `Nueva contraseña asignada a ${client?.email}` });
+      setResetId(null);
+      setNewPassword('');
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo resetear', variant: 'destructive' });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold" data-testid="text-clients-title">Clientes B2C</h2>
+      </div>
+
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <input
+          type="text"
+          placeholder="Buscar por email o nombre..."
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          className="w-full pl-10 pr-4 py-3 bg-card border border-border rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+          data-testid="input-search-clients"
+        />
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-12">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : clients.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground text-sm" data-testid="text-no-clients">
+          {debouncedQuery ? `Sin resultados para "${debouncedQuery}"` : 'No hay clientes B2C registrados'}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">{clients.length} cliente{clients.length !== 1 ? 's' : ''}</p>
+          {clients.map(c => (
+            <div key={c.id} className="bg-card border border-border rounded-xl p-4 space-y-3" data-testid={`card-client-${c.id}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${
+                    c.staffVerified ? 'bg-primary/10 text-primary' : c.expired ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-500'
+                  }`}>
+                    {c.name?.charAt(0).toUpperCase() || '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate" data-testid={`text-client-name-${c.id}`}>{c.name || '—'}</p>
+                    <p className="text-xs text-muted-foreground truncate" data-testid={`text-client-email-${c.id}`}>{c.email}</p>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
+                      {c.staffVerified ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium" data-testid={`badge-verified-${c.id}`}>
+                          <ShieldCheck size={10} /> Verificado
+                        </span>
+                      ) : (
+                        <span className={`inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium ${
+                          c.expired ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400'
+                        }`} data-testid={`badge-pending-${c.id}`}>
+                          {c.expired ? <><AlertTriangle size={10} /> Expirado</> : <><Clock size={10} /> Pendiente</>}
+                        </span>
+                      )}
+                      {c.coachName ? (
+                        <span className="text-[10px] text-muted-foreground" data-testid={`text-coach-${c.id}`}>
+                          Nutri: {c.coachName}
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-amber-400" data-testid={`text-no-coach-${c.id}`}>
+                          Sin asignar
+                        </span>
+                      )}
+                      {c.createdAt && (
+                        <span className="text-[10px] text-muted-foreground/60 flex items-center gap-0.5">
+                          <Clock size={9} /> {new Date(c.createdAt).toLocaleDateString('es')}
+                        </span>
+                      )}
+                      {!c.staffVerified && c.hoursRemaining !== null && (
+                        <span className={`text-[10px] ${c.expired ? 'text-red-400' : c.hoursRemaining < 12 ? 'text-amber-400' : 'text-muted-foreground'}`}>
+                          {c.expired ? 'Plazo vencido' : `${Math.floor(c.hoursRemaining)}h ${Math.round((c.hoursRemaining % 1) * 60)}m restantes`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={() => { setResetId(resetId === c.id ? null : c.id); setAssigningId(null); }}
+                    className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
+                    title="Resetear contraseña"
+                    data-testid={`button-client-reset-toggle-${c.id}`}
+                  >
+                    <KeyRound size={13} />
+                  </button>
+                  <button
+                    onClick={() => { setAssigningId(assigningId === c.id ? null : c.id); setResetId(null); }}
+                    className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
+                    title="Asignar nutricionista"
+                    data-testid={`button-client-assign-toggle-${c.id}`}
+                  >
+                    <UserPlus size={13} />
+                  </button>
+                  {c.staffVerified ? (
+                    <button
+                      onClick={() => handleRevoke(c.id)}
+                      disabled={actionLoading === c.id}
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 transition-colors disabled:opacity-50"
+                      data-testid={`button-revoke-${c.id}`}
+                    >
+                      {actionLoading === c.id ? <Loader2 size={11} className="animate-spin" /> : <ShieldX size={11} />}
+                      Revocar
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => handleVerify(c.id)}
+                      disabled={actionLoading === c.id}
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                      data-testid={`button-verify-${c.id}`}
+                    >
+                      {actionLoading === c.id ? <Loader2 size={11} className="animate-spin" /> : <ShieldCheck size={11} />}
+                      Validar
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {assigningId === c.id && (
+                <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`assign-form-${c.id}`}>
+                  <select
+                    value={selectedCoachId}
+                    onChange={e => setSelectedCoachId(e.target.value)}
+                    className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    data-testid={`select-coach-${c.id}`}
+                  >
+                    <option value="">Seleccionar nutricionista...</option>
+                    {b2bList.map(b => (
+                      <option key={b.id} value={b.id}>{b.name} ({b.email})</option>
+                    ))}
+                  </select>
+                  <button
+                    onClick={() => handleAssign(c.id)}
+                    disabled={!selectedCoachId || actionLoading === c.id}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    data-testid={`button-assign-${c.id}`}
+                  >
+                    {actionLoading === c.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                    Asignar
+                  </button>
+                </div>
+              )}
+
+              {resetId === c.id && (
+                <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-client-${c.id}`}>
+                  <input
+                    type="text"
+                    placeholder="Nueva contraseña (mín. 6)"
+                    value={newPassword}
+                    onChange={e => setNewPassword(e.target.value)}
+                    className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                    data-testid={`input-client-reset-pwd-${c.id}`}
+                  />
+                  <button
+                    onClick={() => handleResetPassword(c.id)}
+                    disabled={resetting}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50"
+                    data-testid={`button-client-reset-pwd-${c.id}`}
+                  >
+                    {resetting ? <Loader2 size={12} className="animate-spin" /> : <KeyRound size={12} />}
+                    Resetear
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
