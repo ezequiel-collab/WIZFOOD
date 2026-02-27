@@ -366,7 +366,7 @@ export default function Profile() {
                 id="noMenstruo"
                 checked={formData.noMenstruo}
                 onCheckedChange={(checked) => setFormData({ ...formData, noMenstruo: !!checked })}
-                className="border-white/20 data-[state=checked]:bg-pink-500 data-[state=checked]:border-pink-500"
+                className=""
                 data-testid="checkbox-no-menstruo"
               />
               <Label htmlFor="noMenstruo" className="font-normal cursor-pointer text-sm">No menstrúo</Label>
@@ -565,7 +565,7 @@ export default function Profile() {
                       setFormData(prev => ({ ...prev, conditions: [] }));
                     }
                   }}
-                  className="border-white/20 data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                  className=""
                   data-testid="checkbox-no-pathology"
                 />
                 <Label htmlFor="no-pathology" className="font-normal cursor-pointer text-sm text-primary">
@@ -579,7 +579,7 @@ export default function Profile() {
                     id={condition.id} 
                     checked={formData.conditions.includes(condition.id)}
                     onCheckedChange={() => toggleCondition(condition.id)}
-                    className="border-white/20 data-[state=checked]:bg-secondary"
+                    className=""
                     data-testid={`checkbox-condition-${condition.id}`}
                   />
                   <Label htmlFor={condition.id} className="font-normal cursor-pointer text-sm">
@@ -610,7 +610,7 @@ export default function Profile() {
                       type="checkbox"
                       checked={(formData as any)[pref.key] || false}
                       onChange={e => setFormData(f => ({ ...f, [pref.key]: e.target.checked }))}
-                      className="w-4 h-4 rounded border-white/20 bg-muted/50 accent-lime-400"
+                      className="w-5 h-5 rounded border-2 border-zinc-500 bg-transparent accent-zinc-300 checked:accent-zinc-200"
                     />
                     <span className="text-sm">{pref.label}</span>
                   </label>

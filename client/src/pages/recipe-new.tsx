@@ -730,7 +730,7 @@ export default function RecipeNew() {
                 id="data-complete-new"
                 checked={dataComplete}
                 disabled
-                className="border-white/20 data-[state=checked]:bg-green-600 data-[state=checked]:border-green-600"
+                className=""
                 data-testid="checkbox-data-complete"
               />
               <Label htmlFor="data-complete-new" className="font-normal text-sm text-muted-foreground">
@@ -776,7 +776,7 @@ export default function RecipeNew() {
                       id={`fg-${group.id}`} 
                       checked={formData.foodGroupIds.includes(group.id)}
                       onCheckedChange={() => toggleArrayItem('foodGroupIds', group.id)}
-                      className="border-white/20 data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=checked]:border-primary"
+                      className=""
                     />
                     <Label htmlFor={`fg-${group.id}`} className="font-normal cursor-pointer text-sm">
                       {group.name}
@@ -799,7 +799,7 @@ export default function RecipeNew() {
                         ...prev,
                         tags: { ...prev.tags, [key]: !!checked },
                       }))}
-                      className="border-white/20 data-[state=checked]:bg-orange-500 data-[state=checked]:text-white data-[state=checked]:border-orange-500"
+                      className=""
                       data-testid={`checkbox-tag-${key}`}
                     />
                     <Label htmlFor={`tag-${key}`} className="font-normal cursor-pointer text-sm">
@@ -815,7 +815,7 @@ export default function RecipeNew() {
                       id={`c-${condition.id}`} 
                       checked={formData.contraindicatedConditionIds.includes(condition.id)}
                       onCheckedChange={() => toggleArrayItem('contraindicatedConditionIds', condition.id)}
-                      className="border-white/20 data-[state=checked]:bg-destructive data-[state=checked]:text-destructive-foreground data-[state=checked]:border-destructive"
+                      className=""
                     />
                     <Label htmlFor={`c-${condition.id}`} className="font-normal cursor-pointer text-sm text-destructive-foreground">
                       No apta para {condition.name}
@@ -838,7 +838,7 @@ export default function RecipeNew() {
                         ...prev,
                         pathologyChecks: { ...prev.pathologyChecks, [key]: !!checked },
                       }))}
-                      className="border-white/20 data-[state=checked]:bg-orange-500 data-[state=checked]:text-white data-[state=checked]:border-orange-500"
+                      className=""
                       data-testid={`checkbox-pathology-${key}`}
                     />
                     <Label htmlFor={`pc-${key}`} className="font-normal cursor-pointer text-sm">
