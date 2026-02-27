@@ -931,6 +931,44 @@ export async function getReviewTaskByPlanId(planId: string): Promise<ReviewTask 
   return task;
 }
 
+export async function deactivateOtherPlans(userId: string, excludePlanId: string): Promise<number> {
+  const activePlans = await db.select().from(plans).where(
+    and(
+      eq(plans.userId, userId),
+      not(eq(plans.id, excludePlanId)),
+      inArray(plans.status, ["APPROVED", "PUBLISHED"]),
+    )
+  );
+  if (activePlans.length === 0) return 0;
+  const ids = activePlans.map(p => p.id);
+  await db.update(plans).set({ status: "DRAFT" }).where(inArray(plans.id, ids));
+  return ids.length;
+}
+
+export async function repairMultipleActivePlans(): Promise<{ usersFixed: number; plansDeactivated: number }> {
+  const allPlans = await db.select().from(plans).where(
+    inArray(plans.status, ["APPROVED", "PUBLISHED"])
+  );
+  const byUser = new Map<string, typeof allPlans>();
+  for (const p of allPlans) {
+    const arr = byUser.get(p.userId) || [];
+    arr.push(p);
+    byUser.set(p.userId, arr);
+  }
+  let usersFixed = 0;
+  let plansDeactivated = 0;
+  for (const [userId, userPlans] of byUser) {
+    if (userPlans.length <= 1) continue;
+    const sorted = userPlans.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+    const keep = sorted[0];
+    const toDeactivate = sorted.slice(1).map(p => p.id);
+    await db.update(plans).set({ status: "DRAFT" }).where(inArray(plans.id, toDeactivate));
+    usersFixed++;
+    plansDeactivated += toDeactivate.length;
+  }
+  return { usersFixed, plansDeactivated };
+}
+
 export async function updatePlanStatus(planId: string, status: string, reviewerUserId?: string, reviewNotes?: string): Promise<Plan | undefined> {
   const updateData: any = { status };
   if (status === "PENDING_REVIEW") updateData.submittedAt = new Date();
@@ -940,6 +978,12 @@ export async function updatePlanStatus(planId: string, status: string, reviewerU
     if (reviewNotes !== undefined) updateData.reviewNotes = reviewNotes;
   }
   const [plan] = await db.update(plans).set(updateData).where(eq(plans.id, planId)).returning();
+  if (plan && (status === "APPROVED" || status === "PUBLISHED")) {
+    const deactivated = await deactivateOtherPlans(plan.userId, plan.id);
+    if (deactivated > 0) {
+      console.log(`[plans] Deactivated ${deactivated} previous plan(s) for user ${plan.userId}`);
+    }
+  }
   return plan;
 }
 

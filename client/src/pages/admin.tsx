@@ -7,7 +7,7 @@ import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
-  AlertTriangle, UserCheck
+  AlertTriangle, UserCheck, Wrench
 } from 'lucide-react';
 
 type Tab = 'nutritionists' | 'clients' | 'reviews' | 'config';
@@ -857,6 +857,49 @@ function ConfigTab() {
           </>
         )}
       </div>
+
+      <div className="bg-card border border-border rounded-xl p-5 space-y-4" data-testid="card-repair-plans">
+        <div>
+          <h3 className="text-sm font-semibold">Reparar planes duplicados</h3>
+          <p className="text-xs text-muted-foreground mt-1">
+            Corrige usuarios con más de 1 plan activo. Deja solo el más reciente como APPROVED y pasa el resto a DRAFT.
+          </p>
+        </div>
+        <RepairPlansButton />
+      </div>
     </div>
+  );
+}
+
+function RepairPlansButton() {
+  const { toast } = useToast();
+  const [running, setRunning] = useState(false);
+
+  const run = async () => {
+    setRunning(true);
+    try {
+      const res = await apiRequest('POST', '/api/admin/repair-plans');
+      const data = await res.json();
+      toast({
+        title: 'Reparación completada',
+        description: `${data.usersFixed} usuario(s) corregidos, ${data.plansDeactivated} plan(es) desactivados.`,
+      });
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo ejecutar la reparación', variant: 'destructive' });
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <button
+      onClick={run}
+      disabled={running}
+      className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg hover:bg-amber-500/30 transition-colors disabled:opacity-50"
+      data-testid="button-repair-plans"
+    >
+      {running ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
+      Ejecutar reparación
+    </button>
   );
 }

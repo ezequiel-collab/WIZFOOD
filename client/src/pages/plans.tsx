@@ -335,10 +335,13 @@ export default function PlansPage() {
             No tienes planes aún. ¡Genera el primero!
           </div>
         ) : (
-          plans.map(plan => {
+          (() => {
+            const activePlanId = plans.find(p => p.status === 'APPROVED' || p.status === 'PUBLISHED')?.id;
+            return plans.map(plan => {
             const badge = getPlanStatusBadge(plan.status);
             const isPending = plan.status === 'PENDING_REVIEW';
             const isRejected = plan.status === 'REJECTED';
+            const isActive = plan.id === activePlanId;
 
             if (isPending) {
               return (
@@ -373,14 +376,21 @@ export default function PlansPage() {
             return (
               <Card
                 key={plan.id}
-                className={`bg-card border border-border hover-elevate cursor-pointer group ${isRejected ? 'border-destructive/20' : ''}`}
+                className={`bg-card border hover-elevate cursor-pointer group ${isActive ? 'border-primary/40' : isRejected ? 'border-destructive/20' : 'border-border'}`}
                 onClick={() => !isPending && setLocation(`/plans/${plan.id}`)}
                 data-testid={`card-plan-${plan.id}`}
               >
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-semibold text-lg group-hover:text-primary transition-colors">{plan.name}</h3>
-                    <div className={`px-3 py-1 rounded-full text-xs font-semibold ${badge.className}`} data-testid={`badge-status-${plan.id}`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h3 className="font-semibold text-lg group-hover:text-primary transition-colors truncate">{plan.name}</h3>
+                      {isActive && (
+                        <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/30" data-testid={`badge-active-${plan.id}`}>
+                          Activo
+                        </span>
+                      )}
+                    </div>
+                    <div className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${badge.className}`} data-testid={`badge-status-${plan.id}`}>
                       {badge.label}
                     </div>
                   </div>
@@ -393,7 +403,8 @@ export default function PlansPage() {
                 </CardContent>
               </Card>
             );
-          })
+          });
+          })()
         )}
       </div>
     </div>

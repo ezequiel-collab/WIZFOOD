@@ -1369,11 +1369,17 @@ export async function registerRoutes(
         unit: string; recipes: string[]; foodGroup: string;
       }>();
 
+      const isDev = process.env.NODE_ENV === 'development';
+      const debugLog: any[] = [];
+
       const daysSet = new Set<number>();
       for (const meal of meals) {
         if (meal.day) daysSet.add(meal.day);
         const recipe = recipeMap.get(meal.recipeId);
-        if (!recipe) continue;
+        if (!recipe) {
+          if (isDev) debugLog.push({ meal: `day${meal.day}:${meal.type}`, recipeId: meal.recipeId, issue: 'recipe_not_found' });
+          continue;
+        }
 
         const ingredients = (recipe as any).ingredients as any[] | undefined;
         if (!ingredients || ingredients.length === 0) {
@@ -1491,6 +1497,7 @@ export async function registerRoutes(
           lastUpdatedAt: new Date().toISOString(),
         },
         weeklyReminderDue: planAge >= 7,
+        ...(isDev ? { _debug: { mealsCount: meals.length, recipesResolved: meals.filter(m => recipeMap.has(m.recipeId)).length, ingredientsAggregated: allItems.length, issues: debugLog } } : {}),
       });
     } catch (err: any) {
       log(`Shopping list (auto) error: ${err.message}`, "plans");
@@ -3701,6 +3708,17 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       res.json({ unverifiedAccessHours });
     } catch (err: any) {
       res.status(500).json({ message: "Error al actualizar configuración" });
+    }
+  });
+
+  app.post("/api/admin/repair-plans", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const result = await store.repairMultipleActivePlans();
+      log(`Admin repair: ${result.usersFixed} user(s) fixed, ${result.plansDeactivated} plan(s) deactivated`, "admin");
+      res.json(result);
+    } catch (err: any) {
+      log(`Admin repair error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al reparar planes" });
     }
   });
 
