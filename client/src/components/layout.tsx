@@ -15,6 +15,29 @@ function formatRemaining(ms: number): string {
   return `${hours}h ${minutes}m`;
 }
 
+function NutritionistLogo({ url, name }: { url: string; name?: string | null }) {
+  const [error, setError] = useState(false);
+
+  if (error) {
+    return (
+      <>
+        <WizfoodLogo size="sm" />
+        <span>Wizfood</span>
+      </>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt={name || 'Nutricionista'}
+      className="h-8 max-w-[140px] object-contain rounded-lg"
+      onError={() => setError(true)}
+      data-testid="img-nutritionist-logo"
+    />
+  );
+}
+
 const B2B_MORE_ITEMS = [
   { icon: CalendarClock, label: 'Agenda', href: '/b2b/agenda' },
   { icon: UserPlus, label: 'Invitaciones', href: '/b2b/invitations' },
@@ -104,9 +127,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
-          <WizfoodLogo size="sm" overrideLogoUrl={user.role === 'B2C' ? user.nutritionistLogoUrl : undefined} />
-          <span>Wizfood</span>
-          {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
+          {user.role === 'B2C' && user.nutritionistLogoUrl ? (
+            <NutritionistLogo url={user.nutritionistLogoUrl} name={user.nutritionistName} />
+          ) : (
+            <>
+              <WizfoodLogo size="sm" />
+              <span>Wizfood</span>
+              {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
+            </>
+          )}
         </div>
         <div className="relative">
           <button
