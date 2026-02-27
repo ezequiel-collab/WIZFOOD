@@ -31,7 +31,7 @@ function NutritionistLogo({ url, name }: { url: string; name?: string | null }) 
     <img
       src={url}
       alt={name || 'Nutricionista'}
-      className="h-8 max-w-[140px] object-contain rounded-lg"
+      className="h-10 max-w-[160px] object-contain rounded-lg"
       onError={() => setError(true)}
       data-testid="img-nutritionist-logo"
     />
@@ -97,6 +97,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   if (user.role === 'ADMIN') return <>{children}</>;
 
   const isB2B = user.role === 'B2B';
+  const hasNutritionistLogo = user.role === 'B2C' && !!user.nutritionistLogoUrl;
 
   const navItems = isB2B ? [
     { icon: Home, label: 'Panel', href: '/' },
@@ -125,18 +126,21 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
         </div>
       )}
-      <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
-        <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
-          {user.role === 'B2C' && user.nutritionistLogoUrl ? (
-            <NutritionistLogo url={user.nutritionistLogoUrl} name={user.nutritionistName} />
-          ) : (
-            <>
-              <WizfoodLogo size="sm" />
-              <span>Wizfood</span>
-              {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
-            </>
-          )}
-        </div>
+      <header className={`sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-3 ${hasNutritionistLogo ? 'grid grid-cols-[40px_1fr_40px] items-center' : 'flex justify-between items-center'}`}>
+        {hasNutritionistLogo ? (
+          <>
+            <div />
+            <div className="flex justify-center">
+              <NutritionistLogo url={user.nutritionistLogoUrl!} name={user.nutritionistName} />
+            </div>
+          </>
+        ) : (
+          <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
+            <WizfoodLogo size="sm" />
+            <span>Wizfood</span>
+            {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
+          </div>
+        )}
         <div className="relative">
           <button
             onClick={() => setShowMenu(!showMenu)}
