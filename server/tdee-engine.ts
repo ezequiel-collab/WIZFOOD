@@ -135,6 +135,65 @@ export function calculateTargets(input: TargetInputs): TargetResult {
   };
 }
 
+export interface MealSlotTargets {
+  type: string;
+  prescribedKcal: number;
+  prescribedProteinG: number;
+  prescribedCarbsG: number;
+  prescribedFatG: number;
+}
+
+const DEFAULT_DISTRIBUTIONS: Record<number, Record<string, number>> = {
+  3: { Desayuno: 0.30, Almuerzo: 0.40, Cena: 0.30 },
+  4: { Desayuno: 0.25, Almuerzo: 0.35, Merienda: 0.15, Cena: 0.25 },
+  5: { Desayuno: 0.20, Almuerzo: 0.30, Merienda: 0.10, "Merienda 2": 0.10, Cena: 0.30 },
+};
+
+export function distributeMealTargets(
+  targets: TargetResult,
+  mealsPerDay: number,
+  customDistribution?: Record<string, number>
+): MealSlotTargets[] {
+  const dist = customDistribution ?? DEFAULT_DISTRIBUTIONS[mealsPerDay];
+
+  if (!dist) {
+    const pct = 1 / mealsPerDay;
+    const slots: MealSlotTargets[] = [];
+    const slotNames = ["Desayuno", "Almuerzo", "Cena", "Merienda", "Merienda 2", "Merienda 3"];
+    let kcalUsed = 0, pUsed = 0, cUsed = 0, fUsed = 0;
+    for (let i = 0; i < mealsPerDay; i++) {
+      const isLast = i === mealsPerDay - 1;
+      const kcal = isLast ? targets.targetKcal - kcalUsed : Math.round(targets.targetKcal * pct);
+      const p = isLast ? targets.proteinG - pUsed : Math.round(targets.proteinG * pct);
+      const c = isLast ? targets.carbsG - cUsed : Math.round(targets.carbsG * pct);
+      const f = isLast ? targets.fatG - fUsed : Math.round(targets.fatG * pct);
+      kcalUsed += kcal; pUsed += p; cUsed += c; fUsed += f;
+      slots.push({
+        type: slotNames[i] || `Comida ${i + 1}`,
+        prescribedKcal: kcal, prescribedProteinG: p, prescribedCarbsG: c, prescribedFatG: f,
+      });
+    }
+    return slots;
+  }
+
+  const entries = Object.entries(dist);
+  const slots: MealSlotTargets[] = [];
+  let kcalUsed = 0, pUsed = 0, cUsed = 0, fUsed = 0;
+
+  for (let i = 0; i < entries.length; i++) {
+    const [type, pct] = entries[i];
+    const isLast = i === entries.length - 1;
+    const kcal = isLast ? targets.targetKcal - kcalUsed : Math.round(targets.targetKcal * pct);
+    const p = isLast ? targets.proteinG - pUsed : Math.round(targets.proteinG * pct);
+    const c = isLast ? targets.carbsG - cUsed : Math.round(targets.carbsG * pct);
+    const f = isLast ? targets.fatG - fUsed : Math.round(targets.fatG * pct);
+    kcalUsed += kcal; pUsed += p; cUsed += c; fUsed += f;
+    slots.push({ type, prescribedKcal: kcal, prescribedProteinG: p, prescribedCarbsG: c, prescribedFatG: f });
+  }
+
+  return slots;
+}
+
 export function profileToTargetInputs(profile: any): TargetInputs | null {
   const w = Number(profile?.weight);
   if (!w || w <= 0) return null;

@@ -694,6 +694,20 @@ export default function TodayPage() {
                         {meal.recipe && (
                           <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground mt-0.5">
                             {(() => {
+                              const hasPrescribedMacros = meal.prescribedKcal != null;
+                              if (hasPrescribedMacros) {
+                                return (
+                                  <>
+                                    <span>{meal.prescribedKcal} kcal</span>
+                                    <span>P:{meal.prescribedProteinG}g</span>
+                                    <span>C:{meal.prescribedCarbsG}g</span>
+                                    <span>G:{meal.prescribedFatG}g</span>
+                                    {meal.prescribedGrams && (
+                                      <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
+                                    )}
+                                  </>
+                                );
+                              }
                               const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
                               const scaled = scaleNutrition(meal.recipe, g);
                               return (
@@ -705,14 +719,14 @@ export default function TodayPage() {
                                   {meal.prescribedGrams && (
                                     <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
                                   )}
-                                  {meal.recipe.ingredients && meal.recipe.ingredients.length > 0 && (
-                                    <span className="text-muted-foreground" data-testid={`text-today-ingredient-count-${idx}`}>
-                                      · {meal.recipe.ingredients.length} ingr.
-                                    </span>
-                                  )}
                                 </>
                               );
                             })()}
+                            {meal.recipe.ingredients && meal.recipe.ingredients.length > 0 && (
+                              <span className="text-muted-foreground" data-testid={`text-today-ingredient-count-${idx}`}>
+                                · {meal.recipe.ingredients.length} ingr.
+                              </span>
+                            )}
                           </div>
                         )}
                         {isCompleted && meal.tracking?.gramsConsumed && meal.prescribedGrams && (

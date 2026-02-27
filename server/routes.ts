@@ -11,7 +11,7 @@ import { parseCsvBatch } from "./csv-import";
 import { isValidCountryCode } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { openai } from "./replit_integrations/image/client";
-import { calculateTargets, profileToTargetInputs, type TargetResult } from "./tdee-engine";
+import { calculateTargets, profileToTargetInputs, distributeMealTargets, type TargetResult, type MealSlotTargets } from "./tdee-engine";
 
 const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
 if (!fs.existsSync(uploadsDir)) {
@@ -752,19 +752,20 @@ export async function registerRoutes(
     const targets = computeTargetsForProfile(profile, warnings);
     const dailyCalories = targets?.targetKcal ?? 0;
 
-    const mealsPerDay = 4;
-    const mealTypes = ["Desayuno", "Almuerzo", "Cena", "Merienda"];
-    const targetCalPerMeal = dailyCalories > 0 ? Math.round(dailyCalories / mealsPerDay) : 0;
+    const profileMealsPerDay = Number(profile.mealsPerDay) || 4;
+    const mealSlots = targets
+      ? distributeMealTargets(targets, profileMealsPerDay)
+      : null;
 
     const batch = selectBatchRecipes(allRecipes, macroType, warnings);
     if (!batch) {
       return { error: null, plan: null, warnings };
     }
 
-    const computePrescribed = (recipe: any) => {
+    const computePrescribedGrams = (recipe: any, slotKcal: number) => {
       const servBase = recipe.servingGrams || 100;
-      if (targetCalPerMeal > 0 && recipe.calories > 0) {
-        return Math.max(50, Math.min(Math.round((targetCalPerMeal / recipe.calories) * servBase), 800));
+      if (slotKcal > 0 && recipe.calories > 0) {
+        return Math.max(50, Math.min(Math.round((slotKcal / recipe.calories) * servBase), 800));
       }
       return servBase;
     };
@@ -773,7 +774,18 @@ export async function registerRoutes(
     const uniqueIds = new Set(batchRecipeIds);
     warnings.push(`Batch: ${uniqueIds.size} recetas únicas seleccionadas (1 desayuno, 1 merienda, 3 almuerzos, 3 cenas).`);
 
-    const meals: { day: number; type: string; recipeId: string; prescribedGrams: number }[] = [];
+    const slotRecipeMap: Record<string, any> = {};
+    if (mealSlots) {
+      for (const slot of mealSlots) {
+        const t = slot.type;
+        if (t === "Desayuno") slotRecipeMap[t] = batch.desayuno;
+        else if (t === "Merienda" || t === "Merienda 2") slotRecipeMap[t] = batch.merienda;
+        else if (t === "Almuerzo") slotRecipeMap[t] = null;
+        else if (t === "Cena") slotRecipeMap[t] = null;
+      }
+    }
+
+    const meals: import("@shared/schema").PlanMealData[] = [];
 
     for (let day = 1; day <= 7; day++) {
       if (Date.now() - startTime > MAX_TIME_MS) {
@@ -781,15 +793,39 @@ export async function registerRoutes(
         break;
       }
 
-      meals.push({ day, type: 'Desayuno', recipeId: batch.desayuno.id, prescribedGrams: computePrescribed(batch.desayuno) });
-
-      const almuerzo = batch.almuerzos[(day - 1) % batch.almuerzos.length];
-      meals.push({ day, type: 'Almuerzo', recipeId: almuerzo.id, prescribedGrams: computePrescribed(almuerzo) });
-
-      const cena = batch.cenas[(day - 1) % batch.cenas.length];
-      meals.push({ day, type: 'Cena', recipeId: cena.id, prescribedGrams: computePrescribed(cena) });
-
-      meals.push({ day, type: 'Merienda', recipeId: batch.merienda.id, prescribedGrams: computePrescribed(batch.merienda) });
+      if (mealSlots) {
+        for (const slot of mealSlots) {
+          let recipe: any;
+          if (slot.type === "Desayuno") {
+            recipe = batch.desayuno;
+          } else if (slot.type === "Almuerzo") {
+            recipe = batch.almuerzos[(day - 1) % batch.almuerzos.length];
+          } else if (slot.type === "Cena") {
+            recipe = batch.cenas[(day - 1) % batch.cenas.length];
+          } else {
+            recipe = batch.merienda;
+          }
+          meals.push({
+            day,
+            type: slot.type,
+            recipeId: recipe.id,
+            prescribedGrams: computePrescribedGrams(recipe, slot.prescribedKcal),
+            prescribedKcal: slot.prescribedKcal,
+            prescribedProteinG: slot.prescribedProteinG,
+            prescribedCarbsG: slot.prescribedCarbsG,
+            prescribedFatG: slot.prescribedFatG,
+            status: "PENDING" as const,
+          });
+        }
+      } else {
+        const fallbackSlotKcal = dailyCalories > 0 ? Math.round(dailyCalories / 4) : 0;
+        meals.push({ day, type: 'Desayuno', recipeId: batch.desayuno.id, prescribedGrams: computePrescribedGrams(batch.desayuno, fallbackSlotKcal), status: "PENDING" as const });
+        const almuerzo = batch.almuerzos[(day - 1) % batch.almuerzos.length];
+        meals.push({ day, type: 'Almuerzo', recipeId: almuerzo.id, prescribedGrams: computePrescribedGrams(almuerzo, fallbackSlotKcal), status: "PENDING" as const });
+        const cena = batch.cenas[(day - 1) % batch.cenas.length];
+        meals.push({ day, type: 'Cena', recipeId: cena.id, prescribedGrams: computePrescribedGrams(cena, fallbackSlotKcal), status: "PENDING" as const });
+        meals.push({ day, type: 'Merienda', recipeId: batch.merienda.id, prescribedGrams: computePrescribedGrams(batch.merienda, fallbackSlotKcal), status: "PENDING" as const });
+      }
     }
 
     const macrosApprox = targets ? {
@@ -799,6 +835,7 @@ export async function registerRoutes(
       fatG: targets.fatG,
       bmr: targets.bmr,
       tdee: targets.tdee,
+      mealDistribution: mealSlots,
     } : undefined;
 
     if (targets) {

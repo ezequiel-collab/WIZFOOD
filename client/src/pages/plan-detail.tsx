@@ -342,25 +342,28 @@ export default function PlanDetailPage() {
                     {meal.recipe && (
                       <div className="flex gap-3 mt-2 text-xs text-muted-foreground">
                         {(() => {
-                          const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
-                          const scaled = scaleNutrition(meal.recipe, g);
+                          const hasPrescribed = (meal as any).prescribedKcal != null;
+                          const kcal = hasPrescribed ? (meal as any).prescribedKcal : (() => { const g = meal.prescribedGrams || meal.recipe!.servingGrams || 100; return scaleNutrition(meal.recipe!, g).calories; })();
+                          const pG = hasPrescribed ? (meal as any).prescribedProteinG : (() => { const g = meal.prescribedGrams || meal.recipe!.servingGrams || 100; return scaleNutrition(meal.recipe!, g).protein; })();
+                          const cG = hasPrescribed ? (meal as any).prescribedCarbsG : (() => { const g = meal.prescribedGrams || meal.recipe!.servingGrams || 100; return scaleNutrition(meal.recipe!, g).carbs; })();
+                          const fG = hasPrescribed ? (meal as any).prescribedFatG : (() => { const g = meal.prescribedGrams || meal.recipe!.servingGrams || 100; return scaleNutrition(meal.recipe!, g).fat; })();
                           return (
                             <>
                               <span className="flex items-center gap-1">
                                 <Flame size={12} className="text-orange-400" />
-                                <span className="font-medium text-white/80">{scaled.calories} kcal</span>
+                                <span className="font-medium text-white/80">{kcal} kcal</span>
                               </span>
                               <span className="flex items-center gap-1">
                                 <Beef size={12} className="text-red-400" />
-                                P: {scaled.protein}g
+                                P: {pG}g
                               </span>
                               <span className="flex items-center gap-1">
                                 <Wheat size={12} className="text-yellow-400" />
-                                C: {scaled.carbs}g
+                                C: {cG}g
                               </span>
                               <span className="flex items-center gap-1">
                                 <Droplets size={12} className="text-blue-400" />
-                                G: {scaled.fat}g
+                                G: {fG}g
                               </span>
                             </>
                           );

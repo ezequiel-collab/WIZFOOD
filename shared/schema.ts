@@ -328,12 +328,25 @@ export type PlanVersion = typeof planVersions.$inferSelect;
 
 export interface PlanMealData {
   day: number;
-  type: string; // Desayuno, Almuerzo, Cena
+  type: string;
   recipeId: string;
   prescribedGrams: number;
+  prescribedKcal?: number;
+  prescribedProteinG?: number;
+  prescribedCarbsG?: number;
+  prescribedFatG?: number;
+  status?: "PENDING" | "COMPLETED";
   originalRecipeId?: string;
   substitutedAt?: string;
 }
+
+export type MealSlot = "Desayuno" | "Almuerzo" | "Merienda" | "Cena";
+
+export const MEAL_DISTRIBUTION: Record<number, Record<string, number>> = {
+  3: { Desayuno: 0.30, Almuerzo: 0.40, Cena: 0.30 },
+  4: { Desayuno: 0.25, Almuerzo: 0.35, Merienda: 0.15, Cena: 0.25 },
+  5: { Desayuno: 0.20, Almuerzo: 0.30, Merienda: 0.10, "Merienda 2": 0.10, Cena: 0.30 },
+};
 
 export function scaleNutrition(recipe: { calories: number; protein: number; carbs: number; fat: number; servingGrams?: number | null; micronutrients?: RecipeMicronutrients | null }, grams: number): { calories: number; protein: number; carbs: number; fat: number; micronutrients: RecipeMicronutrients } {
   const base = recipe.servingGrams || 100;
