@@ -22,7 +22,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const VALID_GOALS = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
-const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'ACTIVE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'active', 'high'];
 
 function getProfileMissingFields(profile: any): string[] {
   if (!profile) return Object.values(FIELD_LABELS);

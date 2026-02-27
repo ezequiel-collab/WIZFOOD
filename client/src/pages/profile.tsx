@@ -555,6 +555,24 @@ export default function Profile() {
           <div className="space-y-3">
             <Label>Patologías / Contraindicaciones</Label>
             <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-border">
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="no-pathology"
+                  checked={formData.conditions.length === 0}
+                  disabled={formData.conditions.length > 0}
+                  onCheckedChange={(checked) => {
+                    if (checked) {
+                      setFormData(prev => ({ ...prev, conditions: [] }));
+                    }
+                  }}
+                  className="border-white/20 data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                  data-testid="checkbox-no-pathology"
+                />
+                <Label htmlFor="no-pathology" className="font-normal cursor-pointer text-sm text-primary">
+                  Ninguna patología o contraindicación
+                </Label>
+              </div>
+              <div className="border-t border-border/50 my-2" />
               {conditions.map(condition => (
                 <div key={condition.id} className="flex items-center space-x-2">
                   <Checkbox 
@@ -562,6 +580,7 @@ export default function Profile() {
                     checked={formData.conditions.includes(condition.id)}
                     onCheckedChange={() => toggleCondition(condition.id)}
                     className="border-white/20 data-[state=checked]:bg-secondary"
+                    data-testid={`checkbox-condition-${condition.id}`}
                   />
                   <Label htmlFor={condition.id} className="font-normal cursor-pointer text-sm">
                     {condition.name}

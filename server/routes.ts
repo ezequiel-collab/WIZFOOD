@@ -80,7 +80,7 @@ function getProfileMissingFields(profile: any): string[] {
   if (!weight || weight <= 0) missing.push("Peso");
   const validGoals = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
   if (!profile?.goal || !validGoals.includes(profile.goal)) missing.push("Objetivo");
-  const validActivity = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+  const validActivity = ['SEDENTARY', 'LIGHT', 'MODERATE', 'ACTIVE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'active', 'high'];
   if (!profile?.activityLevel || !validActivity.includes(profile.activityLevel)) missing.push("Nivel de actividad");
   const mealsPerDay = Number(profile?.mealsPerDay);
   if (!mealsPerDay || mealsPerDay <= 0) missing.push("Comidas por día");

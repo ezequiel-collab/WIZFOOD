@@ -31,7 +31,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 const VALID_GOALS = ['LOSE_WEIGHT', 'MAINTAIN', 'GAIN_MUSCLE', 'fat_loss', 'maintenance', 'muscle_gain', 'recomposition'];
-const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'high'];
+const VALID_ACTIVITY = ['SEDENTARY', 'LIGHT', 'MODERATE', 'ACTIVE', 'VERY_ACTIVE', 'sedentary', 'light', 'moderate', 'active', 'high'];
 
 function getClientProfileMissingFields(pd: any): string[] {
   if (!pd) return Object.values(FIELD_LABELS);
@@ -816,6 +816,24 @@ export default function ClientDetail() {
               <div className="space-y-3">
                 <Label>Patologías / Contraindicaciones</Label>
                 <div className="space-y-2 p-4 bg-background/30 rounded-xl border border-border">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="client-no-pathology"
+                      checked={profileData.conditions.length === 0}
+                      disabled={profileData.conditions.length > 0}
+                      onCheckedChange={(checked) => {
+                        if (checked) {
+                          setProfileData(prev => ({ ...prev, conditions: [] }));
+                        }
+                      }}
+                      className="border-white/20 data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                      data-testid="checkbox-client-no-pathology"
+                    />
+                    <Label htmlFor="client-no-pathology" className="font-normal cursor-pointer text-sm text-primary">
+                      Ninguna patología o contraindicación
+                    </Label>
+                  </div>
+                  <div className="border-t border-border/50 my-2" />
                   {conditionsList.map(condition => (
                     <div key={condition.id} className="flex items-center space-x-2">
                       <Checkbox
@@ -823,6 +841,7 @@ export default function ClientDetail() {
                         checked={profileData.conditions.includes(condition.id)}
                         onCheckedChange={() => toggleCondition(condition.id)}
                         className="border-white/20 data-[state=checked]:bg-secondary"
+                        data-testid={`checkbox-client-condition-${condition.id}`}
                       />
                       <Label htmlFor={`client-${condition.id}`} className="font-normal cursor-pointer text-sm">
                         {condition.name}
