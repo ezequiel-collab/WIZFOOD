@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
-import { useLocation, useParams } from 'wouter';
+import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, ShoppingCart, Copy, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Loader2, ShoppingCart, Copy, Check, ChevronDown, ChevronUp, CalendarClock, Package } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -13,66 +13,91 @@ interface ShoppingItem {
   quantity: number;
   unit: string;
   recipes: string[];
+  foodGroup: string;
   checked: boolean;
 }
+
+interface ShoppingCategory {
+  name: string;
+  items: ShoppingItem[];
+}
+
+const CATEGORY_ICONS: Record<string, { emoji: string; color: string }> = {
+  'Proteínas Magras': { emoji: '🥩', color: 'text-red-400' },
+  'Carbohidratos Complejos': { emoji: '🌾', color: 'text-amber-400' },
+  'Verduras Fibrosas': { emoji: '🥬', color: 'text-emerald-400' },
+  'Grasas Saludables': { emoji: '🥑', color: 'text-yellow-400' },
+  'Lácteos': { emoji: '🥛', color: 'text-blue-300' },
+  'Frutas': { emoji: '🍎', color: 'text-pink-400' },
+  'Otros': { emoji: '📦', color: 'text-muted-foreground' },
+};
 
 export default function ShoppingListPage() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const params = useParams<{ planId: string }>();
-  const planId = params?.planId;
   const { toast } = useToast();
 
-  const [items, setItems] = useState<ShoppingItem[]>([]);
+  const [categories, setCategories] = useState<ShoppingCategory[]>([]);
+  const [allItems, setAllItems] = useState<ShoppingItem[]>([]);
+  const [planId, setPlanId] = useState('');
   const [planName, setPlanName] = useState('');
+  const [planCreatedAt, setPlanCreatedAt] = useState('');
+  const [daysCovered, setDaysCovered] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [noActivePlan, setNoActivePlan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [expandedRecipes, setExpandedRecipes] = useState<Set<string>>(new Set());
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!planId) {
-      setError('ID de plan no proporcionado');
-      setLoading(false);
-      return;
-    }
     fetchList();
-  }, [planId]);
+  }, []);
 
   const fetchList = async () => {
     setLoading(true);
     setError(null);
+    setNoActivePlan(false);
     try {
-      const res = await apiRequest('GET', `/api/plans/${planId}/shopping-list`);
+      const res = await apiRequest('GET', '/api/shopping-list');
       const data = await res.json();
-      setItems(data.items || []);
+      setCategories(data.categories || []);
+      setAllItems(data.items || []);
+      setPlanId(data.planId || '');
       setPlanName(data.planName || '');
+      setPlanCreatedAt(data.planCreatedAt || '');
+      setDaysCovered(data.daysCovered || 0);
     } catch (err: any) {
-      const msg = err.message?.includes('404')
-        ? 'Plan no encontrado'
-        : err.message?.includes('403')
-          ? 'No tienes acceso a este plan'
-          : 'No se pudo cargar la lista de compras';
-      setError(msg);
+      let errorData: any = null;
+      try { errorData = JSON.parse(err?.message || '{}'); } catch {}
+      if (errorData?.errorCode === 'NO_ACTIVE_PLAN') {
+        setNoActivePlan(true);
+      } else {
+        setError('No se pudo cargar la lista de compras');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   const toggleItem = async (itemKey: string, currentChecked: boolean) => {
-    setItems(prev => prev.map(i =>
-      i.key === itemKey ? { ...i, checked: !currentChecked } : i
-    ));
+    setCategories(prev => prev.map(cat => ({
+      ...cat,
+      items: cat.items.map(i => i.key === itemKey ? { ...i, checked: !currentChecked } : i),
+    })));
+    setAllItems(prev => prev.map(i => i.key === itemKey ? { ...i, checked: !currentChecked } : i));
 
     try {
-      await apiRequest('PUT', `/api/plans/${planId}/shopping-list/toggle`, {
+      await apiRequest('PUT', '/api/shopping-list/toggle', {
         itemKey,
         checked: !currentChecked,
       });
     } catch {
-      setItems(prev => prev.map(i =>
-        i.key === itemKey ? { ...i, checked: currentChecked } : i
-      ));
+      setCategories(prev => prev.map(cat => ({
+        ...cat,
+        items: cat.items.map(i => i.key === itemKey ? { ...i, checked: currentChecked } : i),
+      })));
+      setAllItems(prev => prev.map(i => i.key === itemKey ? { ...i, checked: currentChecked } : i));
       toast({ variant: 'destructive', title: 'Error', description: 'No se pudo actualizar' });
     }
   };
@@ -86,9 +111,18 @@ export default function ShoppingListPage() {
     });
   };
 
+  const toggleCategoryCollapse = (name: string) => {
+    setCollapsedCategories(prev => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
   const copyAsText = () => {
-    const unchecked = items.filter(i => !i.checked);
-    const checked = items.filter(i => i.checked);
+    const unchecked = allItems.filter(i => !i.checked);
+    const checked = allItems.filter(i => i.checked);
     let text = `Lista de compras - ${planName}\n`;
     text += '═'.repeat(30) + '\n\n';
 
@@ -123,6 +157,21 @@ export default function ShoppingListPage() {
     );
   }
 
+  if (noActivePlan) {
+    return (
+      <div className="p-6 text-center space-y-4 animate-in fade-in" data-testid="state-no-active-plan">
+        <ShoppingCart className="w-16 h-16 text-muted-foreground/30 mx-auto" />
+        <h2 className="text-xl font-bold">Sin plan activo</h2>
+        <p className="text-muted-foreground text-sm max-w-xs mx-auto">
+          Generá o activá un plan nutricional para ver tu lista de compras.
+        </p>
+        <Button className="bg-primary text-primary-foreground" onClick={() => setLocation('/plans')}>
+          Ir a Planes
+        </Button>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div className="p-6 text-center space-y-4 animate-in fade-in">
@@ -134,28 +183,40 @@ export default function ShoppingListPage() {
     );
   }
 
-  const uncheckedItems = items.filter(i => !i.checked);
-  const checkedItems = items.filter(i => i.checked);
-  const progress = items.length > 0 ? Math.round((checkedItems.length / items.length) * 100) : 0;
+  const totalItems = allItems.length;
+  const checkedCount = allItems.filter(i => i.checked).length;
+  const progress = totalItems > 0 ? Math.round((checkedCount / totalItems) * 100) : 0;
+
+  const formattedDate = planCreatedAt
+    ? new Date(planCreatedAt).toLocaleDateString('es-ES', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      })
+    : '';
 
   return (
-    <div className="space-y-6 animate-in slide-in-from-right-4 duration-300 pb-24">
-      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation(`/plans/${planId}`)}>
-        <ArrowLeft className="mr-2" size={18} /> Volver al Plan
+    <div className="space-y-5 animate-in slide-in-from-right-4 duration-300 pb-24">
+      <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation('/plans')}>
+        <ArrowLeft className="mr-2" size={18} /> Volver a Planes
       </Button>
 
-      <div className="space-y-2">
+      <div className="space-y-1">
         <div className="flex items-center gap-3">
           <ShoppingCart className="w-6 h-6 text-primary" />
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-shopping-title">Lista de Compras</h2>
         </div>
-        <p className="text-sm text-muted-foreground">{planName}</p>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground ml-9" data-testid="text-plan-info">
+          <CalendarClock size={12} />
+          <span>{planName}</span>
+          {formattedDate && <span>· Prescrito: {formattedDate}</span>}
+          {daysCovered > 0 && <span>· {daysCovered} días</span>}
+        </div>
       </div>
 
       <Card className="bg-card border border-border">
         <CardContent className="p-4">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-muted-foreground">{checkedItems.length} de {items.length} comprados</span>
+            <span className="text-sm text-muted-foreground">{checkedCount} de {totalItems} comprados</span>
             <span className="text-sm font-bold text-primary">{progress}%</span>
           </div>
           <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
@@ -181,83 +242,98 @@ export default function ShoppingListPage() {
         </Button>
       </div>
 
-      {uncheckedItems.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-            Por comprar ({uncheckedItems.length})
-          </h3>
-          {uncheckedItems.map(item => (
-            <Card
-              key={item.key}
-              className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98]"
-              onClick={() => toggleItem(item.key, item.checked)}
-              data-testid={`item-unchecked-${item.key}`}
+      {categories.map(cat => {
+        const catConfig = CATEGORY_ICONS[cat.name] || CATEGORY_ICONS['Otros'];
+        const catItems = cat.items;
+        const catUnchecked = catItems.filter(i => !i.checked);
+        const catChecked = catItems.filter(i => i.checked);
+        const isCollapsed = collapsedCategories.has(cat.name);
+
+        return (
+          <div key={cat.name} className="space-y-2" data-testid={`category-${cat.name}`}>
+            <button
+              type="button"
+              className="flex items-center gap-2 w-full text-left"
+              onClick={() => toggleCategoryCollapse(cat.name)}
+              data-testid={`button-category-toggle-${cat.name}`}
             >
-              <CardContent className="p-3 flex items-start gap-3">
-                <div className="mt-0.5 w-5 h-5 rounded border-2 border-white/30 flex items-center justify-center shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium text-foreground truncate">{item.name}</span>
-                    <span className="text-sm text-primary font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
-                  </div>
-                  {item.recipes.length > 0 && (
-                    <div className="mt-1">
-                      <button
-                        type="button"
-                        className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1"
-                        onClick={(e) => { e.stopPropagation(); toggleRecipeExpand(item.key); }}
-                      >
-                        {item.recipes.length} receta{item.recipes.length > 1 ? 's' : ''}
-                        {expandedRecipes.has(item.key) ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
-                      </button>
-                      {expandedRecipes.has(item.key) && (
-                        <div className="mt-1 text-[10px] text-muted-foreground space-y-0.5">
-                          {item.recipes.map((r, i) => (
-                            <div key={i}>• {r}</div>
-                          ))}
+              <span className="text-sm">{catConfig.emoji}</span>
+              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex-1">
+                {cat.name} ({catUnchecked.length}/{catItems.length})
+              </h3>
+              {isCollapsed ? <ChevronDown size={14} className="text-muted-foreground" /> : <ChevronUp size={14} className="text-muted-foreground" />}
+            </button>
+
+            {!isCollapsed && (
+              <>
+                {catUnchecked.map(item => (
+                  <Card
+                    key={item.key}
+                    className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98]"
+                    onClick={() => toggleItem(item.key, item.checked)}
+                    data-testid={`item-unchecked-${item.key}`}
+                  >
+                    <CardContent className="p-3 flex items-start gap-3">
+                      <div className="mt-0.5 w-5 h-5 rounded border-2 border-zinc-500 flex items-center justify-center shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-medium text-foreground truncate">{item.name}</span>
+                          <span className="text-sm text-primary font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                        {item.recipes.length > 0 && (
+                          <div className="mt-1">
+                            <button
+                              type="button"
+                              className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1"
+                              onClick={(e) => { e.stopPropagation(); toggleRecipeExpand(item.key); }}
+                            >
+                              {item.recipes.length} receta{item.recipes.length > 1 ? 's' : ''}
+                              {expandedRecipes.has(item.key) ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+                            </button>
+                            {expandedRecipes.has(item.key) && (
+                              <div className="mt-1 text-[10px] text-muted-foreground space-y-0.5">
+                                {item.recipes.map((r, i) => (
+                                  <div key={i}>• {r}</div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
 
-      {checkedItems.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">
-            Comprados ({checkedItems.length})
-          </h3>
-          {checkedItems.map(item => (
-            <Card
-              key={item.key}
-              className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] opacity-60"
-              onClick={() => toggleItem(item.key, item.checked)}
-              data-testid={`item-checked-${item.key}`}
-            >
-              <CardContent className="p-3 flex items-start gap-3">
-                <div className="mt-0.5 w-5 h-5 rounded bg-primary/20 border-2 border-primary flex items-center justify-center shrink-0">
-                  <Check size={12} className="text-primary" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-medium text-foreground line-through truncate">{item.name}</span>
-                    <span className="text-sm text-muted-foreground font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                {catChecked.map(item => (
+                  <Card
+                    key={item.key}
+                    className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] opacity-60"
+                    onClick={() => toggleItem(item.key, item.checked)}
+                    data-testid={`item-checked-${item.key}`}
+                  >
+                    <CardContent className="p-3 flex items-start gap-3">
+                      <div className="mt-0.5 w-5 h-5 rounded bg-primary/20 border-2 border-primary flex items-center justify-center shrink-0">
+                        <Check size={12} className="text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-medium text-foreground line-through truncate">{item.name}</span>
+                          <span className="text-sm text-muted-foreground font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </>
+            )}
+          </div>
+        );
+      })}
 
-      {items.length === 0 && (
+      {totalItems === 0 && (
         <div className="text-center py-12">
-          <ShoppingCart className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-          <p className="text-muted-foreground">Este plan no tiene ingredientes disponibles</p>
+          <Package className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+          <p className="text-muted-foreground">El plan vigente no tiene ingredientes disponibles</p>
         </div>
       )}
     </div>

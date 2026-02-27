@@ -219,6 +219,9 @@ function Router() {
         <Route path="/b2b/plans/:id">
           <ProtectedRoute component={CoachPlanDetail} />
         </Route>
+        <Route path="/shopping-list">
+          <ProtectedRoute component={ShoppingListPage} />
+        </Route>
         <Route path="/plans/:planId/shopping-list">
           <ProtectedRoute component={ShoppingListPage} />
         </Route>

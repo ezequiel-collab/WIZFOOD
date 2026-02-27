@@ -595,10 +595,30 @@ export async function getActivePlanForUser(userId: string) {
   const userPlans = await db.select().from(plans)
     .where(eq(plans.userId, userId));
   if (userPlans.length === 0) return null;
-  const sorted = userPlans.sort((a, b) =>
+  const validStatuses = ["APPROVED", "DRAFT", "PUBLISHED"];
+  const validPlans = userPlans.filter(p => validStatuses.includes(p.status || "DRAFT"));
+  const pool = validPlans.length > 0 ? validPlans : userPlans;
+  const sorted = pool.sort((a, b) =>
     new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
   );
   return sorted[0];
+}
+
+export async function getActivePlanForShoppingList(userId: string) {
+  const userPlans = await db.select().from(plans)
+    .where(eq(plans.userId, userId));
+  if (userPlans.length === 0) return null;
+  const approvedPlans = userPlans
+    .filter(p => p.status === "APPROVED" || p.status === "PUBLISHED")
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  const selected = approvedPlans.length > 0
+    ? approvedPlans[0]
+    : userPlans
+        .filter(p => p.status === "DRAFT")
+        .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())[0] || null;
+  if (!selected) return null;
+  const versions = await db.select().from(planVersions).where(eq(planVersions.planId, selected.id));
+  return { ...selected, versions };
 }
 
 export async function getAllMealTrackingForUser(userId: string): Promise<MealTracking[]> {

@@ -278,7 +278,7 @@ export default function PlanDetailPage() {
 
       <Card
         className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] hover:ring-1 hover:ring-primary/20"
-        onClick={() => setLocation(`/plans/${plan.id}/shopping-list`)}
+        onClick={() => setLocation('/shopping-list')}
         data-testid="card-shopping-list"
       >
         <CardContent className="p-4 flex items-center gap-3">

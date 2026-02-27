@@ -8,7 +8,7 @@ import { authMiddleware, requireRole, hashPassword, comparePassword, generateTok
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
-import { isValidCountryCode } from "@shared/schema";
+import { isValidCountryCode, getIngredientName } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { openai } from "./replit_integrations/image/client";
 import { calculateTargets, profileToTargetInputs, distributeMealTargets, type TargetResult, type MealSlotTargets } from "./tdee-engine";
@@ -1315,6 +1315,133 @@ export async function registerRoutes(
       const plan = await store.getPlanById(req.params.planId as string);
       if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
       if (plan.userId !== req.userId) return res.status(403).json({ message: "No tienes acceso" });
+
+      const result = await store.toggleShoppingListItem(plan.id, req.userId!, itemKey, !!checked);
+      res.json(result);
+    } catch (err: any) {
+      log(`Shopping list toggle error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al actualizar item" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // SHOPPING LIST (auto-resolve active plan)
+  // ════════════════════════════════════════════
+  app.get("/api/shopping-list", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const plan = await store.getActivePlanForShoppingList(req.userId!);
+      if (!plan) {
+        return res.status(404).json({
+          message: "No tenés un plan activo. Generá o activá un plan para ver tu lista.",
+          errorCode: "NO_ACTIVE_PLAN",
+        });
+      }
+
+      const profile = await store.getProfileByUserId(req.userId!);
+      const userCountry = profile?.country || null;
+
+      const allRecipes = await store.getAllRecipes();
+      const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+      const latestVersion = plan.versions.sort((a, b) => b.version - a.version)[0];
+      if (!latestVersion) return res.json({ items: [], planId: plan.id, planName: plan.name, planCreatedAt: plan.createdAt, categories: [] });
+
+      const meals = latestVersion.meals as any[];
+      const aggregated = new Map<string, {
+        name: string; displayName: string; quantity: number; unit: string;
+        recipes: string[]; foodGroup: string;
+      }>();
+
+      const daysSet = new Set<number>();
+      for (const meal of meals) {
+        if (meal.day) daysSet.add(meal.day);
+        const recipe = recipeMap.get(meal.recipeId);
+        if (!recipe) continue;
+
+        const ingredients = (recipe as any).ingredients as any[] | undefined;
+        if (!ingredients || ingredients.length === 0) {
+          const key = `generic:${recipe.id}`;
+          if (!aggregated.has(key)) {
+            aggregated.set(key, {
+              name: recipe.name, displayName: recipe.name,
+              quantity: 0, unit: "porción", recipes: [], foodGroup: "Otros",
+            });
+          }
+          const entry = aggregated.get(key)!;
+          entry.quantity += 1;
+          if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
+          continue;
+        }
+
+        const portionRatio = 1;
+
+        for (const ing of ingredients) {
+          const canonical = ing.name.toLowerCase().trim();
+          const key = `${canonical}:${ing.unit.toLowerCase().trim()}`;
+          const displayName = userCountry
+            ? getIngredientName(ing.name, userCountry)
+            : ing.name;
+          if (!aggregated.has(key)) {
+            aggregated.set(key, {
+              name: ing.name, displayName,
+              quantity: 0, unit: ing.unit, recipes: [],
+              foodGroup: ing.foodGroup || "Otros",
+            });
+          }
+          const entry = aggregated.get(key)!;
+          entry.quantity += ing.quantity * portionRatio;
+          if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
+        }
+      }
+
+      const allItems = Array.from(aggregated.entries()).map(([key, val]) => ({
+        key,
+        name: val.displayName,
+        quantity: Math.round(val.quantity * 100) / 100,
+        unit: val.unit,
+        recipes: val.recipes,
+        foodGroup: val.foodGroup,
+      })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+
+      const checkedItems = await store.getShoppingListChecked(plan.id, req.userId!);
+      const checkedKeys = new Set(checkedItems.filter(i => i.checked).map(i => i.itemKey));
+
+      const groupOrder = [
+        "Proteínas Magras", "Carbohidratos Complejos", "Verduras Fibrosas",
+        "Grasas Saludables", "Lácteos", "Frutas", "Otros",
+      ];
+      const grouped: Record<string, typeof allItems> = {};
+      for (const item of allItems) {
+        const group = item.foodGroup || "Otros";
+        if (!grouped[group]) grouped[group] = [];
+        grouped[group].push({ ...item, checked: checkedKeys.has(item.key) } as any);
+      }
+      const categories = groupOrder
+        .filter(g => grouped[g]?.length)
+        .map(g => ({ name: g, items: grouped[g] }));
+
+      res.json({
+        planId: plan.id,
+        planName: plan.name,
+        planCreatedAt: plan.createdAt,
+        planStatus: plan.status,
+        daysCovered: daysSet.size,
+        totalItems: allItems.length,
+        categories,
+        items: allItems.map(i => ({ ...i, checked: checkedKeys.has(i.key) })),
+      });
+    } catch (err: any) {
+      log(`Shopping list (auto) error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al generar lista de compras" });
+    }
+  });
+
+  app.put("/api/shopping-list/toggle", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { itemKey, checked } = req.body;
+      if (!itemKey || checked === undefined) return res.status(400).json({ message: "itemKey y checked son requeridos" });
+
+      const plan = await store.getActivePlanForShoppingList(req.userId!);
+      if (!plan) return res.status(404).json({ message: "No hay plan activo", errorCode: "NO_ACTIVE_PLAN" });
 
       const result = await store.toggleShoppingListItem(plan.id, req.userId!, itemKey, !!checked);
       res.json(result);
