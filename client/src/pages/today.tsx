@@ -292,6 +292,26 @@ export default function TodayPage() {
         </Card>
       )}
 
+      {data?.weeklyReminderDue && (
+        <Card className="bg-amber-500/10 border border-amber-500/30 rounded-xl" data-testid="banner-weekly-shopping">
+          <CardContent className="p-3 flex items-center gap-3">
+            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-amber-300">Generá la lista de compras de esta semana</p>
+              <p className="text-[11px] text-amber-400/70">Tu plan tiene más de 7 días. Revisá tu lista o generá un plan nuevo.</p>
+            </div>
+            <Button
+              size="sm"
+              className="shrink-0 rounded-xl bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border-0 text-xs"
+              onClick={() => setLocation('/shopping-list')}
+              data-testid="button-goto-shopping"
+            >
+              Ver lista
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {xpInfo && gamification && (
         <Card className="bg-card border border-border" data-testid="card-xp-level">
           <CardContent className="p-4">

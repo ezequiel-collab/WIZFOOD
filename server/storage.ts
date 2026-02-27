@@ -344,6 +344,24 @@ export async function countTotalPlansByUser(userId: string): Promise<number> {
   return rows.length;
 }
 
+export async function countPlansInLastDays(userId: string, days: number): Promise<number> {
+  const since = new Date(Date.now() - days * 24 * 3600 * 1000);
+  const rows = await db.select().from(plans)
+    .where(and(eq(plans.userId, userId), gte(plans.createdAt, since)));
+  return rows.length;
+}
+
+export async function isFirstDayUser(userId: string): Promise<boolean> {
+  const user = await getUserById(userId);
+  if (!user?.createdAt) return true;
+  const now = new Date();
+  const userCreatedDay = new Date(user.createdAt);
+  userCreatedDay.setUTCHours(0, 0, 0, 0);
+  const todayStart = new Date(now);
+  todayStart.setUTCHours(0, 0, 0, 0);
+  return userCreatedDay.getTime() === todayStart.getTime();
+}
+
 export async function getPlanById(id: string) {
   const [plan] = await db.select().from(plans).where(eq(plans.id, id));
   if (!plan) return undefined;

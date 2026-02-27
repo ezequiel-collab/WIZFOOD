@@ -3,14 +3,17 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, ShoppingCart, Copy, Check, ChevronDown, ChevronUp, CalendarClock, Package } from 'lucide-react';
+import { ArrowLeft, Loader2, ShoppingCart, Copy, Check, ChevronDown, ChevronUp, CalendarClock, Package, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
 interface ShoppingItem {
   key: string;
   name: string;
-  quantity: number;
+  totalWeekQty: number;
+  remainingQty: number;
+  totalDisplay: string;
+  remainingDisplay: string;
   unit: string;
   recipes: string[];
   foodGroup: string;
@@ -22,14 +25,14 @@ interface ShoppingCategory {
   items: ShoppingItem[];
 }
 
-const CATEGORY_ICONS: Record<string, { emoji: string; color: string }> = {
-  'Proteínas Magras': { emoji: '🥩', color: 'text-red-400' },
-  'Carbohidratos Complejos': { emoji: '🌾', color: 'text-amber-400' },
-  'Verduras Fibrosas': { emoji: '🥬', color: 'text-emerald-400' },
-  'Grasas Saludables': { emoji: '🥑', color: 'text-yellow-400' },
-  'Lácteos': { emoji: '🥛', color: 'text-blue-300' },
-  'Frutas': { emoji: '🍎', color: 'text-pink-400' },
-  'Otros': { emoji: '📦', color: 'text-muted-foreground' },
+const CATEGORY_ICONS: Record<string, string> = {
+  'Proteínas Magras': '🥩',
+  'Carbohidratos Complejos': '🌾',
+  'Verduras Fibrosas': '🥬',
+  'Grasas Saludables': '🥑',
+  'Lácteos': '🥛',
+  'Frutas': '🍎',
+  'Otros': '📦',
 };
 
 export default function ShoppingListPage() {
@@ -43,6 +46,8 @@ export default function ShoppingListPage() {
   const [planName, setPlanName] = useState('');
   const [planCreatedAt, setPlanCreatedAt] = useState('');
   const [daysCovered, setDaysCovered] = useState(0);
+  const [percentConsumed, setPercentConsumed] = useState(0);
+  const [weeklyReminderDue, setWeeklyReminderDue] = useState(false);
   const [loading, setLoading] = useState(true);
   const [noActivePlan, setNoActivePlan] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +72,8 @@ export default function ShoppingListPage() {
       setPlanName(data.planName || '');
       setPlanCreatedAt(data.planCreatedAt || '');
       setDaysCovered(data.daysCovered || 0);
+      setPercentConsumed(data.summary?.percentConsumed || 0);
+      setWeeklyReminderDue(data.weeklyReminderDue || false);
     } catch (err: any) {
       let errorData: any = null;
       try { errorData = JSON.parse(err?.message || '{}'); } catch {}
@@ -121,21 +128,22 @@ export default function ShoppingListPage() {
   };
 
   const copyAsText = () => {
-    const unchecked = allItems.filter(i => !i.checked);
-    const checked = allItems.filter(i => i.checked);
     let text = `Lista de compras - ${planName}\n`;
     text += '═'.repeat(30) + '\n\n';
+
+    const unchecked = allItems.filter(i => !i.checked);
+    const checked = allItems.filter(i => i.checked);
 
     if (unchecked.length > 0) {
       text += 'Por comprar:\n';
       unchecked.forEach(i => {
-        text += `☐ ${i.name} — ${i.quantity} ${i.unit}\n`;
+        text += `☐ ${i.name} — Total: ${i.totalDisplay} | Restante: ${i.remainingDisplay}\n`;
       });
     }
     if (checked.length > 0) {
       text += '\nComprados:\n';
       checked.forEach(i => {
-        text += `☑ ${i.name} — ${i.quantity} ${i.unit}\n`;
+        text += `☑ ${i.name} — ${i.totalDisplay}\n`;
       });
     }
 
@@ -200,6 +208,27 @@ export default function ShoppingListPage() {
         <ArrowLeft className="mr-2" size={18} /> Volver a Planes
       </Button>
 
+      {weeklyReminderDue && (
+        <Card className="bg-amber-500/10 border border-amber-500/30" data-testid="banner-weekly-reminder">
+          <CardContent className="p-3 flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-amber-300">Tu plan tiene más de 7 días</p>
+              <p className="text-[11px] text-amber-400/70">Generá un nuevo plan para actualizar tu lista de compras semanal.</p>
+            </div>
+            <Button
+              size="sm"
+              className="shrink-0 rounded-full bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border-0 text-xs"
+              onClick={() => setLocation('/plans')}
+              data-testid="button-generate-new-plan"
+            >
+              <RefreshCw className="w-3.5 h-3.5 mr-1" />
+              Nuevo plan
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="space-y-1">
         <div className="flex items-center gap-3">
           <ShoppingCart className="w-6 h-6 text-primary" />
@@ -213,21 +242,33 @@ export default function ShoppingListPage() {
         </div>
       </div>
 
-      <Card className="bg-card border border-border">
-        <CardContent className="p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-muted-foreground">{checkedCount} de {totalItems} comprados</span>
-            <span className="text-sm font-bold text-primary">{progress}%</span>
-          </div>
-          <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-            <div
-              className="h-full bg-primary rounded-full transition-all duration-500"
-              style={{ width: `${progress}%` }}
-              data-testid="progress-bar"
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-2 gap-3">
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3 text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Compras</p>
+            <p className="text-lg font-bold text-primary">{checkedCount}/{totalItems}</p>
+            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-1.5">
+              <div
+                className="h-full bg-primary rounded-full transition-all duration-500"
+                style={{ width: `${progress}%` }}
+                data-testid="progress-bar"
+              />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-card border border-border">
+          <CardContent className="p-3 text-center">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Consumido</p>
+            <p className="text-lg font-bold text-emerald-400" data-testid="text-percent-consumed">{percentConsumed}%</p>
+            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden mt-1.5">
+              <div
+                className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(percentConsumed, 100)}%` }}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="flex justify-end">
         <Button
@@ -243,7 +284,7 @@ export default function ShoppingListPage() {
       </div>
 
       {categories.map(cat => {
-        const catConfig = CATEGORY_ICONS[cat.name] || CATEGORY_ICONS['Otros'];
+        const catEmoji = CATEGORY_ICONS[cat.name] || '📦';
         const catItems = cat.items;
         const catUnchecked = catItems.filter(i => !i.checked);
         const catChecked = catItems.filter(i => i.checked);
@@ -257,7 +298,7 @@ export default function ShoppingListPage() {
               onClick={() => toggleCategoryCollapse(cat.name)}
               data-testid={`button-category-toggle-${cat.name}`}
             >
-              <span className="text-sm">{catConfig.emoji}</span>
+              <span className="text-sm">{catEmoji}</span>
               <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex-1">
                 {cat.name} ({catUnchecked.length}/{catItems.length})
               </h3>
@@ -278,7 +319,10 @@ export default function ShoppingListPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="font-medium text-foreground truncate">{item.name}</span>
-                          <span className="text-sm text-primary font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
+                        </div>
+                        <div className="flex items-center gap-3 mt-0.5">
+                          <span className="text-[11px] text-muted-foreground">Total: <span className="font-semibold text-foreground">{item.totalDisplay}</span></span>
+                          <span className="text-[11px] text-muted-foreground">Restante: <span className="font-semibold text-primary">{item.remainingDisplay}</span></span>
                         </div>
                         {item.recipes.length > 0 && (
                           <div className="mt-1">
@@ -318,7 +362,10 @@ export default function ShoppingListPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="font-medium text-foreground line-through truncate">{item.name}</span>
-                          <span className="text-sm text-muted-foreground font-bold whitespace-nowrap">{item.quantity} {item.unit}</span>
+                        </div>
+                        <div className="flex items-center gap-3 mt-0.5">
+                          <span className="text-[11px] text-muted-foreground">Total: {item.totalDisplay}</span>
+                          <span className="text-[11px] text-muted-foreground">Restante: {item.remainingDisplay}</span>
                         </div>
                       </div>
                     </CardContent>

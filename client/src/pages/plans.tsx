@@ -185,7 +185,15 @@ export default function PlansPage() {
         toast({
           variant: "destructive",
           title: "Límite diario alcanzado",
-          description: "Alcanzaste el máximo de 2 planes por día. Probá mañana o pedí supervisión a tu nutricionista.",
+          description: "Alcanzaste el máximo de 2 planes para tu primer día. Probá mañana.",
+        });
+        return;
+      }
+      if (errorData?.errorCode === 'WEEKLY_PLAN_LIMIT') {
+        toast({
+          variant: "destructive",
+          title: "Límite semanal alcanzado",
+          description: "Solo podés generar 1 plan por semana. Esperá 7 días desde tu último plan.",
         });
         return;
       }

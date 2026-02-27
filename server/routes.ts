@@ -995,13 +995,25 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields });
       }
 
-      const plansToday = await store.countPlansToday(req.userId!);
-      if (plansToday >= 2) {
-        return res.status(429).json({
-          message: "Alcanzaste el máximo de 2 planes por día. Probá mañana o pedí supervisión a tu nutricionista.",
-          errorCode: "DAILY_PLAN_LIMIT",
-          plansToday,
-        });
+      const firstDay = await store.isFirstDayUser(req.userId!);
+      if (firstDay) {
+        const plansToday = await store.countPlansToday(req.userId!);
+        if (plansToday >= 2) {
+          return res.status(429).json({
+            message: "Alcanzaste el máximo de 2 planes para tu primer día. Probá mañana.",
+            errorCode: "DAILY_PLAN_LIMIT",
+            plansToday,
+          });
+        }
+      } else {
+        const plansThisWeek = await store.countPlansInLastDays(req.userId!, 7);
+        if (plansThisWeek >= 1) {
+          return res.status(429).json({
+            message: "Solo podés generar 1 plan por semana. Esperá 7 días desde tu último plan o pedí supervisión a tu nutricionista.",
+            errorCode: "WEEKLY_PLAN_LIMIT",
+            plansThisWeek,
+          });
+        }
       }
 
       const mode: "instant" | "supervised" = req.body?.mode === "supervised" ? "supervised" : "instant";
@@ -1346,9 +1358,15 @@ export async function registerRoutes(
       if (!latestVersion) return res.json({ items: [], planId: plan.id, planName: plan.name, planCreatedAt: plan.createdAt, categories: [] });
 
       const meals = latestVersion.meals as any[];
-      const aggregated = new Map<string, {
-        name: string; displayName: string; quantity: number; unit: string;
-        recipes: string[]; foodGroup: string;
+
+      const tracking = await store.getMealTrackingForPlan(plan.id, req.userId!);
+      const trackingMap = new Map(
+        tracking.map(t => [`${t.day}:${t.mealType}`, t])
+      );
+
+      const totalAgg = new Map<string, {
+        name: string; displayName: string; totalQty: number; consumedQty: number;
+        unit: string; recipes: string[]; foodGroup: string;
       }>();
 
       const daysSet = new Set<number>();
@@ -1360,19 +1378,33 @@ export async function registerRoutes(
         const ingredients = (recipe as any).ingredients as any[] | undefined;
         if (!ingredients || ingredients.length === 0) {
           const key = `generic:${recipe.id}`;
-          if (!aggregated.has(key)) {
-            aggregated.set(key, {
+          if (!totalAgg.has(key)) {
+            totalAgg.set(key, {
               name: recipe.name, displayName: recipe.name,
-              quantity: 0, unit: "porción", recipes: [], foodGroup: "Otros",
+              totalQty: 0, consumedQty: 0, unit: "porción", recipes: [], foodGroup: "Otros",
             });
           }
-          const entry = aggregated.get(key)!;
-          entry.quantity += 1;
+          const entry = totalAgg.get(key)!;
+          entry.totalQty += 1;
+
+          const t = trackingMap.get(`${meal.day}:${meal.type}`);
+          if (t?.completed) {
+            const ratio = (t.gramsConsumed && meal.prescribedGrams)
+              ? Math.min(2, Math.max(0, t.gramsConsumed / meal.prescribedGrams))
+              : 1;
+            entry.consumedQty += 1 * ratio;
+          }
           if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
           continue;
         }
 
-        const portionRatio = 1;
+        const t = trackingMap.get(`${meal.day}:${meal.type}`);
+        let consumeRatio = 0;
+        if (t?.completed) {
+          consumeRatio = (t.gramsConsumed && meal.prescribedGrams)
+            ? Math.min(2, Math.max(0, t.gramsConsumed / meal.prescribedGrams))
+            : 1;
+        }
 
         for (const ing of ingredients) {
           const canonical = ing.name.toLowerCase().trim();
@@ -1380,27 +1412,47 @@ export async function registerRoutes(
           const displayName = userCountry
             ? getIngredientName(ing.name, userCountry)
             : ing.name;
-          if (!aggregated.has(key)) {
-            aggregated.set(key, {
+          if (!totalAgg.has(key)) {
+            totalAgg.set(key, {
               name: ing.name, displayName,
-              quantity: 0, unit: ing.unit, recipes: [],
+              totalQty: 0, consumedQty: 0, unit: ing.unit, recipes: [],
               foodGroup: ing.foodGroup || "Otros",
             });
           }
-          const entry = aggregated.get(key)!;
-          entry.quantity += ing.quantity * portionRatio;
+          const entry = totalAgg.get(key)!;
+          entry.totalQty += ing.quantity;
+          entry.consumedQty += ing.quantity * consumeRatio;
           if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
         }
       }
 
-      const allItems = Array.from(aggregated.entries()).map(([key, val]) => ({
-        key,
-        name: val.displayName,
-        quantity: Math.round(val.quantity * 100) / 100,
-        unit: val.unit,
-        recipes: val.recipes,
-        foodGroup: val.foodGroup,
-      })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+      function formatFriendly(qty: number, unit: string): { displayQty: string; displayUnit: string } {
+        const u = unit.toLowerCase().trim();
+        if (u === 'g' || u === 'gramos' || u === 'gr') {
+          if (qty >= 1000) return { displayQty: (qty / 1000).toFixed(1).replace(/\.0$/, ''), displayUnit: 'kg' };
+        }
+        if (u === 'ml' || u === 'mililitros') {
+          if (qty >= 1000) return { displayQty: (qty / 1000).toFixed(1).replace(/\.0$/, ''), displayUnit: 'L' };
+        }
+        return { displayQty: String(Math.round(qty * 10) / 10), displayUnit: unit };
+      }
+
+      const allItems = Array.from(totalAgg.entries()).map(([key, val]) => {
+        const remaining = Math.max(0, val.totalQty - val.consumedQty);
+        const total = formatFriendly(val.totalQty, val.unit);
+        const rem = formatFriendly(remaining, val.unit);
+        return {
+          key,
+          name: val.displayName,
+          totalWeekQty: Math.round(val.totalQty * 100) / 100,
+          remainingQty: Math.round(remaining * 100) / 100,
+          totalDisplay: `${total.displayQty} ${total.displayUnit}`,
+          remainingDisplay: `${rem.displayQty} ${rem.displayUnit}`,
+          unit: val.unit,
+          recipes: val.recipes,
+          foodGroup: val.foodGroup,
+        };
+      }).sort((a, b) => a.name.localeCompare(b.name, "es"));
 
       const checkedItems = await store.getShoppingListChecked(plan.id, req.userId!);
       const checkedKeys = new Set(checkedItems.filter(i => i.checked).map(i => i.itemKey));
@@ -1409,15 +1461,21 @@ export async function registerRoutes(
         "Proteínas Magras", "Carbohidratos Complejos", "Verduras Fibrosas",
         "Grasas Saludables", "Lácteos", "Frutas", "Otros",
       ];
-      const grouped: Record<string, typeof allItems> = {};
+      const grouped: Record<string, any[]> = {};
       for (const item of allItems) {
         const group = item.foodGroup || "Otros";
         if (!grouped[group]) grouped[group] = [];
-        grouped[group].push({ ...item, checked: checkedKeys.has(item.key) } as any);
+        grouped[group].push({ ...item, checked: checkedKeys.has(item.key) });
       }
       const categories = groupOrder
         .filter(g => grouped[g]?.length)
         .map(g => ({ name: g, items: grouped[g] }));
+
+      const totalConsumed = allItems.reduce((s, i) => s + (i.totalWeekQty - i.remainingQty), 0);
+      const totalPrescribed = allItems.reduce((s, i) => s + i.totalWeekQty, 0);
+      const percentConsumed = totalPrescribed > 0 ? Math.round((totalConsumed / totalPrescribed) * 100) : 0;
+
+      const planAge = plan.createdAt ? (Date.now() - new Date(plan.createdAt).getTime()) / (1000 * 3600 * 24) : 0;
 
       res.json({
         planId: plan.id,
@@ -1428,6 +1486,11 @@ export async function registerRoutes(
         totalItems: allItems.length,
         categories,
         items: allItems.map(i => ({ ...i, checked: checkedKeys.has(i.key) })),
+        summary: {
+          percentConsumed,
+          lastUpdatedAt: new Date().toISOString(),
+        },
+        weeklyReminderDue: planAge >= 7,
       });
     } catch (err: any) {
       log(`Shopping list (auto) error: ${err.message}`, "plans");
@@ -1666,6 +1729,9 @@ export async function registerRoutes(
       const activeChallenges = await store.getAssignmentsForUser(req.userId!);
       const activeOnly = activeChallenges.filter(a => a.status === "active");
 
+      const planAgeInDays = activePlan?.createdAt
+        ? (Date.now() - new Date(activePlan.createdAt).getTime()) / (1000 * 3600 * 24) : 0;
+
       res.json({
         profile: profile || null,
         plan: planInfo,
@@ -1679,6 +1745,7 @@ export async function registerRoutes(
         awayEvents: awayEventsToday,
         gamification: { ...gamification, ...levelInfo },
         activeChallenges: activeOnly,
+        weeklyReminderDue: planAgeInDays >= 7,
       });
     } catch (err: any) {
       log(`Today error: ${err.message}`, "today");
