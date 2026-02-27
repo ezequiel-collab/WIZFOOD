@@ -419,6 +419,12 @@ export default function TodayPage() {
                 <div className="text-xs text-muted-foreground">
                   Semanal: {compliance.completionPct}%
                 </div>
+                {compliance.weeklyAdherence && (
+                  <div className="flex gap-3 text-xs mt-1">
+                    <span className="text-orange-400" data-testid="text-kcal-adherence">Kcal: {compliance.weeklyAdherence.kcalAdherencePct}%</span>
+                    <span className="text-red-400" data-testid="text-protein-adherence">Prot: {compliance.weeklyAdherence.proteinAdherencePct}%</span>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>

@@ -1278,33 +1278,49 @@ export async function registerRoutes(
         }
       }
 
-      // Compute daily macro targets from profile
       let dailyTargets: any = null;
-      if (profile?.calorieTargetKcal || (profile?.bmrKcal && profile?.activityLevel)) {
-        const warnings: string[] = [];
-        const calories = calculateDailyCalories(profile, warnings);
-        const macros = calculateMacroGrams(calories, profile);
-        dailyTargets = { calories, ...(macros || {}) };
+      if (profile) {
+        const tInputs = profileToTargetInputs(profile);
+        if (tInputs) {
+          const t = calculateTargets(tInputs);
+          dailyTargets = { calories: t.targetKcal, proteinG: t.proteinG, carbsG: t.carbsG, fatG: t.fatG };
+        }
       }
 
-      // Today consumed totals - scaled by grams
       const { scaleNutrition, computeDelta } = await import("@shared/schema");
       let consumedCalories = 0, consumedProtein = 0, consumedCarbs = 0, consumedFat = 0;
+      let prescribedCalories = 0, prescribedProtein = 0, prescribedCarbs = 0, prescribedFat = 0;
       for (const m of todayMeals) {
-        if (m.tracking?.completed && m.recipe) {
-          const grams = m.tracking.gramsConsumed || m.prescribedGrams || m.recipe.servingGrams || 100;
-          const scaled = scaleNutrition(m.recipe, grams);
-          consumedCalories += scaled.calories;
-          consumedProtein += scaled.protein;
-          consumedCarbs += scaled.carbs;
-          consumedFat += scaled.fat;
+        const hasPrescribedMacros = m.prescribedKcal != null;
+        const mealPKcal = hasPrescribedMacros ? m.prescribedKcal : (m.recipe ? scaleNutrition(m.recipe, m.prescribedGrams || m.recipe.servingGrams || 100).calories : 0);
+        const mealPProtein = hasPrescribedMacros ? m.prescribedProteinG : (m.recipe ? scaleNutrition(m.recipe, m.prescribedGrams || m.recipe.servingGrams || 100).protein : 0);
+        const mealPCarbs = hasPrescribedMacros ? m.prescribedCarbsG : (m.recipe ? scaleNutrition(m.recipe, m.prescribedGrams || m.recipe.servingGrams || 100).carbs : 0);
+        const mealPFat = hasPrescribedMacros ? m.prescribedFatG : (m.recipe ? scaleNutrition(m.recipe, m.prescribedGrams || m.recipe.servingGrams || 100).fat : 0);
+
+        prescribedCalories += mealPKcal;
+        prescribedProtein += mealPProtein;
+        prescribedCarbs += mealPCarbs;
+        prescribedFat += mealPFat;
+
+        if (m.tracking?.completed) {
+          const baseGrams = m.prescribedGrams || (m.recipe?.servingGrams) || 100;
+          let ratio = 1;
+          if (m.tracking.gramsConsumed && baseGrams > 0) {
+            ratio = Math.min(2, Math.max(0, m.tracking.gramsConsumed / baseGrams));
+          }
+          consumedCalories += Math.round(mealPKcal * ratio);
+          consumedProtein += Math.round(mealPProtein * ratio);
+          consumedCarbs += Math.round(mealPCarbs * ratio);
+          consumedFat += Math.round(mealPFat * ratio);
         }
-        if (m.recipe && m.prescribedGrams) {
-          const scaledPrescribed = scaleNutrition(m.recipe, m.prescribedGrams);
-          m.scaledNutrition = scaledPrescribed;
+
+        if (m.recipe) {
+          const pg = m.prescribedGrams || m.recipe.servingGrams || 100;
+          m.scaledNutrition = scaleNutrition(m.recipe, pg);
         }
-        if (m.tracking?.gramsConsumed && m.prescribedGrams) {
-          m.delta = computeDelta(m.prescribedGrams, m.tracking.gramsConsumed);
+        if (m.tracking?.gramsConsumed) {
+          const baseG = m.prescribedGrams || (m.recipe?.servingGrams) || 100;
+          m.delta = computeDelta(baseG, m.tracking.gramsConsumed);
         }
       }
 
@@ -1345,9 +1361,43 @@ export async function registerRoutes(
           }
         }
 
-        // Calorie deviation today
-        const todayCalories = todayMeals.reduce((sum, m) => sum + (m.recipe?.calories || 0), 0);
         const kcalDeviation = dailyTargets?.calories ? consumedCalories - dailyTargets.calories : 0;
+
+        let weeklyAdherence: any = null;
+        if (latestVersion && dailyTargets) {
+          const allMealsArr = latestVersion.meals as any[];
+          let totalPrescribedKcal = 0, totalConsumedKcal = 0;
+          let totalPrescribedProtein = 0, totalConsumedProtein = 0;
+          for (let d = 1; d <= 7; d++) {
+            const dayMeals = allMealsArr.filter((m: any) => m.day === d);
+            for (const dm of dayMeals) {
+              const hasPM = dm.prescribedKcal != null;
+              const pKcal = hasPM ? dm.prescribedKcal : (dm.recipe ? scaleNutrition(dm.recipe, dm.prescribedGrams || 100).calories : 0);
+              const pProt = hasPM ? dm.prescribedProteinG : (dm.recipe ? scaleNutrition(dm.recipe, dm.prescribedGrams || 100).protein : 0);
+              totalPrescribedKcal += pKcal;
+              totalPrescribedProtein += pProt;
+
+              const tk = allTrackingForPlan.find(t => t.day === d && t.mealType === dm.type);
+              if (tk?.completed) {
+                const baseG = dm.prescribedGrams || 100;
+                let ratio = 1;
+                if (tk.gramsConsumed && baseG > 0) {
+                  ratio = Math.min(2, Math.max(0, tk.gramsConsumed / baseG));
+                }
+                totalConsumedKcal += Math.round(pKcal * ratio);
+                totalConsumedProtein += Math.round(pProt * ratio);
+              }
+            }
+          }
+          weeklyAdherence = {
+            kcalAdherencePct: totalPrescribedKcal > 0 ? Math.round((totalConsumedKcal / totalPrescribedKcal) * 100) : 0,
+            proteinAdherencePct: totalPrescribedProtein > 0 ? Math.round((totalConsumedProtein / totalPrescribedProtein) * 100) : 0,
+            totalPrescribedKcal,
+            totalConsumedKcal,
+            totalPrescribedProtein,
+            totalConsumedProtein,
+          };
+        }
 
         compliance = {
           completionPct,
@@ -1358,6 +1408,7 @@ export async function registerRoutes(
           todayCompletedCount: todayMeals.filter(m => m.tracking?.completed).length,
           todayTotalCount: todayMeals.length,
           todayPct: todayMeals.length > 0 ? Math.round((todayMeals.filter(m => m.tracking?.completed).length / todayMeals.length) * 100) : 0,
+          weeklyAdherence,
         };
       }
 
@@ -1378,6 +1429,7 @@ export async function registerRoutes(
         todayMeals,
         dailyTargets,
         consumed: { calories: consumedCalories, protein: consumedProtein, carbs: consumedCarbs, fat: consumedFat },
+        prescribed: { calories: prescribedCalories, protein: prescribedProtein, carbs: prescribedCarbs, fat: prescribedFat },
         water: { glasses: water?.glasses || 0, goal: settings?.waterGoalGlasses || 8 },
         settings: settings || null,
         compliance,
@@ -1415,13 +1467,16 @@ export async function registerRoutes(
       const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
       const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
 
-      const warnings: string[] = [];
       let dailyCalorieTarget = 0;
+      let macroTargets: { proteinG: number; carbsG: number; fatG: number } | null = null;
       if (profile) {
-        dailyCalorieTarget = calculateDailyCalories(profile, warnings);
+        const tInputs = profileToTargetInputs(profile);
+        if (tInputs) {
+          const t = calculateTargets(tInputs);
+          dailyCalorieTarget = t.targetKcal;
+          macroTargets = { proteinG: t.proteinG, carbsG: t.carbsG, fatG: t.fatG };
+        }
       }
-
-      const macroTargets = profile && dailyCalorieTarget > 0 ? calculateMacroGrams(dailyCalorieTarget, profile) : null;
 
       const dailyData = [];
       const dayNames = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -1436,19 +1491,24 @@ export async function registerRoutes(
         const { scaleNutrition: scaleNut } = await import("@shared/schema");
         for (const m of dayMeals) {
           const recipe = recipeMap.get(m.recipeId);
-          if (recipe) {
-            const prescribedG = m.prescribedGrams || recipe.servingGrams || 100;
-            const plannedScaled = scaleNut(recipe, prescribedG);
-            plannedCal += plannedScaled.calories;
-            const trk = trackingMap.get(`${m.day}-${m.type}`);
-            if (trk?.completed) {
-              const consumedG = trk.gramsConsumed || prescribedG;
-              const consumed = scaleNut(recipe, consumedG);
-              consumedCal += consumed.calories;
-              consumedP += consumed.protein;
-              consumedC += consumed.carbs;
-              consumedF += consumed.fat;
+          const hasPM = m.prescribedKcal != null;
+          const mealPKcal = hasPM ? m.prescribedKcal : (recipe ? scaleNut(recipe, m.prescribedGrams || recipe.servingGrams || 100).calories : 0);
+          const mealPProt = hasPM ? m.prescribedProteinG : (recipe ? scaleNut(recipe, m.prescribedGrams || recipe.servingGrams || 100).protein : 0);
+          const mealPCarbs = hasPM ? m.prescribedCarbsG : (recipe ? scaleNut(recipe, m.prescribedGrams || recipe.servingGrams || 100).carbs : 0);
+          const mealPFat = hasPM ? m.prescribedFatG : (recipe ? scaleNut(recipe, m.prescribedGrams || recipe.servingGrams || 100).fat : 0);
+          plannedCal += mealPKcal;
+
+          const trk = trackingMap.get(`${m.day}-${m.type}`);
+          if (trk?.completed) {
+            const baseG = m.prescribedGrams || (recipe?.servingGrams) || 100;
+            let ratio = 1;
+            if (trk.gramsConsumed && baseG > 0) {
+              ratio = Math.min(2, Math.max(0, trk.gramsConsumed / baseG));
             }
+            consumedCal += Math.round(mealPKcal * ratio);
+            consumedP += Math.round(mealPProt * ratio);
+            consumedC += Math.round(mealPCarbs * ratio);
+            consumedF += Math.round(mealPFat * ratio);
           }
         }
 
@@ -2462,8 +2522,11 @@ export async function registerRoutes(
               });
             }
 
-            const warnings: string[] = [];
-            const dailyTarget = profile ? calculateDailyCalories(profile, warnings) : 0;
+            let dailyTarget = 0;
+            if (profile) {
+              const tInputs = profileToTargetInputs(profile);
+              if (tInputs) { dailyTarget = calculateTargets(tInputs).targetKcal; }
+            }
 
             planAnalysis = {
               planName: latestPlan.name,
