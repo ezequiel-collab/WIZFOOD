@@ -49,6 +49,33 @@ export async function getUsersByCoach(coachId: string): Promise<User[]> {
   return db.select().from(users).where(eq(users.coachId, coachId));
 }
 
+export async function getOrphanedB2CClients(): Promise<User[]> {
+  const allB2C = await db.select().from(users).where(eq(users.role, "B2C"));
+  const orphaned: User[] = [];
+  for (const client of allB2C) {
+    if (!client.coachId) {
+      orphaned.push(client);
+      continue;
+    }
+    const coach = await getUserById(client.coachId);
+    if (!coach || coach.role !== "B2B") {
+      orphaned.push(client);
+    }
+  }
+  return orphaned;
+}
+
+export async function reassignClient(clientId: string, newCoachId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({ coachId: newCoachId }).where(eq(users.id, clientId)).returning();
+  return user;
+}
+
+export async function isValidCoach(coachId: string | null | undefined): Promise<boolean> {
+  if (!coachId) return false;
+  const coach = await getUserById(coachId);
+  return !!(coach && coach.role === "B2B");
+}
+
 export async function updateUser(id: string, data: { name?: string; email?: string; password?: string }): Promise<User | undefined> {
   const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
   return updated;

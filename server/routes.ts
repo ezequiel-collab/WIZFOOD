@@ -38,6 +38,36 @@ const recipeImageUpload = multer({
   },
 });
 
+async function resolveClientAccess(clientId: string, coachUserId: string): Promise<{ client: any | null; isOrphaned: boolean; autoReassigned: boolean }> {
+  const client = await store.getUserById(clientId);
+  if (!client || client.role !== "B2C") return { client: null, isOrphaned: false, autoReassigned: false };
+
+  if (client.coachId === coachUserId) {
+    return { client, isOrphaned: false, autoReassigned: false };
+  }
+
+  const validCoach = await store.isValidCoach(client.coachId);
+  if (!validCoach) {
+    return { client, isOrphaned: true, autoReassigned: false };
+  }
+
+  return { client: null, isOrphaned: false, autoReassigned: false };
+}
+
+async function ensureClientAccess(clientId: string, coachUserId: string, autoReassign: boolean = false): Promise<{ client: any | null; reassigned: boolean }> {
+  const { client, isOrphaned } = await resolveClientAccess(clientId, coachUserId);
+  if (!client) return { client: null, reassigned: false };
+
+  if (isOrphaned && autoReassign) {
+    await store.reassignClient(clientId, coachUserId);
+    log(`Auto-reassigned orphaned client ${clientId} to coach ${coachUserId}`, "b2b");
+    const updated = await store.getUserById(clientId);
+    return { client: updated || client, reassigned: true };
+  }
+
+  return { client, reassigned: false };
+}
+
 function getProfileMissingFields(profile: any): string[] {
   const missing: string[] = [];
   if (!profile?.country || typeof profile.country !== 'string' || profile.country.trim() === '') missing.push("País");
@@ -1845,15 +1875,27 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   app.get("/api/b2b/clients", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
-      const clients = await store.getUsersByCoach(req.userId!);
-      const result = await Promise.all(clients.map(async (c) => {
+      const ownClients = await store.getUsersByCoach(req.userId!);
+      const orphanedClients = await store.getOrphanedB2CClients();
+      const allClients = [...ownClients];
+      const ownIds = new Set(ownClients.map(c => c.id));
+      for (const oc of orphanedClients) {
+        if (!ownIds.has(oc.id)) allClients.push(oc);
+      }
+      const result = await Promise.all(allClients.map(async (c) => {
         const profile = await store.getProfileByUserId(c.id);
         const clientPlans = await store.getPlansByUser(c.id);
+        const isOrphaned = !c.coachId || !(await store.isValidCoach(c.coachId));
+        const isMine = c.coachId === req.userId;
         return {
           id: c.id, email: c.email, name: c.name, role: c.role,
           profileComplete: !!profile?.age,
           planCount: clientPlans.length,
           latestPlanStatus: clientPlans.length > 0 ? clientPlans[clientPlans.length - 1].status : null,
+          staffVerified: c.staffVerified,
+          coachId: c.coachId,
+          isOrphaned,
+          isMine,
         };
       }));
       res.json(result);
@@ -1892,8 +1934,8 @@ export async function registerRoutes(
   app.put("/api/b2b/clients/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const { name, email } = req.body;
@@ -1911,8 +1953,8 @@ export async function registerRoutes(
   app.get("/api/b2b/clients/:clientId/profile", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const profile = await store.getProfileByUserId(clientId);
@@ -1925,8 +1967,8 @@ export async function registerRoutes(
   app.put("/api/b2b/clients/:clientId/profile", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const result = sanitizeProfileBody(req.body, clientId);
@@ -1942,8 +1984,8 @@ export async function registerRoutes(
   app.get("/api/b2b/clients/:clientId/check-ins", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const checkIns = await store.getCheckInsByUser(clientId);
@@ -1957,8 +1999,8 @@ export async function registerRoutes(
   app.get("/api/b2b/clients/:clientId/weekly-checkins", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const checkins = await store.getRecentWeeklyCheckins(clientId, 12);
@@ -1972,8 +2014,8 @@ export async function registerRoutes(
   app.get("/api/b2b/clients/:clientId/targets", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const profile = await store.getProfileByUserId(clientId);
@@ -2017,8 +2059,8 @@ export async function registerRoutes(
   app.post("/api/b2b/clients/:clientId/adjust-target", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const { targetKcal, proteinG, carbsG, fatG, reason } = req.body;
@@ -2075,8 +2117,8 @@ export async function registerRoutes(
   app.post("/api/b2b/clients/:clientId/simplify-plan", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
 
@@ -2138,8 +2180,8 @@ export async function registerRoutes(
     const warnings: string[] = [];
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
 
@@ -2427,8 +2469,8 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Plantilla no encontrada" });
       }
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
       const plan = await store.createPlan({
@@ -2718,8 +2760,8 @@ export async function registerRoutes(
   app.get("/api/b2b/clients/:clientId/report", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
-      const client = await store.getUserById(clientId);
-      if (!client || client.coachId !== req.userId) {
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) {
         return res.status(404).json({ message: "Cliente no encontrado" });
       }
 
@@ -2960,12 +3002,35 @@ export async function registerRoutes(
   app.post("/api/b2b/clients/:id/verify", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.id as string;
+      const { client } = await ensureClientAccess(clientId, req.userId!, true);
+      if (!client) return res.status(404).json({ message: "Cliente no encontrado" });
+
       const updated = await store.verifyUser(clientId, req.userId!);
       if (!updated) return res.status(404).json({ message: "Cliente no encontrado" });
       res.json(updated);
     } catch (err: any) {
       log(`Verify user error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al verificar usuario" });
+    }
+  });
+
+  app.post("/api/b2b/clients/:id/claim", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.id as string;
+      const client = await store.getUserById(clientId);
+      if (!client || client.role !== "B2C") return res.status(404).json({ message: "Cliente no encontrado" });
+
+      const validCoach = await store.isValidCoach(client.coachId);
+      if (validCoach && client.coachId !== req.userId) {
+        return res.status(403).json({ message: "Este cliente ya tiene un nutricionista asignado" });
+      }
+
+      const updated = await store.reassignClient(clientId, req.userId!);
+      log(`B2B coach ${req.userId} claimed client ${clientId} (prev coachId: ${client.coachId})`, "b2b");
+      res.json({ success: true, client: updated });
+    } catch (err: any) {
+      log(`Claim client error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al tomar cliente" });
     }
   });
 
