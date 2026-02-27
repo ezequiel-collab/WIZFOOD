@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth, Role } from '@/hooks/use-auth';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Activity, Loader2 } from 'lucide-react';
+import { Activity, Loader2, UserCheck, AlertTriangle } from 'lucide-react';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);
@@ -16,6 +16,32 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
   const { login, register } = useAuth();
   const [, setLocation] = useLocation();
+  const searchString = useSearch();
+
+  const params = new URLSearchParams(searchString);
+  const inviteToken = params.get('invite');
+
+  const [inviteInfo, setInviteInfo] = useState<{
+    valid: boolean; nutritionistName?: string; clientName?: string;
+    country?: string; reason?: string;
+  } | null>(null);
+  const [inviteLoading, setInviteLoading] = useState(false);
+
+  useEffect(() => {
+    if (inviteToken) {
+      setIsLogin(false);
+      setRole('B2C');
+      setInviteLoading(true);
+      fetch(`/api/invitations/validate/${inviteToken}`)
+        .then(r => r.json())
+        .then(data => {
+          setInviteInfo(data);
+          if (data.clientName) setName(data.clientName);
+        })
+        .catch(() => setInviteInfo({ valid: false, reason: 'error' }))
+        .finally(() => setInviteLoading(false));
+    }
+  }, [inviteToken]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +52,7 @@ export default function AuthPage() {
       if (isLogin) {
         result = await login(email, password);
       } else {
-        result = await register(email, name, password, role);
+        result = await register(email, name, password, role, inviteToken || undefined);
       }
       if (result) {
         setError(result);
@@ -49,17 +75,45 @@ export default function AuthPage() {
           <p className="text-muted-foreground">Nutrición inteligente y adaptable</p>
         </div>
 
+        {inviteToken && inviteInfo && !inviteLoading && (
+          <Card className={`border ${inviteInfo.valid ? 'border-primary/30 bg-primary/5' : 'border-amber-500/30 bg-amber-500/5'}`}>
+            <CardContent className="p-4 flex items-start gap-3">
+              {inviteInfo.valid ? (
+                <>
+                  <UserCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-medium text-primary" data-testid="text-invite-valid">Invitación de {inviteInfo.nutritionistName}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">Completá tu registro para comenzar tu plan nutricional personalizado.</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-medium text-amber-300" data-testid="text-invite-invalid">Invitación no válida</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {inviteInfo.reason === 'expired' ? 'Esta invitación ha expirado.' :
+                       inviteInfo.reason === 'already_used' ? 'Esta invitación ya fue utilizada.' :
+                       'No se encontró esta invitación.'} Podés registrarte igualmente.
+                    </p>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="bg-card border border-border">
           <CardHeader>
             <CardTitle>{isLogin ? 'Iniciar Sesión' : 'Crear Cuenta'}</CardTitle>
             <CardDescription>
-              {isLogin ? 'Ingresa para ver tu plan' : 'Únete a la revolución nutricional'}
+              {isLogin ? 'Ingresa para ver tu plan' : inviteToken && inviteInfo?.valid ? `Registrate con tu nutricionista` : 'Únete a la revolución nutricional'}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-6">
               
-              {!isLogin && (
+              {!isLogin && !inviteToken && (
                 <div className="flex gap-2 p-1 bg-muted/50 rounded-xl">
                   <Button 
                     type="button" 
@@ -124,7 +178,7 @@ export default function AuthPage() {
 
               <Button
                 type="submit"
-                className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
+                className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
                 data-testid="button-submit-auth"
                 disabled={submitting}
               >

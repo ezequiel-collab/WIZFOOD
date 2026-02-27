@@ -10,7 +10,7 @@ import {
   AlertTriangle, UserCheck, Wrench
 } from 'lucide-react';
 
-type Tab = 'nutritionists' | 'clients' | 'reviews' | 'config';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config';
 
 interface Nutritionist {
   id: string;
@@ -48,6 +48,7 @@ export default function AdminPanel() {
   const tabs: { key: Tab; label: string; icon: any }[] = [
     { key: 'nutritionists', label: 'Nutricionistas', icon: Users },
     { key: 'clients', label: 'Clientes', icon: UserCheck },
+    { key: 'acceptances', label: 'Altas', icon: UserPlus },
     { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
     { key: 'config', label: 'Config', icon: Settings },
   ];
@@ -97,6 +98,7 @@ export default function AdminPanel() {
         {tab === 'nutritionists' && <NutritionistsTab />}
         {tab === 'clients' && <ClientsTab />}
         {tab === 'reviews' && <ReviewsTab />}
+        {tab === 'acceptances' && <AcceptancesTab />}
         {tab === 'config' && <ConfigTab />}
       </main>
     </div>
@@ -758,6 +760,138 @@ function ReviewsTab() {
                     </div>
                   )}
                 </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AcceptancesTab() {
+  const { toast } = useToast();
+  const [pending, setPending] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [nutritionists, setNutritionists] = useState<any[]>([]);
+  const [selectedCoach, setSelectedCoach] = useState<Record<string, string>>({});
+  const [processing, setProcessing] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [pendingRes, b2bRes] = await Promise.all([
+          apiRequest('GET', '/api/admin/pending-acceptances'),
+          apiRequest('GET', '/api/admin/b2b-list'),
+        ]);
+        const pendingData = await pendingRes.json();
+        const b2bData = await b2bRes.json();
+        setPending(pendingData);
+        setNutritionists(b2bData.filter((n: any) => n.adminVerified));
+      } catch {} finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const approve = async (userId: string) => {
+    setProcessing(userId);
+    try {
+      const coachId = selectedCoach[userId] || undefined;
+      await apiRequest('POST', `/api/admin/pending-acceptances/${userId}/approve`, { nutritionistId: coachId });
+      setPending(prev => prev.filter(u => u.id !== userId));
+      toast({ title: 'Alta aprobada', description: coachId ? 'Usuario aprobado y asignado.' : 'Usuario aprobado sin asignar.' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo aprobar.' });
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  const reject = async (userId: string) => {
+    setProcessing(userId);
+    try {
+      await apiRequest('POST', `/api/admin/pending-acceptances/${userId}/reject`);
+      setPending(prev => prev.filter(u => u.id !== userId));
+      toast({ title: 'Alta rechazada' });
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo rechazar.' });
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-lg font-semibold" data-testid="text-acceptances-title">Altas sin invitación</h2>
+      <p className="text-xs text-muted-foreground -mt-4">
+        Usuarios que se registraron sin link de invitación. Requieren aprobación manual.
+      </p>
+
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+      ) : pending.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground border border-dashed border-border rounded-xl" data-testid="text-no-pending">
+          No hay altas pendientes.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {pending.map(u => (
+            <div
+              key={u.id}
+              className="bg-card border border-border rounded-xl p-4 space-y-3"
+              data-testid={`card-acceptance-${u.id}`}
+            >
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">{u.name}</p>
+                  <p className="text-xs text-muted-foreground">{u.email}</p>
+                </div>
+                <span className="text-[10px] text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded-full font-semibold">
+                  Pendiente
+                </span>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-muted-foreground">Asignar nutricionista (opcional)</label>
+                <select
+                  value={selectedCoach[u.id] || ''}
+                  onChange={e => setSelectedCoach(prev => ({ ...prev, [u.id]: e.target.value }))}
+                  className="w-full mt-1 bg-muted border border-border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                  data-testid={`select-coach-${u.id}`}
+                >
+                  <option value="">Sin asignar</option>
+                  {nutritionists.map(n => (
+                    <option key={n.id} value={n.id}>{n.name} ({n.email})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => approve(u.id)}
+                  disabled={processing === u.id}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 disabled:opacity-50"
+                  data-testid={`button-approve-${u.id}`}
+                >
+                  {processing === u.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                  Aprobar
+                </button>
+                <button
+                  onClick={() => reject(u.id)}
+                  disabled={processing === u.id}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium bg-destructive/10 text-destructive rounded-lg hover:bg-destructive/20 disabled:opacity-50"
+                  data-testid={`button-reject-${u.id}`}
+                >
+                  <X size={14} />
+                  Rechazar
+                </button>
+              </div>
+
+              {u.createdAt && (
+                <p className="text-[10px] text-muted-foreground">
+                  Registrado {new Date(u.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                </p>
               )}
             </div>
           ))}

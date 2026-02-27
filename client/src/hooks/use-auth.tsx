@@ -108,12 +108,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const register = useCallback(async (email: string, name: string, password: string, role: Role): Promise<string | null> => {
+  const register = useCallback(async (email: string, name: string, password: string, role: Role, inviteToken?: string): Promise<string | null> => {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, name, password, role }),
+        body: JSON.stringify({ email, name, password, role, ...(inviteToken ? { inviteToken } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) return data.message || 'Error al registrar';

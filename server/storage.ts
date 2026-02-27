@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { eq, and, inArray, not, desc, gte, lte, ilike, or } from "drizzle-orm";
+import { eq, and, inArray, not, desc, gte, lte, ilike, or, sql } from "drizzle-orm";
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
@@ -7,8 +7,9 @@ import {
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
   planTemplates, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
-  taskEvents, weeklyCheckins, planAdjustments,
+  taskEvents, weeklyCheckins, planAdjustments, invitations,
   type User, type InsertUser, type Profile, type InsertProfile,
+  type Invitation,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
   type CheckIn, type InsertCheckIn,
   type MealTracking, type InsertMealTracking,
@@ -99,7 +100,11 @@ export async function listVerifiedB2BUsers(): Promise<User[]> {
   return db.select().from(users).where(and(eq(users.role, "B2B"), eq(users.adminVerified, true)));
 }
 
-export async function updateUser(id: string, data: { name?: string; email?: string; password?: string }): Promise<User | undefined> {
+export async function getAdminUsers(): Promise<User[]> {
+  return db.select().from(users).where(eq(users.role, "ADMIN"));
+}
+
+export async function updateUser(id: string, data: { name?: string; email?: string; password?: string; pendingAdminAcceptance?: boolean; adminVerified?: boolean; coachId?: string | null }): Promise<User | undefined> {
   const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
   return updated;
 }
@@ -1165,4 +1170,52 @@ export async function createPlanAdjustment(data: {
 
 export async function getPlanAdjustments(planId: string): Promise<PlanAdjustment[]> {
   return db.select().from(planAdjustments).where(eq(planAdjustments.planId, planId));
+}
+
+// ─── INVITATIONS ───
+export async function createInvitation(data: {
+  token: string; nutritionistId: string; country?: string;
+  clientEmail?: string; clientName?: string; expiresAt?: Date;
+}): Promise<Invitation> {
+  const [row] = await db.insert(invitations).values(data).returning();
+  return row;
+}
+
+export async function getInvitationByToken(token: string): Promise<Invitation | undefined> {
+  const [row] = await db.select().from(invitations).where(eq(invitations.token, token));
+  return row;
+}
+
+export async function getInvitationsByNutritionist(nutritionistId: string): Promise<Invitation[]> {
+  return db.select().from(invitations)
+    .where(eq(invitations.nutritionistId, nutritionistId))
+    .orderBy(desc(invitations.createdAt));
+}
+
+export async function markInvitationUsed(token: string, userId: string): Promise<void> {
+  await db.update(invitations).set({
+    usedAt: new Date(),
+    usedByUserId: userId,
+  }).where(eq(invitations.token, token));
+}
+
+export async function updateInvitationSent(id: string): Promise<Invitation | undefined> {
+  const [row] = await db.update(invitations).set({
+    lastSentAt: new Date(),
+    sentCount: sql`COALESCE(sent_count, 0) + 1`,
+  }).where(eq(invitations.id, id)).returning();
+  return row;
+}
+
+export async function getPendingAdminAcceptanceUsers(): Promise<User[]> {
+  return db.select().from(users).where(
+    and(eq(users.role, "B2C"), eq(users.pendingAdminAcceptance, true))
+  ).orderBy(desc(users.createdAt));
+}
+
+export async function approveAdminAcceptance(userId: string, nutritionistId?: string): Promise<User | undefined> {
+  const updateData: any = { pendingAdminAcceptance: false };
+  if (nutritionistId) updateData.coachId = nutritionistId;
+  const [row] = await db.update(users).set(updateData).where(eq(users.id, userId)).returning();
+  return row;
 }

@@ -17,11 +17,30 @@ export const users = pgTable("users", {
   staffVerifiedByUserId: varchar("staff_verified_by_user_id"),
   adminVerified: boolean("admin_verified").default(false),
   adminVerifiedAt: timestamp("admin_verified_at"),
+  pendingAdminAcceptance: boolean("pending_admin_acceptance").default(false),
+  inviteToken: text("invite_token"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// ─── INVITATIONS ───
+export const invitations = pgTable("invitations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  token: text("token").notNull().unique(),
+  nutritionistId: varchar("nutritionist_id").notNull(),
+  country: text("country"),
+  clientEmail: text("client_email"),
+  clientName: text("client_name"),
+  expiresAt: timestamp("expires_at"),
+  usedAt: timestamp("used_at"),
+  usedByUserId: varchar("used_by_user_id"),
+  lastSentAt: timestamp("last_sent_at"),
+  sentCount: integer("sent_count").default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type Invitation = typeof invitations.$inferSelect;
 
 // ─── COUNTRIES ───
 export const ALLOWED_COUNTRY_CODES = [

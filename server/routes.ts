@@ -137,20 +137,61 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   app.post("/api/auth/register", async (req, res) => {
     try {
-      const { email, name, password, role } = req.body;
+      const { email, name, password, role, inviteToken } = req.body;
       if (!email || !password) return res.status(400).json({ message: "Email y contraseña son requeridos" });
       
       const existing = await store.getUserByEmail(email);
       if (existing) return res.status(409).json({ message: "Email ya registrado" });
 
       const userRole = role === "B2B" ? "B2B" : "B2C";
+
+      let invitation: any = null;
+      let inviteValid = false;
+      let inviteWarning: string | undefined;
+      if (inviteToken && userRole === "B2C") {
+        invitation = await store.getInvitationByToken(inviteToken);
+        if (!invitation) {
+          inviteWarning = "Invitación no encontrada. Registro procesado como alta orgánica.";
+        } else if (invitation.usedAt) {
+          inviteWarning = "Esta invitación ya fue utilizada. Registro procesado como alta orgánica.";
+          invitation = null;
+        } else if (invitation.expiresAt && new Date(invitation.expiresAt) < new Date()) {
+          inviteWarning = "La invitación ha expirado. Registro procesado como alta orgánica.";
+          invitation = null;
+        } else {
+          inviteValid = true;
+        }
+      }
+
       const user = await store.createUser({
         email,
         name: name || email.split("@")[0],
         password: hashPassword(password),
         role: userRole,
         adminVerified: userRole === "B2C" ? true : false,
+        ...(inviteValid && invitation ? {
+          coachId: invitation.nutritionistId,
+          inviteToken: invitation.token,
+        } : {}),
+        ...(userRole === "B2C" && !inviteValid ? {
+          pendingAdminAcceptance: true,
+        } : {}),
       });
+
+      if (inviteValid && invitation) {
+        await store.markInvitationUsed(invitation.token, user.id);
+        await store.createAlert({
+          coachId: invitation.nutritionistId,
+          clientId: user.id,
+          type: "CLIENT_REGISTERED",
+          title: "Nuevo cliente registrado",
+          message: `${user.name} (${user.email}) se registró con tu invitación.`,
+          severity: "info",
+        });
+        log(`User ${user.email} registered via invite from nutritionist ${invitation.nutritionistId}`, "auth");
+      } else if (userRole === "B2C") {
+        log(`User ${user.email} registered organically (pending admin acceptance)`, "auth");
+      }
 
       const token = generateToken(user.id, user.role);
       res.status(201).json({
@@ -161,6 +202,7 @@ export async function registerRoutes(
           staffVerified: user.staffVerified ?? false,
         },
         pendingAdminVerification: userRole === "B2B",
+        ...(inviteWarning ? { inviteWarning } : {}),
       });
     } catch (err: any) {
       log(`Register error: ${err.message}`, "auth");
@@ -2146,6 +2188,86 @@ export async function registerRoutes(
     }
   });
 
+  // ════════════════════════════════════════════
+  // INVITATIONS (B2B)
+  // ════════════════════════════════════════════
+  app.post("/api/b2b/invitations", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { clientEmail, clientName, country, expiresInDays } = req.body;
+      const token = crypto.randomBytes(24).toString("hex");
+      const expiresAt = expiresInDays ? new Date(Date.now() + expiresInDays * 24 * 3600 * 1000) : undefined;
+      const invitation = await store.createInvitation({
+        token,
+        nutritionistId: req.userId!,
+        country: country || undefined,
+        clientEmail: clientEmail || undefined,
+        clientName: clientName || undefined,
+        expiresAt,
+      });
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'] || 'localhost:5000';
+      const inviteLink = `${protocol}://${host}/auth?invite=${token}`;
+      res.status(201).json({ invitation, inviteLink });
+    } catch (err: any) {
+      log(`Create invitation error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al crear invitación" });
+    }
+  });
+
+  app.get("/api/b2b/invitations", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const list = await store.getInvitationsByNutritionist(req.userId!);
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'] || 'localhost:5000';
+      const result = list.map(inv => ({
+        ...inv,
+        inviteLink: `${protocol}://${host}/auth?invite=${inv.token}`,
+        isExpired: inv.expiresAt ? new Date(inv.expiresAt) < new Date() : false,
+        isUsed: !!inv.usedAt,
+      }));
+      res.json(result);
+    } catch (err: any) {
+      log(`List invitations error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al listar invitaciones" });
+    }
+  });
+
+  app.post("/api/b2b/invitations/:id/resend", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const updated = await store.updateInvitationSent(req.params.id);
+      if (!updated) return res.status(404).json({ message: "Invitación no encontrada" });
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'] || 'localhost:5000';
+      const inviteLink = `${protocol}://${host}/auth?invite=${updated.token}`;
+      res.json({
+        invitation: updated,
+        inviteLink,
+        copyText: `¡Hola${updated.clientName ? ` ${updated.clientName}` : ''}! Te invito a usar Wizfood para gestionar tu nutrición. Registrate aquí: ${inviteLink}`,
+      });
+    } catch (err: any) {
+      log(`Resend invitation error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al reenviar invitación" });
+    }
+  });
+
+  app.get("/api/invitations/validate/:token", async (req, res) => {
+    try {
+      const invitation = await store.getInvitationByToken(req.params.token);
+      if (!invitation) return res.json({ valid: false, reason: "not_found" });
+      if (invitation.usedAt) return res.json({ valid: false, reason: "already_used" });
+      if (invitation.expiresAt && new Date(invitation.expiresAt) < new Date()) return res.json({ valid: false, reason: "expired" });
+      const nutritionist = await store.getUserById(invitation.nutritionistId);
+      res.json({
+        valid: true,
+        nutritionistName: nutritionist?.name || "Nutricionista",
+        clientName: invitation.clientName || undefined,
+        country: invitation.country || undefined,
+      });
+    } catch (err: any) {
+      res.status(500).json({ valid: false, reason: "error" });
+    }
+  });
+
   app.put("/api/b2b/clients/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const clientId = req.params.clientId as string;
@@ -3708,6 +3830,49 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       res.json({ unverifiedAccessHours });
     } catch (err: any) {
       res.status(500).json({ message: "Error al actualizar configuración" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // ADMIN: ORGANIC REGISTRATIONS
+  // ════════════════════════════════════════════
+  app.get("/api/admin/pending-acceptances", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const pending = await store.getPendingAdminAcceptanceUsers();
+      res.json(pending.map(u => ({
+        id: u.id, email: u.email, name: u.name,
+        createdAt: u.createdAt, coachId: u.coachId,
+        staffVerified: u.staffVerified,
+      })));
+    } catch (err: any) {
+      log(`Admin pending acceptances error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al listar altas pendientes" });
+    }
+  });
+
+  app.post("/api/admin/pending-acceptances/:userId/approve", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { nutritionistId } = req.body;
+      const updated = await store.approveAdminAcceptance(req.params.userId, nutritionistId || undefined);
+      if (!updated) return res.status(404).json({ message: "Usuario no encontrado" });
+      log(`Admin approved organic registration: ${updated.email}, coach: ${nutritionistId || 'none'}`, "admin");
+      res.json({ message: "Alta aprobada", user: { id: updated.id, email: updated.email, name: updated.name, coachId: updated.coachId } });
+    } catch (err: any) {
+      log(`Admin approve acceptance error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al aprobar alta" });
+    }
+  });
+
+  app.post("/api/admin/pending-acceptances/:userId/reject", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.params.userId);
+      if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
+      await store.updateUser(user.id, { pendingAdminAcceptance: false, adminVerified: false });
+      log(`Admin rejected organic registration: ${user.email}`, "admin");
+      res.json({ message: "Alta rechazada" });
+    } catch (err: any) {
+      log(`Admin reject acceptance error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al rechazar alta" });
     }
   });
 
