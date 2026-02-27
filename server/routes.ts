@@ -692,54 +692,62 @@ export async function registerRoutes(
     return [...base, "Merienda", "Snack", "Colación"];
   }
 
-  function selectBatchRecipes(allRecipes: any[], macroType: string, warnings: string[]): { desayuno: any; merienda: any; almuerzos: any[]; cenas: any[] } | null {
-    const bySlot = (slot: string) => allRecipes.filter(r => r.mealSlot === slot);
-    const desayunoPool = bySlot('desayuno');
-    const meriendaPool = bySlot('merienda');
-    const almuerzoPool = bySlot('almuerzo');
-    const cenaPool = bySlot('cena');
+  interface BatchResult {
+    pools: Record<string, any[]>;
+    insufficientSlots: { slot: string; available: number; needed: number }[];
+  }
 
+  function selectBatchRecipes(allRecipes: any[], macroType: string, warnings: string[], mealSlotTypes: string[]): BatchResult | null {
+    const bySlot = (slot: string) => {
+      const slotKey = slot.toLowerCase().replace(/\s+/g, '').replace(/merienda2?/i, 'merienda');
+      return allRecipes.filter(r => {
+        const rSlot = (r.mealSlot || '').toLowerCase();
+        return rSlot === slotKey;
+      });
+    };
     const fallbackPool = allRecipes.filter(r => !r.mealSlot);
-
-    if (desayunoPool.length === 0 && fallbackPool.length === 0) { warnings.push('No hay recetas de desayuno disponibles.'); return null; }
-    if (almuerzoPool.length + fallbackPool.length < 3) { warnings.push('No hay suficientes recetas de almuerzo.'); return null; }
-    if (cenaPool.length + fallbackPool.length < 3) { warnings.push('No hay suficientes recetas de cena.'); return null; }
 
     const preferMacro = (pool: any[]) => {
       const matching = pool.filter(r => r.macroType === macroType);
-      return matching.length > 0 ? [...pool, ...matching] : pool;
+      return matching.length > 0 ? matching : pool;
     };
 
-    const pickRandom = (pool: any[]) => pool[Math.floor(Math.random() * pool.length)];
-    const pickNUnique = (pool: any[], n: number, fallback: any[]): any[] => {
-      const combined = [...pool, ...fallback];
-      const weighted = preferMacro(combined);
-      const result: any[] = [];
-      const usedIds = new Set<string>();
-      let attempts = 0;
-      while (result.length < n && attempts < n * 10) {
-        const r = pickRandom(weighted);
-        if (r && !usedIds.has(r.id)) {
-          result.push(r);
-          usedIds.add(r.id);
-        }
-        attempts++;
-      }
-      if (result.length < n) {
-        for (const r of combined) {
-          if (!usedIds.has(r.id)) { result.push(r); usedIds.add(r.id); }
-          if (result.length >= n) break;
-        }
+    const shuffleArray = (arr: any[]) => {
+      const result = [...arr];
+      for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
       }
       return result;
     };
 
-    const desayuno = pickRandom(desayunoPool.length > 0 ? preferMacro(desayunoPool) : fallbackPool);
-    const merienda = pickRandom(meriendaPool.length > 0 ? preferMacro(meriendaPool) : fallbackPool);
-    const almuerzos = pickNUnique(almuerzoPool, 3, fallbackPool);
-    const cenas = pickNUnique(cenaPool, 3, fallbackPool);
+    const dedupeById = (arr: any[]): any[] => {
+      const seen = new Set<string>();
+      return arr.filter(r => { if (seen.has(r.id)) return false; seen.add(r.id); return true; });
+    };
 
-    return { desayuno, merienda, almuerzos, cenas };
+    const uniqueSlots = [...new Set(mealSlotTypes)];
+    const pools: Record<string, any[]> = {};
+    const insufficientSlots: BatchResult['insufficientSlots'] = [];
+
+    for (const slot of uniqueSlots) {
+      const slotPool = bySlot(slot);
+      const combined = dedupeById([...preferMacro(slotPool.length > 0 ? slotPool : fallbackPool), ...slotPool, ...fallbackPool]);
+      const shuffled = shuffleArray(combined);
+
+      if (shuffled.length === 0) {
+        warnings.push(`No hay recetas disponibles para ${slot}.`);
+        return null;
+      }
+
+      pools[slot] = shuffled;
+
+      if (shuffled.length < 7) {
+        insufficientSlots.push({ slot, available: shuffled.length, needed: 7 });
+      }
+    }
+
+    return { pools, insufficientSlots };
   }
 
   function computeTargetsForProfile(profile: any, warnings: string[]): TargetResult | null {
@@ -815,7 +823,11 @@ export async function registerRoutes(
       ? distributeMealTargets(targets, profileMealsPerDay)
       : null;
 
-    const batch = selectBatchRecipes(allRecipes, macroType, warnings);
+    const mealSlotTypes = mealSlots
+      ? mealSlots.map(s => s.type)
+      : getMealTypesForCount(profileMealsPerDay);
+
+    const batch = selectBatchRecipes(allRecipes, macroType, warnings, mealSlotTypes);
     if (!batch) {
       return { error: null, plan: null, warnings };
     }
@@ -828,20 +840,19 @@ export async function registerRoutes(
       return servBase;
     };
 
-    const batchRecipeIds = [batch.desayuno.id, batch.merienda.id, ...batch.almuerzos.map((r: any) => r.id), ...batch.cenas.map((r: any) => r.id)];
-    const uniqueIds = new Set(batchRecipeIds);
-    warnings.push(`Batch: ${uniqueIds.size} recetas únicas seleccionadas (1 desayuno, 1 merienda, 3 almuerzos, 3 cenas).`);
+    const totalUniqueRecipes = new Set(Object.values(batch.pools).flatMap(p => p.map(r => r.id))).size;
+    warnings.push(`Batch: ${totalUniqueRecipes} recetas únicas seleccionadas (repeatPattern=round_robin).`);
 
-    const slotRecipeMap: Record<string, any> = {};
-    if (mealSlots) {
-      for (const slot of mealSlots) {
-        const t = slot.type;
-        if (t === "Desayuno") slotRecipeMap[t] = batch.desayuno;
-        else if (t === "Merienda" || t === "Merienda 2") slotRecipeMap[t] = batch.merienda;
-        else if (t === "Almuerzo") slotRecipeMap[t] = null;
-        else if (t === "Cena") slotRecipeMap[t] = null;
-      }
+    if (batch.insufficientSlots.length > 0) {
+      const slotDetails = batch.insufficientSlots
+        .map(s => `${s.slot}: ${s.available} disponibles / ${s.needed} necesarias`)
+        .join('; ');
+      warnings.push(`Biblioteca insuficiente — se alternaron recetas por falta de repertorio. Detalle: ${slotDetails}.`);
+      log(`Round-robin fill: ${slotDetails}`, "plans");
     }
+
+    const slotCounters: Record<string, number> = {};
+    for (const t of mealSlotTypes) slotCounters[t] = 0;
 
     const meals: import("@shared/schema").PlanMealData[] = [];
 
@@ -853,16 +864,10 @@ export async function registerRoutes(
 
       if (mealSlots) {
         for (const slot of mealSlots) {
-          let recipe: any;
-          if (slot.type === "Desayuno") {
-            recipe = batch.desayuno;
-          } else if (slot.type === "Almuerzo") {
-            recipe = batch.almuerzos[(day - 1) % batch.almuerzos.length];
-          } else if (slot.type === "Cena") {
-            recipe = batch.cenas[(day - 1) % batch.cenas.length];
-          } else {
-            recipe = batch.merienda;
-          }
+          const pool = batch.pools[slot.type];
+          const idx = slotCounters[slot.type]++;
+          const recipe = pool[idx % pool.length];
+          const isRepeated = idx >= pool.length;
           meals.push({
             day,
             type: slot.type,
@@ -873,16 +878,25 @@ export async function registerRoutes(
             prescribedCarbsG: slot.prescribedCarbsG,
             prescribedFatG: slot.prescribedFatG,
             status: "PENDING" as const,
+            ...(isRepeated ? { repeated: true, repeatedReason: "INSUFFICIENT_LIBRARY" as const } : {}),
           });
         }
       } else {
-        const fallbackSlotKcal = dailyCalories > 0 ? Math.round(dailyCalories / 4) : 0;
-        meals.push({ day, type: 'Desayuno', recipeId: batch.desayuno.id, prescribedGrams: computePrescribedGrams(batch.desayuno, fallbackSlotKcal), status: "PENDING" as const });
-        const almuerzo = batch.almuerzos[(day - 1) % batch.almuerzos.length];
-        meals.push({ day, type: 'Almuerzo', recipeId: almuerzo.id, prescribedGrams: computePrescribedGrams(almuerzo, fallbackSlotKcal), status: "PENDING" as const });
-        const cena = batch.cenas[(day - 1) % batch.cenas.length];
-        meals.push({ day, type: 'Cena', recipeId: cena.id, prescribedGrams: computePrescribedGrams(cena, fallbackSlotKcal), status: "PENDING" as const });
-        meals.push({ day, type: 'Merienda', recipeId: batch.merienda.id, prescribedGrams: computePrescribedGrams(batch.merienda, fallbackSlotKcal), status: "PENDING" as const });
+        const fallbackSlotKcal = dailyCalories > 0 ? Math.round(dailyCalories / mealSlotTypes.length) : 0;
+        for (const slotType of mealSlotTypes) {
+          const pool = batch.pools[slotType];
+          const idx = slotCounters[slotType]++;
+          const recipe = pool[idx % pool.length];
+          const isRepeated = idx >= pool.length;
+          meals.push({
+            day,
+            type: slotType,
+            recipeId: recipe.id,
+            prescribedGrams: computePrescribedGrams(recipe, fallbackSlotKcal),
+            status: "PENDING" as const,
+            ...(isRepeated ? { repeated: true, repeatedReason: "INSUFFICIENT_LIBRARY" as const } : {}),
+          });
+        }
       }
     }
 

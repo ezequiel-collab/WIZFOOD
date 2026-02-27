@@ -210,6 +210,31 @@ export default function PlanDetailPage() {
         </Card>
       )}
 
+      {plan.enrichedMeals.some((m: any) => m.repeated) && (() => {
+        const repeatedBySlot: Record<string, number> = {};
+        plan.enrichedMeals.forEach((m: any) => {
+          if (m.repeated) repeatedBySlot[m.type] = (repeatedBySlot[m.type] || 0) + 1;
+        });
+        return (
+          <Card className="bg-amber-500/10 border border-amber-500/20" data-testid="banner-insufficient-library">
+            <CardContent className="p-4 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-amber-300 mb-1">Recetas alternadas por falta de repertorio</p>
+                <p className="text-xs text-muted-foreground mb-1">
+                  La biblioteca no tiene suficientes recetas únicas para cubrir 7 días. Se alternaron en round-robin:
+                </p>
+                <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
+                  {Object.entries(repeatedBySlot).map(([slot, count]) => (
+                    <li key={slot}>{slot}: {count} comida{count > 1 ? 's' : ''} repetida{count > 1 ? 's' : ''}</li>
+                  ))}
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       <div className="space-y-2">
         <div className="flex justify-between items-start">
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-plan-name">{plan.name}</h2>
@@ -296,6 +321,9 @@ export default function PlanDetailPage() {
                           {hasFeedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
                           {meal.originalRecipeId && (
                             <span className="text-[9px] bg-secondary/15 text-secondary px-1.5 py-0.5 rounded-full">sustituido</span>
+                          )}
+                          {(meal as any).repeated && (
+                            <span className="text-[9px] bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded-full" data-testid={`badge-repeated-${day}-${idx}`}>repetida</span>
                           )}
                         </div>
                         <div className="font-medium text-foreground">{meal.recipe?.name || 'Receta no disponible'}</div>

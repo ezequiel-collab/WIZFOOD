@@ -338,6 +338,8 @@ export interface PlanMealData {
   status?: "PENDING" | "COMPLETED";
   originalRecipeId?: string;
   substitutedAt?: string;
+  repeated?: boolean;
+  repeatedReason?: "INSUFFICIENT_LIBRARY";
 }
 
 export type MealSlot = "Desayuno" | "Almuerzo" | "Merienda" | "Cena";
