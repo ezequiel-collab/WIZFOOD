@@ -6,17 +6,26 @@ function getToken(): string | null {
 
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
+    if (res.status === 401) {
+      localStorage.removeItem('wizfood_token');
+      window.location.href = '/auth';
+      return;
+    }
     let text = '';
     let errorCode = '';
     try {
       const body = await res.text();
-      try {
-        const json = JSON.parse(body);
-        text = json.message || body;
-        errorCode = json.errorCode || '';
-      } catch {
-        text = body;
-        console.error('[API non-JSON response]', body);
+      const trimmed = body.trimStart();
+      if (trimmed.startsWith('<') || trimmed.startsWith('<!DOCTYPE')) {
+        text = 'Error de conexión. Intenta de nuevo.';
+      } else {
+        try {
+          const json = JSON.parse(body);
+          text = json.message || body;
+          errorCode = json.errorCode || '';
+        } catch {
+          text = body.length > 200 ? 'Error de conexión. Intenta de nuevo.' : body;
+        }
       }
     } catch {
       text = res.statusText;

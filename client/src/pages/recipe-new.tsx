@@ -167,7 +167,7 @@ export default function RecipeNew() {
     try {
       const fd = new FormData();
       fd.append('file', imageFile);
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('wizfood_token');
       const resp = await fetch('/api/uploads/recipe-image', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` },

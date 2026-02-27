@@ -655,7 +655,7 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
       formData.append('file', file);
       const res = await fetch('/api/uploads/logo', {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('wizfood_token')}` },
         body: formData,
       });
       if (!res.ok) {

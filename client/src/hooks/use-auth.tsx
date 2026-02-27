@@ -10,6 +10,7 @@ export interface User {
   role: Role;
   profileComplete: boolean;
   avatar?: string;
+  logoUrl?: string | null;
   coachId?: string;
   staffVerified?: boolean;
   createdAt?: string;
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             createdAt: data.createdAt,
             trialDeadline: data.trialDeadline,
             accessExpired: data.accessExpired,
+            logoUrl: data.logoUrl || null,
           });
         })
         .catch(() => {
@@ -99,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             createdAt: meData.createdAt,
             trialDeadline: meData.trialDeadline,
             accessExpired: meData.accessExpired,
+            logoUrl: meData.logoUrl || null,
           } : null);
         }
       } catch {}

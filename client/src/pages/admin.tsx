@@ -938,7 +938,7 @@ function BrandingSection() {
       formData.append('file', file);
       const res = await fetch('/api/admin/branding', {
         method: 'PUT',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('wizfood_token')}` },
         body: formData,
       });
       if (!res.ok) {
