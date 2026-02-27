@@ -128,28 +128,22 @@ export default function ShoppingListPage() {
   };
 
   const copyAsText = () => {
+    const checked = allItems.filter(i => i.checked);
+    if (checked.length === 0) {
+      toast({ variant: 'destructive', title: 'Sin items', description: 'Marcá los items que querés incluir en la lista.' });
+      return;
+    }
+
     let text = `Lista de compras - ${planName}\n`;
     text += '═'.repeat(30) + '\n\n';
-
-    const unchecked = allItems.filter(i => !i.checked);
-    const checked = allItems.filter(i => i.checked);
-
-    if (unchecked.length > 0) {
-      text += 'Por comprar:\n';
-      unchecked.forEach(i => {
-        text += `☐ ${i.name} — Total: ${i.totalDisplay} | Restante: ${i.remainingDisplay}\n`;
-      });
-    }
-    if (checked.length > 0) {
-      text += '\nComprados:\n';
-      checked.forEach(i => {
-        text += `☑ ${i.name} — ${i.totalDisplay}\n`;
-      });
-    }
+    checked.forEach(i => {
+      text += `• ${i.name} — ${i.totalDisplay}\n`;
+    });
+    text += `\n${checked.length} items · Total semanal`;
 
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
-      toast({ title: 'Copiado', description: 'Lista copiada al portapapeles' });
+      toast({ title: 'Copiado', description: `${checked.length} items copiados al portapapeles` });
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => {
       toast({ variant: 'destructive', title: 'Error', description: 'No se pudo copiar' });
