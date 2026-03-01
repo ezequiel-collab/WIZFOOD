@@ -8,7 +8,7 @@ import type {
   MealSlot,
   DifficultyLevel,
 } from "@shared/schema";
-import { MACRO_TYPES, type MacroType } from "@shared/schema";
+import { MACRO_TYPES, type MacroType, ALLOWED_COUNTRY_CODES, COUNTRY_OPTIONS } from "@shared/schema";
 
 export interface CsvRowResult {
   rowNumber: number;
@@ -66,6 +66,12 @@ const HEADER_ALIASES: Record<string, string> = {
   es_peseado: "es_pescado",
   calorias: "kcal",
   calorias_kcal: "kcal",
+  pais: "pais",
+  country: "pais",
+  tipo_de_macros: "tipo_macro",
+  tipo_macros: "tipo_macro",
+  macro_type: "tipo_macro",
+  macrotype: "tipo_macro",
 };
 
 function resolveHeader(normalized: string): string {
@@ -244,6 +250,36 @@ function parseLocalReplacements(val: string | undefined, country: string): Recip
   });
 }
 
+const COUNTRY_SYNONYMS: Record<string, string> = {};
+for (const c of COUNTRY_OPTIONS) {
+  COUNTRY_SYNONYMS[c.code.toLowerCase()] = c.code;
+  COUNTRY_SYNONYMS[c.label.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")] = c.code;
+}
+COUNTRY_SYNONYMS["argentina"] = "AR";
+COUNTRY_SYNONYMS["paraguay"] = "PY";
+COUNTRY_SYNONYMS["uruguay"] = "UY";
+COUNTRY_SYNONYMS["chile"] = "CL";
+COUNTRY_SYNONYMS["brasil"] = "BR";
+COUNTRY_SYNONYMS["brazil"] = "BR";
+COUNTRY_SYNONYMS["peru"] = "PE";
+COUNTRY_SYNONYMS["colombia"] = "CO";
+COUNTRY_SYNONYMS["ecuador"] = "EC";
+COUNTRY_SYNONYMS["venezuela"] = "VE";
+COUNTRY_SYNONYMS["bolivia"] = "BO";
+COUNTRY_SYNONYMS["mexico"] = "MX";
+COUNTRY_SYNONYMS["espana"] = "ES";
+COUNTRY_SYNONYMS["spain"] = "ES";
+COUNTRY_SYNONYMS["estados unidos"] = "US";
+COUNTRY_SYNONYMS["eeuu"] = "US";
+COUNTRY_SYNONYMS["usa"] = "US";
+COUNTRY_SYNONYMS["global"] = "GLOBAL";
+
+function parseCountryCode(raw: string | undefined | null): string | null {
+  if (!raw || !raw.trim()) return null;
+  const normalized = raw.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return COUNTRY_SYNONYMS[normalized] || null;
+}
+
 export function parseCsvBatch(csvText: string, country: string): CsvImportResult {
   const globalWarnings: string[] = [];
   const globalErrors: string[] = [];
@@ -267,6 +303,15 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
 
   if (data.length !== 8) {
     globalWarnings.push(`Se esperaban exactamente 8 filas, se encontraron ${data.length}.`);
+  }
+
+  const allHeaders = parsed.meta?.fields || (data.length > 0 ? Object.keys(data[0]) : []);
+  const hasPaisColumn = allHeaders.some((h: string) => resolveHeader(normalizeHeader(h)) === "pais");
+  const hasMacroColumn = allHeaders.some((h: string) => resolveHeader(normalizeHeader(h)) === "tipo_macro");
+  const isV2 = hasPaisColumn;
+
+  if (isV2) {
+    globalWarnings.push("Formato V2 detectado: País y Tipo de Macros se leen por fila.");
   }
 
   const slotCounts: Record<string, number> = { desayuno: 0, merienda: 0, almuerzo: 0, cena: 0 };
@@ -381,16 +426,40 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
     const prepTimeMin = parsePrepTime(get("tiempo"));
     const difficulty = parseDifficulty(get("dificultad"));
     const batchCookingNotes = get("batch_cooking")?.trim() || "";
-    const localReplacements = parseLocalReplacements(get("reemplazos"), country);
 
-    const csvMacroType = get("tipo_macro") || get("macro_type") || get("macroType") || get("tipo_macros");
-    const parsedMacro = csvMacroType ? parseMacroType(csvMacroType.trim()) : null;
-    if (csvMacroType && !parsedMacro) {
-      warnings.push(`Tipo de macro "${csvMacroType}" no reconocido, se usará auto-detección`);
+    let rowCountry = country;
+    if (isV2) {
+      const paisRaw = get("pais");
+      const parsedCountry = parseCountryCode(paisRaw);
+      if (!paisRaw || !paisRaw.trim()) {
+        errors.push(`Columna "Pais" vacía o faltante (requerida en formato V2)`);
+      } else if (!parsedCountry) {
+        errors.push(`País "${paisRaw}" no reconocido. Valores válidos: AR, PY, UY, CL, BR, PE, CO, EC, VE, BO, MX, ES, US, GLOBAL`);
+      } else {
+        rowCountry = parsedCountry;
+      }
     }
-    const macroType = parsedMacro || determineMacroType(protR.value, carbsR.value, fatR.value);
 
-    const recipe: ParsedRecipe = {
+    const localReplacements = parseLocalReplacements(get("reemplazos"), rowCountry);
+
+    const csvMacroType = get("tipo_macro");
+    let macroType: string;
+    if (csvMacroType && csvMacroType.trim()) {
+      const parsedMacro = parseMacroType(csvMacroType.trim());
+      if (parsedMacro) {
+        macroType = parsedMacro;
+      } else {
+        warnings.push(`Tipo de macro "${csvMacroType}" no reconocido, se usará "Equilibrado"`);
+        macroType = "BALANCED";
+      }
+    } else if (hasMacroColumn) {
+      warnings.push(`Columna "Tipo de Macros" vacía, se usará "Equilibrado"`);
+      macroType = "BALANCED";
+    } else {
+      macroType = determineMacroType(protR.value, carbsR.value, fatR.value);
+    }
+
+    const recipe: ParsedRecipe = errors.length > 0 ? null as any : {
       name: title,
       description: `Receta importada - ${tipo}`,
       calories: Math.round(kcalR.value),
@@ -408,7 +477,7 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
       batchCookingNotes,
       localReplacements,
       mealSlot,
-      country,
+      country: rowCountry,
       servingGrams: 100,
       nutriSource: "CSV Import",
       dataComplete: !nutritionIncomplete && !microsIncomplete,

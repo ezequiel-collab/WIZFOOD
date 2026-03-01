@@ -5,10 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Upload, FileText, CheckCircle2, AlertTriangle, XCircle, ArrowLeft, Loader2, Download } from 'lucide-react';
+import { Upload, FileText, CheckCircle2, AlertTriangle, XCircle, ArrowLeft, Loader2, Download, Info } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
+import { COUNTRY_OPTIONS, getCountryFlag, MACRO_TYPE_LABELS } from '@shared/schema';
 
 interface RowResult {
   rowNumber: number;
@@ -123,6 +123,44 @@ export default function RecipeImportPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleDownloadSample = () => {
+    const macroValues = Object.entries(MACRO_TYPE_LABELS).map(([k, v]) => `${v} (${k})`).join(', ');
+    const headers = [
+      'Nombre', 'Tipo', 'Kcal', 'Proteina_g', 'Carbos_g', 'Grasas_g', 'Fibra_g',
+      'Hierro_mg', 'Calcio_mg', 'Potasio_mg', 'Magnesio_mg', 'Zinc_mg', 'Sodio_mg',
+      'Vit_A_UI', 'Vit_C_mg', 'Vit_D_mcg', 'Vit_E_mg', 'Vit_K_mcg',
+      'B1_mg', 'B2_mg', 'B3_mg', 'B6_mg', 'B12_mcg', 'Folato_mcg', 'Omega_3_g', 'Colesterol_mg',
+      'Sin_gluten', 'Sin_lactosa', 'Es_pescado', 'Es_marisco',
+      'No_apto_diverticulos', 'Contiene_cerdo', 'Es_pollo', 'Carne_roja',
+      'Legumbres', 'Picante', 'Es_kosher',
+      'No_apta_para_diabetes_tipo2', 'No_apta_para_hipertension',
+      'No_apta_para_celiaquia', 'No_apta_para_intolerancia_lactosa', 'No_apta_para_hiperuricemia_gota',
+      'Ingredientes_grupo', 'Pasos', 'Tiempo', 'Dificultad', 'Batch_cooking', 'Reemplazos',
+      'Pais', 'Tipo de Macros',
+    ];
+    const sampleRow = [
+      'Pollo a la plancha con brócoli', 'Almuerzo', '250', '40', '10', '5', '3.5',
+      '1.2', '55', '520', '40', '2.5', '85',
+      '300', '45', '0.1', '1.5', '50',
+      '0.08', '0.1', '5', '0.5', '0.4', '25', '0.1', '60',
+      'SI', 'SI', 'NO', 'NO',
+      'NO', 'NO', 'SI', 'NO',
+      'NO', 'NO', 'SI',
+      'NO', 'NO',
+      'NO', 'NO', 'NO',
+      '150g pechuga de pollo (Proteínas); 100g brócoli (Verduras)', '1. Grillar el pollo. 2. Cocinar el brócoli al vapor.', '15 min', 'Fácil', '', '',
+      'AR', 'Equilibrado',
+    ];
+    const csv = headers.join(',') + '\n' + sampleRow.join(',');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'plantilla_recetas_v2.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (user?.role !== 'B2B' && user?.role !== 'ADMIN') {
     return (
       <div className="p-6 text-center text-muted-foreground">
@@ -143,9 +181,40 @@ export default function RecipeImportPage() {
 
         <Card className="bg-card border-border">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base text-white">1. Configurar país</CardTitle>
+            <CardTitle className="text-base text-white">1. Descargar plantilla</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
+            <Button
+              variant="outline"
+              className="w-full border-border bg-muted text-muted-foreground hover:bg-muted"
+              onClick={handleDownloadSample}
+              data-testid="button-download-sample"
+            >
+              <Download className="w-4 h-4 mr-2" />
+              Descargar plantilla CSV V2
+            </Button>
+            <div className="bg-muted/50 border border-border rounded-lg p-3 space-y-1">
+              <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Info className="w-3 h-3 mt-0.5 shrink-0 text-primary" />
+                <span><strong>Formato V2:</strong> Incluye columnas "Pais" y "Tipo de Macros" al final de cada fila.</span>
+              </div>
+              <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Info className="w-3 h-3 mt-0.5 shrink-0 text-primary" />
+                <span><strong>Pais:</strong> Código de país (AR, MX, CL, etc.) o nombre completo. Obligatorio en V2.</span>
+              </div>
+              <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                <Info className="w-3 h-3 mt-0.5 shrink-0 text-primary" />
+                <span><strong>Tipo de Macros:</strong> Keto, Low Carb, Equilibrado, Alto en Proteína, Vegetariano, Vegano, etc. Si falta se usa "Equilibrado".</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-card border-border">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base text-white">2. País por defecto (CSV sin columna "Pais")</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
             <Select value={country} onValueChange={setCountry} data-testid="select-country">
               <SelectTrigger className="bg-muted border-border text-white" data-testid="select-country-trigger">
                 <SelectValue />
@@ -158,12 +227,13 @@ export default function RecipeImportPage() {
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-[11px] text-muted-foreground">Se usa solo si el CSV no tiene columna "Pais". En formato V2, cada fila define su propio país.</p>
           </CardContent>
         </Card>
 
         <Card className="bg-card border-border">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base text-white">2. Seleccionar archivo CSV</CardTitle>
+            <CardTitle className="text-base text-white">3. Seleccionar archivo CSV</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <input
@@ -219,7 +289,7 @@ export default function RecipeImportPage() {
             <Card className="bg-card border-border">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base text-white">
-                  3. Preview — {preview.validRecipes}/{preview.totalRecipes} recetas válidas
+                  4. Preview — {preview.validRecipes}/{preview.totalRecipes} recetas válidas
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
