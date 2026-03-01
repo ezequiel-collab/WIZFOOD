@@ -120,10 +120,10 @@ export default function RecipeImportPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  if (user?.role !== 'B2B') {
+  if (user?.role !== 'B2B' && user?.role !== 'ADMIN') {
     return (
       <div className="p-6 text-center text-muted-foreground">
-        Solo disponible para nutricionistas (B2B).
+        Solo disponible para nutricionistas y administradores.
       </div>
     );
   }

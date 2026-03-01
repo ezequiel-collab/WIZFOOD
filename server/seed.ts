@@ -15,6 +15,7 @@ export async function seedDatabase() {
     await migrateRecipeTags();
     await seedAchievements();
     await seedAdminUser();
+    await migrateRecipeOwnership();
     return;
   }
 
@@ -204,6 +205,44 @@ async function migrateRecipeExtendedData() {
   }
 
   log("Extended recipe data migration applied.", "seed");
+}
+
+async function migrateRecipeOwnership() {
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS owner_nutritionist_id varchar`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS is_global boolean NOT NULL DEFAULT false`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS created_by_role text`);
+
+  const needsMigration = await db.execute(sql`
+    SELECT COUNT(*) as cnt FROM recipes 
+    WHERE owner_nutritionist_id IS NULL AND is_global = false
+  `);
+  const count = Number(needsMigration.rows?.[0]?.cnt || 0);
+  if (count === 0) return;
+
+  const [admin] = await db.select().from(users).where(eq(users.role, 'ADMIN'));
+  const adminId = admin?.id || null;
+
+  await db.execute(sql`
+    UPDATE recipes SET 
+      is_global = true,
+      created_by_role = CASE 
+        WHEN created_by IS NOT NULL THEN (SELECT role FROM users WHERE id = recipes.created_by)
+        ELSE 'ADMIN'
+      END,
+      owner_nutritionist_id = CASE
+        WHEN created_by IS NOT NULL AND (SELECT role FROM users WHERE id = recipes.created_by) = 'B2B' 
+          THEN created_by
+        ELSE NULL
+      END
+    WHERE owner_nutritionist_id IS NULL AND is_global = false
+  `);
+
+  await db.execute(sql`
+    UPDATE recipes SET is_global = false
+    WHERE owner_nutritionist_id IS NOT NULL
+  `);
+
+  log("Recipe ownership migration applied.", "seed");
 }
 
 async function seedAchievements() {

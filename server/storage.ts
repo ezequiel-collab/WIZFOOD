@@ -178,6 +178,38 @@ export async function getAllRecipes() {
   }));
 }
 
+export async function getRecipesForNutritionist(nutritionistId: string) {
+  const allRecipes = await db.select().from(recipes).where(
+    or(
+      eq(recipes.ownerNutritionistId, nutritionistId),
+      eq(recipes.isGlobal, true)
+    )
+  );
+  const allRfg = await db.select().from(recipeFoodGroups);
+  const allRc = await db.select().from(recipeConditions);
+
+  return allRecipes.map(r => ({
+    ...r,
+    foodGroupIds: allRfg.filter(fg => fg.recipeId === r.id).map(fg => fg.foodGroupId),
+    contraindicatedConditionIds: allRc.filter(rc => rc.recipeId === r.id).map(rc => rc.conditionId),
+  }));
+}
+
+export async function getRecipesForPatient(coachId: string | null) {
+  const whereClause = coachId
+    ? or(eq(recipes.ownerNutritionistId, coachId), eq(recipes.isGlobal, true))
+    : eq(recipes.isGlobal, true);
+  const allRecipes = await db.select().from(recipes).where(whereClause);
+  const allRfg = await db.select().from(recipeFoodGroups);
+  const allRc = await db.select().from(recipeConditions);
+
+  return allRecipes.map(r => ({
+    ...r,
+    foodGroupIds: allRfg.filter(fg => fg.recipeId === r.id).map(fg => fg.foodGroupId),
+    contraindicatedConditionIds: allRc.filter(rc => rc.recipeId === r.id).map(rc => rc.conditionId),
+  }));
+}
+
 export async function getRecipeById(id: string) {
   const [recipe] = await db.select().from(recipes).where(eq(recipes.id, id));
   if (!recipe) return undefined;
@@ -194,6 +226,9 @@ export async function createRecipe(data: {
   name: string; description: string; calories: number; protein: number;
   carbs: number; fat: number; macroType: string; image?: string;
   foodGroupIds: string[]; contraindicatedConditionIds: string[]; createdBy?: string;
+  ownerNutritionistId?: string | null;
+  isGlobal?: boolean;
+  createdByRole?: string | null;
   tags?: Record<string, boolean>;
   micronutrients?: RecipeMicronutrients;
   country?: string | null;
@@ -215,6 +250,9 @@ export async function createRecipe(data: {
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
     createdBy: data.createdBy || null,
+    ownerNutritionistId: data.ownerNutritionistId || null,
+    isGlobal: data.isGlobal ?? false,
+    createdByRole: data.createdByRole || null,
     tags: data.tags || {},
     micronutrients: data.micronutrients || {},
     country: data.country || null,

@@ -559,7 +559,7 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // UPLOADS
   // ════════════════════════════════════════════
-  app.post("/api/uploads/recipe-image", authMiddleware, requireRole("B2B"), (req: AuthRequest, res) => {
+  app.post("/api/uploads/recipe-image", authMiddleware, (req: AuthRequest, res) => {
     recipeImageUpload.single('file')(req, res, (err: any) => {
       if (err) {
         if (err.code === 'LIMIT_FILE_SIZE') {
@@ -619,20 +619,42 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // RECIPES
   // ════════════════════════════════════════════
-  app.get("/api/recipes", async (_req, res) => {
-    res.json(await store.getAllRecipes());
+  app.get("/api/recipes", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (!user) return res.status(401).json({ message: "Usuario no encontrado" });
+
+      if (user.role === 'ADMIN') {
+        return res.json(await store.getAllRecipes());
+      }
+      if (user.role === 'B2B') {
+        return res.json(await store.getRecipesForNutritionist(user.id));
+      }
+      const profile = await store.getProfileByUserId(user.id);
+      return res.json(await store.getRecipesForPatient(profile?.coachId || user.coachId || null));
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener recetas" });
+    }
   });
 
-  app.post("/api/recipes", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/recipes", authMiddleware, async (req: AuthRequest, res) => {
     try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos para crear recetas" });
+      }
       const b = req.body;
       if (!b.name) return res.status(400).json({ message: "Nombre es requerido" });
+      const isAdmin = user.role === 'ADMIN';
       const recipe = await store.createRecipe({
         name: b.name, description: b.description || "", calories: b.calories || 0,
         protein: b.protein || 0, carbs: b.carbs || 0, fat: b.fat || 0,
         macroType: b.macroType || "BALANCED", image: b.image,
         foodGroupIds: b.foodGroupIds || [], contraindicatedConditionIds: b.contraindicatedConditionIds || [],
         createdBy: req.userId,
+        ownerNutritionistId: isAdmin ? null : req.userId,
+        isGlobal: isAdmin ? (b.isGlobal !== false) : false,
+        createdByRole: user.role,
         tags: b.tags || {},
         micronutrients: b.micronutrients || {},
         country: b.country || null,
@@ -655,8 +677,20 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.put("/api/recipes/:id", authMiddleware, async (req: AuthRequest, res) => {
     try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos" });
+      }
+      const existing = await store.getRecipeById(req.params.id as string);
+      if (!existing) return res.status(404).json({ message: "Receta no encontrada" });
+
+      if (user.role === 'B2B') {
+        if (existing.isGlobal || existing.ownerNutritionistId !== user.id) {
+          return res.status(403).json({ message: "No podés editar recetas globales o de otro nutricionista" });
+        }
+      }
       const b = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
         name: b.name, description: b.description || "", calories: b.calories || 0,
@@ -684,8 +718,17 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/recipes/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.delete("/api/recipes/:id", authMiddleware, async (req: AuthRequest, res) => {
     try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos" });
+      }
+      const existing = await store.getRecipeById(req.params.id as string);
+      if (!existing) return res.status(404).json({ message: "Receta no encontrada" });
+      if (user.role === 'B2B' && (existing.isGlobal || existing.ownerNutritionistId !== user.id)) {
+        return res.status(403).json({ message: "No podés eliminar recetas globales o de otro nutricionista" });
+      }
       await store.deleteRecipe(req.params.id as string);
       res.json({ ok: true });
     } catch (err: any) {
@@ -696,7 +739,7 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // CSV IMPORT
   // ════════════════════════════════════════════
-  app.post("/api/recipes/import-csv/preview", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/recipes/import-csv/preview", authMiddleware, async (req: AuthRequest, res) => {
     try {
       const { csvText, country } = req.body;
       if (!csvText || typeof csvText !== "string") {
@@ -710,12 +753,17 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/recipes/import-csv/commit", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/recipes/import-csv/commit", authMiddleware, async (req: AuthRequest, res) => {
     try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos" });
+      }
       const { csvText, country } = req.body;
       if (!csvText || typeof csvText !== "string") {
         return res.status(400).json({ message: "csvText es requerido" });
       }
+      const isAdmin = user.role === 'ADMIN';
       const result = parseCsvBatch(csvText, country || "GLOBAL");
       const created: any[] = [];
       const errors: string[] = [];
@@ -727,6 +775,9 @@ export async function registerRoutes(
               foodGroupIds: [],
               contraindicatedConditionIds: [],
               createdBy: req.userId,
+              ownerNutritionistId: isAdmin ? null : req.userId,
+              isGlobal: isAdmin,
+              createdByRole: user.role,
             });
             created.push({ rowNumber: row.rowNumber, title: row.title, id: recipe?.id });
           } catch (err: any) {
@@ -744,6 +795,52 @@ export async function registerRoutes(
     } catch (err: any) {
       log(`CSV commit error: ${err.message}`, "csv-import");
       res.status(500).json({ message: "Error al importar CSV" });
+    }
+  });
+
+  app.post("/api/recipes/:id/duplicate", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos" });
+      }
+      const original = await store.getRecipeById(req.params.id as string);
+      if (!original) return res.status(404).json({ message: "Receta no encontrada" });
+
+      const copy = await store.createRecipe({
+        name: `${original.name} (copia)`,
+        description: original.description,
+        calories: original.calories,
+        protein: original.protein,
+        carbs: original.carbs,
+        fat: original.fat,
+        macroType: original.macroType,
+        image: original.image || undefined,
+        foodGroupIds: original.foodGroupIds || [],
+        contraindicatedConditionIds: original.contraindicatedConditionIds || [],
+        createdBy: req.userId,
+        ownerNutritionistId: user.role === 'ADMIN' ? null : req.userId,
+        isGlobal: user.role === 'ADMIN',
+        createdByRole: user.role,
+        tags: (original.tags as Record<string, boolean>) || {},
+        micronutrients: original.micronutrients || {},
+        country: original.country || null,
+        ingredients: original.ingredients || [],
+        servingGrams: original.servingGrams || 100,
+        nutriSource: original.nutriSource || null,
+        dataComplete: original.dataComplete ?? false,
+        steps: original.steps || [],
+        prepTimeMin: original.prepTimeMin ?? null,
+        difficulty: original.difficulty || null,
+        batchCookingNotes: original.batchCookingNotes || null,
+        localReplacements: original.localReplacements || [],
+        pathologyChecks: (original.pathologyChecks as Record<string, boolean>) || {},
+        mealSlot: original.mealSlot || null,
+      });
+      res.status(201).json(copy);
+    } catch (err: any) {
+      log(`Duplicate recipe error: ${err.message}`, "recipes");
+      res.status(500).json({ message: "Error al duplicar receta" });
     }
   });
 
@@ -954,11 +1051,13 @@ export async function registerRoutes(
     return targets;
   }
 
-  async function generatePlanForProfile(profile: any, userId: string, planNameSuffix: string, warnings: string[]) {
+  async function generatePlanForProfile(profile: any, userId: string, planNameSuffix: string, warnings: string[], coachId?: string | null) {
     const startTime = Date.now();
     const MAX_TIME_MS = 10000;
 
-    let allRecipes = await store.getAllRecipes();
+    let allRecipes = coachId
+      ? await store.getRecipesForPatient(coachId)
+      : await store.getRecipesForPatient(null);
     if (allRecipes.length === 0) {
       return { error: "No hay recetas en la base de datos", warnings: ["No hay recetas disponibles."] };
     }
@@ -1179,7 +1278,8 @@ export async function registerRoutes(
 
       const mode: "instant" | "supervised" = req.body?.mode === "supervised" ? "supervised" : "instant";
 
-      const result = await generatePlanForProfile(profile, req.userId!, "", warnings);
+      const planUser = await store.getUserById(req.userId!);
+      const result = await generatePlanForProfile(profile, req.userId!, "", warnings, planUser?.coachId || null);
       if (result.error) {
         return res.status(400).json({ message: result.error, warnings: result.warnings });
       }
@@ -1188,7 +1288,7 @@ export async function registerRoutes(
       }
 
       if (mode === "supervised") {
-        const user = await store.getUserById(req.userId!);
+        const user = planUser;
         if (!user?.coachId) {
           const fallbackPlan = await store.updatePlanStatus(result.plan.id, "APPROVED");
           log(`Supervised requested but no coach. Falling back to instant.`, "plans");
@@ -1302,7 +1402,8 @@ export async function registerRoutes(
       const currentRecipe = await store.getRecipeById(req.params.recipeId as string);
       if (!currentRecipe) return res.status(404).json({ message: "Receta no encontrada" });
 
-      const allRecipes = await store.getAllRecipes();
+      const altUser = await store.getUserById(req.userId!);
+      const allRecipes = await store.getRecipesForPatient(altUser?.coachId || null);
 
       const profile = await store.getProfileByUserId(req.userId!);
       const userConditions = (profile?.conditions as string[]) || [];
@@ -2717,7 +2818,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Perfil incompleto", errorCode: "PROFILE_INCOMPLETE", missingFields });
       }
 
-      const result = await generatePlanForProfile(clientProfile, clientId, ` (${client.name})`, warnings);
+      const result = await generatePlanForProfile(clientProfile, clientId, ` (${client.name})`, warnings, req.userId);
       if (result.error) {
         return res.status(400).json({ message: result.error, warnings: result.warnings });
       }
@@ -3789,7 +3890,8 @@ export async function registerRoutes(
       const userCountry = profile?.country || null;
       const userConditions = profile?.conditions || [];
 
-      const allRecipes = await store.getAllRecipes();
+      const fridgeUser = await store.getUserById(req.userId!);
+      const allRecipes = await store.getRecipesForPatient(fridgeUser?.coachId || null);
       const exclusions = getCulturalExclusions(profile);
 
       const conditionToPathologyKey: Record<string, string> = {

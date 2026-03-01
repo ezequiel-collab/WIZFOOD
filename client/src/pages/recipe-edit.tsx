@@ -133,6 +133,11 @@ export default function RecipeEdit() {
         setConditions(cData);
 
         const recipe = recipesData.find((r: any) => r.id === id);
+        if (recipe && user?.role === 'B2B' && (recipe.isGlobal || (recipe.ownerNutritionistId && recipe.ownerNutritionistId !== user.id))) {
+          toast({ variant: 'destructive', title: 'Sin permisos', description: 'No podés editar recetas globales. Usá "Duplicar" para crear tu propia versión.' });
+          setLocation('/recipes');
+          return;
+        }
         if (recipe) {
           setFormData({
             name: recipe.name,

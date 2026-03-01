@@ -187,7 +187,7 @@ export default function RecipeNew() {
     }
   };
 
-  if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden crear recetas.</div>;
+  if (user?.role !== 'B2B' && user?.role !== 'ADMIN') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas y administradores pueden crear recetas.</div>;
 
   const toggleArrayItem = (field: 'foodGroupIds' | 'contraindicatedConditionIds', id: string) => {
     setFormData(prev => {

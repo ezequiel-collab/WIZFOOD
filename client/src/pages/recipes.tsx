@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2, Upload } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
@@ -31,7 +31,12 @@ interface Recipe {
   tags?: RecipeTags;
   country?: string | null;
   ingredients?: { name: string; quantity: number; unit: string; availability?: string }[];
+  isGlobal?: boolean;
+  ownerNutritionistId?: string | null;
+  createdByRole?: string | null;
 }
+
+type OwnerFilter = 'ALL' | 'MINE' | 'GLOBAL';
 
 export default function RecipesPage() {
   const { user } = useAuth();
@@ -40,9 +45,14 @@ export default function RecipesPage() {
   const [conditions, setConditions] = useState<Condition[]>([]);
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
+  const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('ALL');
   const [loading, setLoading] = useState(true);
+  const [duplicating, setDuplicating] = useState<string | null>(null);
 
   const [, setLocation] = useLocation();
+
+  const isB2B = user?.role === 'B2B';
+  const isAdmin = user?.role === 'ADMIN';
 
   useEffect(() => {
     const fetchData = async () => {
@@ -71,12 +81,31 @@ export default function RecipesPage() {
     fetchData();
   }, []);
 
+  const handleDuplicate = async (recipeId: string) => {
+    setDuplicating(recipeId);
+    try {
+      const res = await apiRequest('POST', `/api/recipes/${recipeId}/duplicate`);
+      const copy = await res.json();
+      setRecipes(prev => [copy, ...prev]);
+      toast({ title: 'Receta duplicada', description: `"${copy.name}" creada en tus recetas.` });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo duplicar la receta.' });
+    } finally {
+      setDuplicating(null);
+    }
+  };
+
   const filtered = recipes.filter(r => {
     const matchesSearch = r.name.toLowerCase().includes(search.toLowerCase());
     const matchesCountry = countryFilter === 'ALL' || 
       (countryFilter === 'GLOBAL' ? (!r.country || r.country === 'GLOBAL') : r.country === countryFilter);
-    return matchesSearch && matchesCountry;
+    const matchesOwner = ownerFilter === 'ALL' ||
+      (ownerFilter === 'MINE' ? !r.isGlobal && r.ownerNutritionistId === user?.id : r.isGlobal);
+    return matchesSearch && matchesCountry && matchesOwner;
   });
+
+  const myCount = recipes.filter(r => !r.isGlobal && r.ownerNutritionistId === user?.id).length;
+  const globalCount = recipes.filter(r => r.isGlobal).length;
 
   if (loading) {
     return (
@@ -94,7 +123,7 @@ export default function RecipesPage() {
           <h2 className="text-3xl font-bold tracking-tight">Recetas</h2>
           <p className="text-muted-foreground">Base de datos nutricional</p>
         </div>
-        {user?.role === 'B2B' && (
+        {(isB2B || isAdmin) && (
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -109,12 +138,41 @@ export default function RecipesPage() {
               size="sm" 
               className="rounded-full bg-primary text-primary-foreground"
               onClick={() => setLocation('/recipes/new')}
+              data-testid="button-new-recipe"
             >
               <Plus size={16} className="mr-1" /> Nueva
             </Button>
           </div>
         )}
       </div>
+
+      {(isB2B || isAdmin) && (
+        <div className="flex gap-2" data-testid="owner-filter-tabs">
+          <Badge 
+            className={`cursor-pointer shrink-0 ${ownerFilter === 'ALL' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
+            onClick={() => setOwnerFilter('ALL')}
+            data-testid="filter-owner-all"
+          >
+            Todas ({recipes.length})
+          </Badge>
+          {isB2B && (
+            <Badge 
+              className={`cursor-pointer shrink-0 ${ownerFilter === 'MINE' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
+              onClick={() => setOwnerFilter('MINE')}
+              data-testid="filter-owner-mine"
+            >
+              <User size={12} className="mr-1" /> Mis recetas ({myCount})
+            </Badge>
+          )}
+          <Badge 
+            className={`cursor-pointer shrink-0 ${ownerFilter === 'GLOBAL' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
+            onClick={() => setOwnerFilter('GLOBAL')}
+            data-testid="filter-owner-global"
+          >
+            <Globe size={12} className="mr-1" /> Globales ({globalCount})
+          </Badge>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <div className="relative flex-1">
@@ -124,6 +182,7 @@ export default function RecipesPage() {
             className="pl-10 bg-card border-border rounded-xl"
             value={search}
             onChange={e => setSearch(e.target.value)}
+            data-testid="input-search-recipes"
           />
         </div>
         <Button variant="outline" className="border-border bg-card rounded-xl px-3">
@@ -144,7 +203,7 @@ export default function RecipesPage() {
           onClick={() => setCountryFilter('GLOBAL')}
           data-testid="filter-country-global"
         >
-          🌍 Global
+          Global
         </Badge>
         {COUNTRY_OPTIONS.filter(c => c.code !== 'GLOBAL').map(c => (
           <Badge 
@@ -159,99 +218,134 @@ export default function RecipesPage() {
       </div>
 
       <div className="space-y-4">
-        {filtered.map(recipe => (
-          <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer">
-            {recipe.image && (
-              <div className="h-32 w-full relative">
-                <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
-                <div className="absolute bottom-2 left-4">
-                  <Badge variant="secondary" className="bg-secondary/80 text-white backdrop-blur-sm border-none">
-                    {recipe.macroType}
-                  </Badge>
-                </div>
-              </div>
-            )}
-            <CardContent className="p-4">
-              {!recipe.image && (
-                <div className="mb-2">
-                  <Badge variant="secondary" className="bg-secondary/20 text-secondary border-none">
-                    {recipe.macroType}
-                  </Badge>
-                </div>
-              )}
-              <div className="flex justify-between items-start">
-                <h3 className="font-bold text-lg leading-tight mb-1">{recipe.name}</h3>
-                {user?.role === 'B2B' && (
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 -mt-1 -mr-2"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLocation(`/recipes/${recipe.id}/edit`);
-                    }}
-                  >
-                    <Edit2 size={16} />
-                  </Button>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground mb-3 line-clamp-1">{recipe.description}</p>
-              
-              <div className="flex gap-4 text-xs font-medium items-center">
-                <div className="text-primary">{recipe.calories} kcal</div>
-                <div className="text-muted-foreground">P: {recipe.protein}g</div>
-                <div className="text-muted-foreground">C: {recipe.carbs}g</div>
-                <div className="text-muted-foreground">G: {recipe.fat}g</div>
-                {recipe.country && recipe.country !== 'GLOBAL' && (
-                  <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
-                )}
-                {(!recipe.country || recipe.country === 'GLOBAL') && (
-                  <span className="ml-auto text-[10px] text-white/40">🌍</span>
-                )}
-              </div>
+        {filtered.map(recipe => {
+          const isOwned = !recipe.isGlobal && recipe.ownerNutritionistId === user?.id;
+          const canEdit = isAdmin || isOwned;
+          const showDuplicate = (isB2B || isAdmin) && recipe.isGlobal;
 
-              {(recipe.tags && Object.entries(recipe.tags).some(([, v]) => v)) || recipe.ingredients?.some((ing: any) => ing.availability === 'rare') ? (
-                <div className="mt-2 flex gap-1 flex-wrap">
-                  {recipe.tags && Object.entries(recipe.tags).filter(([k, v]) => v && !['pork','redMeat','legumes','spicy','isKosher'].includes(k)).map(([key]) => (
-                    <Badge key={key} className="text-[10px] py-0 px-1 bg-orange-500/20 text-orange-400 border-none">
-                      {RECIPE_TAG_LABELS[key as keyof typeof RECIPE_TAG_LABELS]}
+          return (
+            <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer" data-testid={`card-recipe-${recipe.id}`}>
+              {recipe.image && (
+                <div className="h-32 w-full relative">
+                  <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
+                  <div className="absolute bottom-2 left-4 flex gap-1">
+                    <Badge variant="secondary" className="bg-secondary/80 text-white backdrop-blur-sm border-none">
+                      {recipe.macroType}
                     </Badge>
-                  ))}
-                  {recipe.tags?.pork && (
-                    <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">🐖 Cerdo</Badge>
-                  )}
-                  {recipe.tags?.redMeat && (
-                    <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">🥩 Carne roja</Badge>
-                  )}
-                  {recipe.tags?.legumes && (
-                    <Badge className="text-[10px] py-0 px-1 bg-green-500/20 text-green-400 border-none">🫘 Legumbres</Badge>
-                  )}
-                  {recipe.tags?.spicy && (
-                    <Badge className="text-[10px] py-0 px-1 bg-orange-600/20 text-orange-500 border-none">🌶️ Picante</Badge>
-                  )}
-                  {recipe.tags?.isKosher && (
-                    <Badge className="text-[10px] py-0 px-1 bg-blue-500/20 text-blue-400 border-none">✡️ Kosher</Badge>
-                  )}
-                  {recipe.ingredients?.some((ing: any) => ing.availability === 'rare') && (
-                    <Badge className="text-[10px] py-0 px-1 bg-amber-500/20 text-amber-400 border-none">
-                      ⚠️ Ingredientes raros
-                    </Badge>
-                  )}
-                </div>
-              ) : null}
-              {user?.role === 'B2B' && recipe.contraindicatedConditionIds.length > 0 && (
-                <div className="mt-1 flex gap-1 flex-wrap">
-                  {recipe.contraindicatedConditionIds.map(id => (
-                    <Badge key={id} variant="destructive" className="text-[10px] py-0 px-1 bg-destructive/20 text-destructive border-none">
-                      No en {conditions.find(c => c.id === id)?.name}
-                    </Badge>
-                  ))}
+                    {recipe.isGlobal && (
+                      <Badge className="bg-blue-500/20 text-blue-400 backdrop-blur-sm border-none text-[10px]">
+                        <Globe size={10} className="mr-0.5" /> Global
+                      </Badge>
+                    )}
+                  </div>
                 </div>
               )}
-            </CardContent>
-          </Card>
-        ))}
+              <CardContent className="p-4">
+                {!recipe.image && (
+                  <div className="mb-2 flex gap-1">
+                    <Badge variant="secondary" className="bg-secondary/20 text-secondary border-none">
+                      {recipe.macroType}
+                    </Badge>
+                    {recipe.isGlobal && (
+                      <Badge className="bg-blue-500/20 text-blue-400 border-none text-[10px]">
+                        <Globe size={10} className="mr-0.5" /> Global
+                      </Badge>
+                    )}
+                  </div>
+                )}
+                <div className="flex justify-between items-start">
+                  <h3 className="font-bold text-lg leading-tight mb-1">{recipe.name}</h3>
+                  <div className="flex gap-1 -mt-1 -mr-2">
+                    {showDuplicate && (
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDuplicate(recipe.id);
+                        }}
+                        disabled={duplicating === recipe.id}
+                        data-testid={`button-duplicate-recipe-${recipe.id}`}
+                        title="Duplicar y personalizar"
+                      >
+                        {duplicating === recipe.id ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
+                      </Button>
+                    )}
+                    {canEdit && (
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLocation(`/recipes/${recipe.id}/edit`);
+                        }}
+                        data-testid={`button-edit-recipe-${recipe.id}`}
+                      >
+                        <Edit2 size={16} />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-sm text-muted-foreground mb-3 line-clamp-1">{recipe.description}</p>
+                
+                <div className="flex gap-4 text-xs font-medium items-center">
+                  <div className="text-primary">{recipe.calories} kcal</div>
+                  <div className="text-muted-foreground">P: {recipe.protein}g</div>
+                  <div className="text-muted-foreground">C: {recipe.carbs}g</div>
+                  <div className="text-muted-foreground">G: {recipe.fat}g</div>
+                  {recipe.country && recipe.country !== 'GLOBAL' && (
+                    <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
+                  )}
+                  {(!recipe.country || recipe.country === 'GLOBAL') && (
+                    <span className="ml-auto text-[10px] text-white/40"></span>
+                  )}
+                </div>
+
+                {(recipe.tags && Object.entries(recipe.tags).some(([, v]) => v)) || recipe.ingredients?.some((ing: any) => ing.availability === 'rare') ? (
+                  <div className="mt-2 flex gap-1 flex-wrap">
+                    {recipe.tags && Object.entries(recipe.tags).filter(([k, v]) => v && !['pork','redMeat','legumes','spicy','isKosher'].includes(k)).map(([key]) => (
+                      <Badge key={key} className="text-[10px] py-0 px-1 bg-orange-500/20 text-orange-400 border-none">
+                        {RECIPE_TAG_LABELS[key as keyof typeof RECIPE_TAG_LABELS]}
+                      </Badge>
+                    ))}
+                    {recipe.tags?.pork && (
+                      <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">Cerdo</Badge>
+                    )}
+                    {recipe.tags?.redMeat && (
+                      <Badge className="text-[10px] py-0 px-1 bg-red-500/20 text-red-400 border-none">Carne roja</Badge>
+                    )}
+                    {recipe.tags?.legumes && (
+                      <Badge className="text-[10px] py-0 px-1 bg-green-500/20 text-green-400 border-none">Legumbres</Badge>
+                    )}
+                    {recipe.tags?.spicy && (
+                      <Badge className="text-[10px] py-0 px-1 bg-orange-600/20 text-orange-500 border-none">Picante</Badge>
+                    )}
+                    {recipe.tags?.isKosher && (
+                      <Badge className="text-[10px] py-0 px-1 bg-blue-500/20 text-blue-400 border-none">Kosher</Badge>
+                    )}
+                    {recipe.ingredients?.some((ing: any) => ing.availability === 'rare') && (
+                      <Badge className="text-[10px] py-0 px-1 bg-amber-500/20 text-amber-400 border-none">
+                        Ingredientes raros
+                      </Badge>
+                    )}
+                  </div>
+                ) : null}
+                {(isB2B || isAdmin) && recipe.contraindicatedConditionIds.length > 0 && (
+                  <div className="mt-1 flex gap-1 flex-wrap">
+                    {recipe.contraindicatedConditionIds.map(id => (
+                      <Badge key={id} variant="destructive" className="text-[10px] py-0 px-1 bg-destructive/20 text-destructive border-none">
+                        No en {conditions.find(c => c.id === id)?.name}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
 
         {filtered.length === 0 && (
           <div className="text-center py-12 text-muted-foreground">
