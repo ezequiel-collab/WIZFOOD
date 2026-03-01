@@ -95,12 +95,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   if (!user) return <>{children}</>;
 
-  if (user.role === 'ADMIN') return <>{children}</>;
-
+  const isAdmin = user.role === 'ADMIN';
   const isB2B = user.role === 'B2B';
   const hasNutritionistLogo = user.role === 'B2C' && !!user.nutritionistLogoUrl;
 
-  const navItems = isB2B ? [
+  const navItems = isAdmin ? [
+    { icon: Home, label: 'Admin', href: '/admin' },
+    { icon: Utensils, label: 'Recetas', href: '/recipes' },
+    { icon: UserIcon, label: 'Perfil', href: '/profile' },
+  ] : isB2B ? [
     { icon: Home, label: 'Panel', href: '/' },
     { icon: Users, label: 'Clientes', href: '/clients' },
     { icon: Utensils, label: 'Recetas', href: '/recipes' },
@@ -140,6 +143,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <WizfoodLogo size="sm" />
             <span>Wizfood</span>
             {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
+            {isAdmin && <span className="text-[10px] bg-amber-500/15 text-amber-400 px-2 py-0.5 rounded-full font-semibold">ADMIN</span>}
           </div>
         )}
         <div className="relative">
