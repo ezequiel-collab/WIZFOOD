@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
-import { ArrowLeft, Save, Loader2, ImageIcon, AlertTriangle, Upload, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Save, Loader2, ImageIcon, AlertTriangle, Upload, ChevronDown, Trash2 as TrashIcon } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
@@ -249,6 +249,24 @@ export default function RecipeEdit() {
         return { ...prev, [field]: [...current, itemId] };
       }
     });
+  };
+
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDelete = async () => {
+    const confirmed = window.confirm(`¿Eliminar "${formData.name}"?\n\nEsta acción no se puede deshacer.`);
+    if (!confirmed) return;
+    setDeleting(true);
+    try {
+      await apiRequest('DELETE', `/api/recipes/${id}`);
+      toast({ title: 'Receta eliminada', description: `"${formData.name}" fue eliminada correctamente.` });
+      setLocation('/recipes');
+    } catch (err: any) {
+      const msg = err?.message || 'No se pudo eliminar la receta.';
+      toast({ variant: 'destructive', title: 'Error', description: msg });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -906,20 +924,37 @@ export default function RecipeEdit() {
           </CardContent>
         </Card>
 
-        <Button 
-          type="submit" 
-          disabled={loading || uploading}
-          className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
-          data-testid="btn-save-recipe"
-        >
-          {uploading ? (
-            <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Subiendo imagen...</>
-          ) : loading ? (
-            <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
-          ) : (
-            <><Save className="mr-2 h-5 w-5" /> Guardar Cambios</>
-          )}
-        </Button>
+        <div className="flex gap-3">
+          <Button 
+            type="button"
+            variant="outline"
+            disabled={deleting || loading}
+            className="h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+            onClick={handleDelete}
+            data-testid="btn-delete-recipe"
+          >
+            {deleting ? (
+              <Loader2 className="mr-2 h-5 w-5 animate-spin" />
+            ) : (
+              <TrashIcon className="mr-2 h-5 w-5" />
+            )}
+            Borrar
+          </Button>
+          <Button 
+            type="submit" 
+            disabled={loading || uploading}
+            className="flex-1 h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
+            data-testid="btn-save-recipe"
+          >
+            {uploading ? (
+              <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Subiendo imagen...</>
+            ) : loading ? (
+              <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Guardando...</>
+            ) : (
+              <><Save className="mr-2 h-5 w-5" /> Guardar Cambios</>
+            )}
+          </Button>
+        </div>
       </form>
     </div>
   );

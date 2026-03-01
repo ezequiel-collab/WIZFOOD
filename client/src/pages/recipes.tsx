@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2 } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag, getMacroTypeLabel } from '@shared/schema';
@@ -80,6 +80,24 @@ export default function RecipesPage() {
     };
     fetchData();
   }, []);
+
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  const handleDelete = async (recipe: Recipe) => {
+    const confirmed = window.confirm(`¿Eliminar "${recipe.name}"?\n\nEsta acción no se puede deshacer.`);
+    if (!confirmed) return;
+    setDeleting(recipe.id);
+    try {
+      await apiRequest('DELETE', `/api/recipes/${recipe.id}`);
+      setRecipes(prev => prev.filter(r => r.id !== recipe.id));
+      toast({ title: 'Receta eliminada', description: `"${recipe.name}" fue eliminada correctamente.` });
+    } catch (err: any) {
+      const msg = err?.message || 'No se pudo eliminar la receta.';
+      toast({ variant: 'destructive', title: 'Error', description: msg });
+    } finally {
+      setDeleting(null);
+    }
+  };
 
   const handleDuplicate = async (recipeId: string) => {
     setDuplicating(recipeId);
@@ -299,6 +317,22 @@ export default function RecipesPage() {
                         title="Duplicar y personalizar"
                       >
                         {duplicating === recipe.id ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
+                      </Button>
+                    )}
+                    {canEdit && (
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-muted-foreground hover:text-red-400 hover:bg-red-500/10"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDelete(recipe);
+                        }}
+                        disabled={deleting === recipe.id}
+                        data-testid={`button-delete-recipe-${recipe.id}`}
+                        title="Eliminar receta"
+                      >
+                        {deleting === recipe.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                       </Button>
                     )}
                     {canEdit && (
