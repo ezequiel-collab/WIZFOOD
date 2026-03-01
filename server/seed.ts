@@ -1,9 +1,9 @@
 import { db } from "./db";
-import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, achievements, users, ACHIEVEMENT_CATALOG } from "@shared/schema";
+import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, achievements, users, ACHIEVEMENT_CATALOG, ingredientCatalog, normalizeIngredientName, splitCompoundIngredient } from "@shared/schema";
 import type { RecipeIngredient } from "@shared/schema";
 import { log } from "./index";
 import { sql, eq } from "drizzle-orm";
-import { upsertAchievement } from "./storage";
+import { upsertAchievement, upsertIngredientCatalog } from "./storage";
 import { hashPassword } from "./auth";
 
 export async function seedDatabase() {
@@ -16,6 +16,7 @@ export async function seedDatabase() {
     await seedAchievements();
     await seedAdminUser();
     await migrateRecipeOwnership();
+    await migrateIngredientCatalog();
     return;
   }
 
@@ -291,4 +292,44 @@ async function seedAdminUser() {
       log(`Custom admin seeded (${envEmail}).`, "seed");
     }
   }
+}
+
+async function migrateIngredientCatalog() {
+  const existing = await db.select().from(ingredientCatalog);
+  if (existing.length > 0) return;
+
+  log("Migrating ingredient catalog from existing recipes...", "seed");
+  const allRecipes = await db.select({ id: recipes.id, ingredients: recipes.ingredients }).from(recipes);
+  const seen = new Set<string>();
+  let count = 0;
+
+  for (const r of allRecipes) {
+    const ings = (r.ingredients || []) as RecipeIngredient[];
+    for (const ing of ings) {
+      if (!ing.name || !ing.name.trim()) continue;
+
+      const subParts = splitCompoundIngredient(ing.name);
+      for (const part of subParts) {
+        const { canonical } = normalizeIngredientName(part);
+        const key = canonical.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const aliases: string[] = [];
+        if (part.trim().toLowerCase() !== canonical.toLowerCase()) {
+          aliases.push(part.trim());
+        }
+
+        await upsertIngredientCatalog({
+          canonicalName: canonical,
+          aliases,
+          foodGroup: ing.foodGroup || null,
+          isGlobal: true,
+        });
+        count++;
+      }
+    }
+  }
+
+  log(`Ingredient catalog seeded with ${count} entries from existing recipes.`, "seed");
 }

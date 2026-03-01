@@ -8,6 +8,7 @@ import {
   planTemplates, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   taskEvents, weeklyCheckins, planAdjustments, invitations,
+  ingredientCatalog,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Invitation,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
@@ -28,6 +29,7 @@ import {
   type AppConfig, DEFAULT_UNVERIFIED_ACCESS_HOURS,
   type TaskEvent, type InsertTaskEvent, type TaskEventType, type TaskEventStatus,
   type WeeklyCheckin, type InsertWeeklyCheckin, type PlanAdjustment,
+  type IngredientCatalogEntry,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -1266,4 +1268,76 @@ export async function approveAdminAcceptance(userId: string, nutritionistId?: st
   if (nutritionistId) updateData.coachId = nutritionistId;
   const [row] = await db.update(users).set(updateData).where(eq(users.id, userId)).returning();
   return row;
+}
+
+// ─── INGREDIENT CATALOG ───
+export async function getAllIngredientCatalog(): Promise<IngredientCatalogEntry[]> {
+  return db.select().from(ingredientCatalog).orderBy(ingredientCatalog.canonicalName);
+}
+
+export async function getIngredientCatalogByScope(scope: { isGlobal?: boolean; ownerId?: string }): Promise<IngredientCatalogEntry[]> {
+  if (scope.ownerId) {
+    return db.select().from(ingredientCatalog).where(
+      or(eq(ingredientCatalog.isGlobal, true), eq(ingredientCatalog.ownerNutritionistId, scope.ownerId))
+    ).orderBy(ingredientCatalog.canonicalName);
+  }
+  return db.select().from(ingredientCatalog).where(eq(ingredientCatalog.isGlobal, true)).orderBy(ingredientCatalog.canonicalName);
+}
+
+export async function findIngredientByCanonical(canonicalName: string): Promise<IngredientCatalogEntry | undefined> {
+  const [entry] = await db.select().from(ingredientCatalog).where(
+    sql`lower(${ingredientCatalog.canonicalName}) = lower(${canonicalName})`
+  );
+  return entry;
+}
+
+export async function upsertIngredientCatalog(data: {
+  canonicalName: string;
+  aliases?: string[];
+  country?: string;
+  foodGroup?: string;
+  ownerNutritionistId?: string | null;
+  isGlobal?: boolean;
+}): Promise<IngredientCatalogEntry> {
+  const existing = await findIngredientByCanonical(data.canonicalName);
+  if (existing) {
+    if (data.aliases && data.aliases.length > 0) {
+      const currentAliases = (existing.aliases || []) as string[];
+      const merged = [...new Set([...currentAliases, ...data.aliases])];
+      await db.update(ingredientCatalog).set({ aliases: merged }).where(eq(ingredientCatalog.id, existing.id));
+    }
+    return existing;
+  }
+  const [entry] = await db.insert(ingredientCatalog).values({
+    canonicalName: data.canonicalName,
+    aliases: data.aliases || [],
+    country: data.country || null,
+    foodGroup: data.foodGroup || null,
+    ownerNutritionistId: data.ownerNutritionistId || null,
+    isGlobal: data.isGlobal !== false,
+  }).returning();
+  return entry;
+}
+
+export async function getIngredientCatalogWithRecipeCount(): Promise<Array<IngredientCatalogEntry & { recipeCount: number }>> {
+  const allIngredients = await db.select().from(ingredientCatalog).orderBy(ingredientCatalog.canonicalName);
+  const allRecipes = await db.select({ id: recipes.id, ingredients: recipes.ingredients }).from(recipes);
+  
+  return allIngredients.map(ing => {
+    const canonical = ing.canonicalName.toLowerCase();
+    const aliases = ((ing.aliases || []) as string[]).map(a => a.toLowerCase());
+    const allNames = [canonical, ...aliases];
+    
+    let recipeCount = 0;
+    for (const r of allRecipes) {
+      const ings = (r.ingredients || []) as Array<{ name: string; canonicalId?: string }>;
+      const found = ings.some(i => {
+        if (i.canonicalId === ing.id) return true;
+        const n = i.name.toLowerCase();
+        return allNames.some(a => n.includes(a) || a.includes(n));
+      });
+      if (found) recipeCount++;
+    }
+    return { ...ing, recipeCount };
+  });
 }

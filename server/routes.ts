@@ -778,6 +778,57 @@ export async function registerRoutes(
   });
 
   // ════════════════════════════════════════════
+  // INGREDIENT CATALOG
+  // ════════════════════════════════════════════
+  app.get("/api/ingredients", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (!user) return res.status(401).json({ message: "No autenticado" });
+      const withCount = req.query.withCount === "true";
+      if (withCount) {
+        const data = await store.getIngredientCatalogWithRecipeCount();
+        return res.json(data);
+      }
+      if (user.role === "B2B") {
+        const data = await store.getIngredientCatalogByScope({ ownerId: user.id });
+        return res.json(data);
+      }
+      const data = await store.getAllIngredientCatalog();
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener ingredientes" });
+    }
+  });
+
+  app.get("/api/ingredients/:id/recipes", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (!user) return res.status(401).json({ message: "No autenticado" });
+      const allCatalog = await store.getAllIngredientCatalog();
+      const entry = allCatalog.find(e => e.id === req.params.id);
+      if (!entry) return res.status(404).json({ message: "Ingrediente no encontrado" });
+
+      const allRecipes = await store.getAllRecipes();
+      const canonical = entry.canonicalName.toLowerCase();
+      const aliases = ((entry.aliases || []) as string[]).map(a => a.toLowerCase());
+      const allNames = [canonical, ...aliases];
+
+      const matching = allRecipes.filter(r => {
+        const ings = (r.ingredients || []) as Array<{ name: string; canonicalId?: string }>;
+        return ings.some(i => {
+          if (i.canonicalId === entry.id) return true;
+          const n = i.name.toLowerCase();
+          return allNames.some(a => n.includes(a) || a.includes(n));
+        });
+      });
+
+      res.json(matching.map(r => ({ id: r.id, name: r.name, calories: r.calories, macroType: r.macroType, country: r.country })));
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al buscar recetas" });
+    }
+  });
+
+  // ════════════════════════════════════════════
   // CSV IMPORT
   // ════════════════════════════════════════════
   app.post("/api/recipes/import-csv/preview", authMiddleware, async (req: AuthRequest, res) => {

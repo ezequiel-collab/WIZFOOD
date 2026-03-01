@@ -272,6 +272,8 @@ export interface RecipeIngredient {
   unit: string;
   availability?: 'common' | 'medium' | 'rare';
   foodGroup?: IngredientFoodGroup;
+  canonicalId?: string;
+  preparationTag?: string;
 }
 
 export interface RecipeLocalReplacement {
@@ -348,6 +350,18 @@ export const recipeConditions = pgTable("recipe_conditions", {
   recipeId: varchar("recipe_id").notNull(),
   conditionId: varchar("condition_id").notNull(),
 });
+
+// ─── INGREDIENT CATALOG ───
+export const ingredientCatalog = pgTable("ingredient_catalog", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  canonicalName: text("canonical_name").notNull(),
+  aliases: jsonb("aliases").$type<string[]>().default([]),
+  country: text("country"),
+  foodGroup: text("food_group"),
+  ownerNutritionistId: varchar("owner_nutritionist_id"),
+  isGlobal: boolean("is_global").notNull().default(true),
+});
+export type IngredientCatalogEntry = typeof ingredientCatalog.$inferSelect;
 
 // ─── PLANS ───
 export const plans = pgTable("plans", {
@@ -808,6 +822,218 @@ export function getIngredientName(canonicalName: string, country: string): strin
       : alias;
   }
   return canonicalName;
+}
+
+// ─── INGREDIENT NORMALIZATION ───
+const PREPARATION_ADJECTIVES = [
+  'fresco', 'fresca', 'frescos', 'frescas',
+  'cocido', 'cocida', 'cocidos', 'cocidas',
+  'enlatado', 'enlatada', 'enlatados', 'enlatadas',
+  'congelado', 'congelada', 'congelados', 'congeladas',
+  'seco', 'seca', 'secos', 'secas',
+  'rallado', 'rallada', 'rallados', 'ralladas',
+  'picado', 'picada', 'picados', 'picadas',
+  'molido', 'molida', 'molidos', 'molidas',
+  'troceado', 'troceada', 'troceados', 'troceadas',
+  'cortado', 'cortada', 'cortados', 'cortadas',
+  'natural', 'naturales',
+  'tostado', 'tostada', 'tostados', 'tostadas',
+  'crudo', 'cruda', 'crudos', 'crudas',
+  'hervido', 'hervida', 'hervidos', 'hervidas',
+  'asado', 'asada', 'asados', 'asadas',
+  'frito', 'frita', 'fritos', 'fritas',
+  'triturado', 'triturada', 'triturados', 'trituradas',
+  'en conserva', 'en lata', 'en polvo', 'en rodajas', 'en cubos',
+  'al vapor', 'a la plancha',
+  'orgánico', 'orgánica', 'integral', 'light', 'bajo en grasa', 'sin sal',
+];
+
+const SYNONYM_MAP: Record<string, string> = {
+  'yema de huevo': 'huevo',
+  'clara de huevo': 'huevo',
+  'huevos': 'huevo',
+  'claras': 'huevo',
+  'yemas': 'huevo',
+  'pechuga de pollo': 'pollo',
+  'muslo de pollo': 'pollo',
+  'pollo entero': 'pollo',
+  'carne picada': 'carne',
+  'carne picada magra': 'carne',
+  'carne molida': 'carne',
+  'pechuga de pavo': 'pavo',
+  'filete de pavo': 'pavo',
+  'espinacas': 'espinaca',
+  'tomates': 'tomate',
+  'tomate cherry': 'tomate',
+  'tomate triturado': 'tomate',
+  'tomates cherry': 'tomate',
+  'cebolla morada': 'cebolla',
+  'cebolla blanca': 'cebolla',
+  'cebolla roja': 'cebolla',
+  'cebollas': 'cebolla',
+  'pimiento rojo': 'pimiento',
+  'pimiento verde': 'pimiento',
+  'pimientos': 'pimiento',
+  'locote': 'pimiento',
+  'locote rojo': 'pimiento',
+  'locote verde': 'pimiento',
+  'morrón': 'pimiento',
+  'morrón rojo': 'pimiento',
+  'morrón verde': 'pimiento',
+  'arroz blanco': 'arroz',
+  'arroz integral': 'arroz',
+  'arroz basmati': 'arroz',
+  'papas': 'papa',
+  'patata': 'papa',
+  'patatas': 'papa',
+  'batata': 'batata',
+  'camote': 'batata',
+  'boniato': 'batata',
+  'aceite de oliva': 'aceite de oliva',
+  'aceite de oliva virgen extra': 'aceite de oliva',
+  'aove': 'aceite de oliva',
+  'lechuga romana': 'lechuga',
+  'lechuga iceberg': 'lechuga',
+  'lechugas': 'lechuga',
+  'almendras': 'almendra',
+  'nueces': 'nuez',
+  'lentejas': 'lenteja',
+  'garbanzos': 'garbanzo',
+  'frijoles': 'frijol',
+  'porotos': 'frijol',
+  'frijoles negros': 'frijol',
+  'judías': 'frijol',
+  'alubias': 'frijol',
+  'plátano': 'banana',
+  'plátanos': 'banana',
+  'bananas': 'banana',
+  'fresas': 'fresa',
+  'frutillas': 'fresa',
+  'arándanos': 'arándano',
+  'semillas de chía': 'chía',
+  'semillas de chia': 'chía',
+  'semillas de sésamo': 'sésamo',
+  'semillas de lino': 'linaza',
+  'semillas de girasol': 'girasol',
+  'queso parmesano': 'queso',
+  'queso bajo en grasa': 'queso',
+  'queso crema': 'queso',
+  'queso rallado': 'queso',
+  'queso mozzarella': 'queso',
+  'leche entera': 'leche',
+  'leche descremada': 'leche',
+  'leche desnatada': 'leche',
+  'yogur griego': 'yogur',
+  'yogur griego natural': 'yogur',
+  'yogur natural': 'yogur',
+  'copos de avena': 'avena',
+  'avena en hojuelas': 'avena',
+  'pan integral': 'pan',
+  'pan blanco': 'pan',
+  'pan tostado': 'pan',
+  'tortilla integral': 'tortilla',
+  'tortilla de trigo': 'tortilla',
+  'pasta integral': 'pasta',
+  'fideos': 'pasta',
+  'proteína whey': 'proteína whey',
+  'proteina whey': 'proteína whey',
+  'whey protein': 'proteína whey',
+  'limón': 'limón',
+  'limones': 'limón',
+  'lima': 'lima',
+  'limas': 'lima',
+  'calabacín': 'calabacín',
+  'calabacines': 'calabacín',
+  'zapallito': 'calabacín',
+  'zanahorias': 'zanahoria',
+  'espárragos': 'espárrago',
+  'espárragos trigueros': 'espárrago',
+  'brócoli': 'brócoli',
+  'brocoli': 'brócoli',
+  'pepinos': 'pepino',
+  'aguacate': 'aguacate',
+  'palta': 'aguacate',
+  'paltas': 'aguacate',
+  'sal': 'sal',
+  'sal marina': 'sal',
+  'pimienta': 'pimienta',
+  'pimienta negra': 'pimienta',
+  'ajo': 'ajo',
+  'ajos': 'ajo',
+  'diente de ajo': 'ajo',
+  'dientes de ajo': 'ajo',
+  'romero': 'romero',
+  'albahaca': 'albahaca',
+  'albahaca fresca': 'albahaca',
+  'orégano': 'orégano',
+  'perejil': 'perejil',
+  'cilantro': 'cilantro',
+  'mostaza': 'mostaza',
+  'miel': 'miel',
+  'mandioca': 'mandioca',
+  'yuca': 'mandioca',
+  'quinoa': 'quinoa',
+  'quinua': 'quinoa',
+  'edamame': 'edamame',
+  'rúcula': 'rúcula',
+  'rucula': 'rúcula',
+  'apio': 'apio',
+  'pimentón': 'pimentón',
+  'paprika': 'pimentón',
+  'páprika': 'pimentón',
+  'merluza': 'merluza',
+  'salmón': 'salmón',
+  'salmón fresco': 'salmón',
+  'atún': 'atún',
+  'atún en conserva': 'atún',
+  'sardina': 'sardina',
+  'sardinas': 'sardina',
+  'surubí': 'surubí',
+  'pacú': 'pacú',
+  'dorado': 'dorado',
+};
+
+export function normalizeIngredientName(raw: string): { canonical: string; preparationTag: string | null; originalDisplay: string } {
+  const originalDisplay = raw.trim();
+  let s = originalDisplay.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ").trim();
+
+  let preparationTag: string | null = null;
+  for (const adj of PREPARATION_ADJECTIVES) {
+    const adjNorm = adj.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const regex = new RegExp(`\\b${adjNorm}\\b`, "i");
+    if (regex.test(s)) {
+      preparationTag = adj;
+      s = s.replace(regex, "").replace(/\s+/g, " ").trim();
+      break;
+    }
+  }
+
+  s = s.replace(/^de\s+/, "").replace(/\s+de$/, "").trim();
+
+  const synonymKey = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const [key, value] of Object.entries(SYNONYM_MAP)) {
+    const keyNorm = key.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (synonymKey === keyNorm) {
+      s = value;
+      break;
+    }
+  }
+
+  const canonical = s.charAt(0).toUpperCase() + s.slice(1);
+  return { canonical, preparationTag, originalDisplay };
+}
+
+export function splitCompoundIngredient(name: string): string[] {
+  const connectors = /\s+(?:y|e|&|\+)\s+/i;
+  if (connectors.test(name)) {
+    const parts = name.split(connectors).map(p => p.trim()).filter(Boolean);
+    if (parts.length > 1 && parts.every(p => p.length > 2)) {
+      return parts;
+    }
+  }
+  return [name];
 }
 
 // ─── COUNTRY-SPECIFIC AWAY-FROM-HOME OPTIONS ───
