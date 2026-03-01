@@ -255,14 +255,40 @@ async function seedAchievements() {
 async function seedAdminUser() {
   const adminEmail = "admin@wizfood.app";
   const [existing] = await db.select().from(users).where(eq(users.email, adminEmail));
-  if (existing) return;
-  await db.insert(users).values({
-    email: adminEmail,
-    name: "Admin",
-    password: hashPassword("WizAdmin2024!"),
-    role: "ADMIN",
-    adminVerified: true,
-    staffVerified: true,
-  });
-  log("Admin user seeded (admin@wizfood.app).", "seed");
+  if (existing) {
+    log("Default admin (admin@wizfood.app) already exists — NOT overwriting.", "seed");
+  } else {
+    await db.insert(users).values({
+      email: adminEmail,
+      name: "Admin",
+      password: hashPassword("WizAdmin2024!"),
+      role: "ADMIN",
+      adminVerified: true,
+      staffVerified: true,
+    });
+    log("Admin user seeded (admin@wizfood.app).", "seed");
+  }
+
+  const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const envPassword = process.env.ADMIN_PASSWORD?.trim();
+  if (envEmail && envPassword && envEmail !== adminEmail) {
+    const [envExisting] = await db.select().from(users).where(eq(users.email, envEmail));
+    if (envExisting) {
+      log(`Custom admin (${envEmail}) already exists — NOT overwriting.`, "seed");
+    } else {
+      if (envPassword.length < 6) {
+        log(`ADMIN_PASSWORD too short (min 6 chars) — skipping custom admin seed.`, "seed");
+        return;
+      }
+      await db.insert(users).values({
+        email: envEmail,
+        name: envEmail.split("@")[0],
+        password: hashPassword(envPassword),
+        role: "ADMIN",
+        adminVerified: true,
+        staffVerified: true,
+      });
+      log(`Custom admin seeded (${envEmail}).`, "seed");
+    }
+  }
 }

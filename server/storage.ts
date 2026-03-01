@@ -545,6 +545,12 @@ export async function invalidateResetToken(id: string): Promise<void> {
   await db.update(passwordResetTokens).set({ used: true }).where(eq(passwordResetTokens.id, id));
 }
 
+export async function invalidateAllUserResetTokens(userId: string): Promise<void> {
+  await db.update(passwordResetTokens)
+    .set({ used: true })
+    .where(and(eq(passwordResetTokens.userId, userId), eq(passwordResetTokens.used, false)));
+}
+
 // ─── SHOPPING LIST ───
 export async function getShoppingListChecked(planId: string, userId: string): Promise<ShoppingListItem[]> {
   return db.select().from(shoppingListItems)

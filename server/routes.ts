@@ -411,10 +411,12 @@ export async function registerRoutes(
         return res.status(400).json({ message: "El enlace ha expirado. Solicita uno nuevo." });
       }
 
+      const targetUser = await store.getUserById(resetToken.userId);
       await store.updateUser(resetToken.userId, { password: hashPassword(password) });
-      await store.invalidateResetToken(resetToken.id);
+      await store.invalidateAllUserResetTokens(resetToken.userId);
 
-      log(`Password reset completed for user ${resetToken.userId}`, "auth");
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      log(`[PASSWORD_CHANGE] target=${targetUser?.email || resetToken.userId} by=self ip=${ip}`, "auth");
       res.json({ message: "Contraseña actualizada correctamente" });
     } catch (err: any) {
       log(`Reset password error: ${err.message}`, "auth");
@@ -4340,7 +4342,10 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       const user = await store.getUserById(req.params.id);
       if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
       await store.updateUser(user.id, { password: hashPassword(password) });
-      log(`Admin reset password for user ${user.email}`, "admin");
+      await store.invalidateAllUserResetTokens(user.id);
+      const adminUser = await store.getUserById(req.userId!);
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      log(`[PASSWORD_CHANGE] target=${user.email} by=${adminUser?.email || req.userId} ip=${ip}`, "admin");
       res.json({ message: "Contraseña actualizada", email: user.email });
     } catch (err: any) {
       log(`Admin reset password error: ${err.message}`, "admin");
