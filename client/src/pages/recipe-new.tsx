@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Save, Loader2, AlertTriangle, ImageIcon, Upload, ChevronDown } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS } from '@shared/schema';
+import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { Plus as PlusIcon, Trash2 } from 'lucide-react';
 
 interface FoodGroup {
@@ -364,10 +364,9 @@ export default function RecipeNew() {
                   <SelectValue placeholder="Selecciona" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="KETO">Keto</SelectItem>
-                  <SelectItem value="LOW_CARB">Low Carb</SelectItem>
-                  <SelectItem value="BALANCED">Equilibrado</SelectItem>
-                  <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
+                  {MACRO_TYPES.map(mt => (
+                    <SelectItem key={mt} value={mt}>{MACRO_TYPE_LABELS[mt]}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

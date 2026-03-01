@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Loader2, Plus, Trash2, Copy, Users, FileText,
   ChevronRight, ArrowLeft, Tag, Utensils,
@@ -12,6 +13,7 @@ import {
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { getMacroTypeLabel, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 
 export default function B2BTemplates() {
   const { user } = useAuth();
@@ -147,7 +149,7 @@ export default function B2BTemplates() {
                   </div>
                   <div className="flex items-center gap-1">
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold">
-                      {t.macroType}
+                      {getMacroTypeLabel(t.macroType)}
                     </span>
                   </div>
                 </div>
@@ -212,6 +214,19 @@ export default function B2BTemplates() {
                 className="bg-card border-border rounded-xl"
                 data-testid="input-template-desc"
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Tipo de Macros</Label>
+              <Select value={form.macroType} onValueChange={v => setForm({ ...form, macroType: v })}>
+                <SelectTrigger className="bg-card border-border rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {MACRO_TYPES.map(mt => (
+                    <SelectItem key={mt} value={mt}>{MACRO_TYPE_LABELS[mt]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Tags (separados por coma)</Label>

@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
-import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS } from '@shared/schema';
+import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -692,10 +692,9 @@ export default function ClientDetail() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="KETO">Keto</SelectItem>
-                    <SelectItem value="LOW_CARB">Low Carb</SelectItem>
-                    <SelectItem value="BALANCED">Equilibrado</SelectItem>
-                    <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
+                    {MACRO_TYPES.map(mt => (
+                      <SelectItem key={mt} value={mt}>{MACRO_TYPE_LABELS[mt]}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

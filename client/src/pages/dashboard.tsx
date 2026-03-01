@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { getMacroTypeLabel } from '@shared/schema';
 
 interface CycleInfo {
   cycleDay: number;
@@ -304,7 +305,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="p-4 flex justify-between items-center">
-                    <div className="text-sm text-muted-foreground">{latestPlan.macroType || 'Plan personalizado'}</div>
+                    <div className="text-sm text-muted-foreground">{getMacroTypeLabel(latestPlan.macroType)}</div>
                     <Button size="sm" className="rounded-full bg-primary/20 text-primary hover:bg-primary/30">
                       Ver Plan
                     </Button>

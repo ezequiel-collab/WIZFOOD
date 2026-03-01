@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Wand2, AlertTriangle, Clock, User, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
+import { getMacroTypeLabel } from '@shared/schema';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
@@ -394,7 +395,7 @@ export default function PlansPage() {
                       {badge.label}
                     </div>
                   </div>
-                  <p className="text-sm text-muted-foreground">7 Días · {plan.macroType}</p>
+                  <p className="text-sm text-muted-foreground">7 Días · {getMacroTypeLabel(plan.macroType)}</p>
                   {isRejected && plan.reviewNotes && (
                     <div className="mt-2 p-2 rounded-lg bg-destructive/10 text-xs text-destructive" data-testid={`text-review-notes-${plan.id}`}>
                       <span className="font-semibold">Motivo: </span>{plan.reviewNotes}

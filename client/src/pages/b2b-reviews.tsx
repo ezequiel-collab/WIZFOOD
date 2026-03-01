@@ -9,6 +9,7 @@ import {
   Loader2, ArrowLeft, ClipboardCheck, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Calendar, User, Utensils,
 } from 'lucide-react';
+import { getMacroTypeLabel } from '@shared/schema';
 
 export default function B2BReviews() {
   const { user } = useAuth();
@@ -155,7 +156,7 @@ export default function B2BReviews() {
                     {plan.macroType && (
                       <div className="flex items-center gap-1 mt-0.5 text-xs text-muted-foreground">
                         <Utensils className="w-3 h-3 shrink-0" />
-                        <span>{plan.macroType}</span>
+                        <span>{getMacroTypeLabel(plan.macroType)}</span>
                       </div>
                     )}
                     {plan.submittedAt && (

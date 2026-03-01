@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { Loader2, LogOut, CalendarHeart, Globe, Upload, Trash2, ImageIcon, Shield, Eye, EyeOff } from 'lucide-react';
-import { COUNTRY_OPTIONS } from '@shared/schema';
+import { COUNTRY_OPTIONS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 
 interface Condition {
   id: string;
@@ -440,10 +440,9 @@ export default function Profile() {
                 <SelectValue placeholder="Selecciona" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="KETO">Keto (Alto en grasas, bajo en carbos)</SelectItem>
-                <SelectItem value="LOW_CARB">Low Carb</SelectItem>
-                <SelectItem value="BALANCED">Equilibrado</SelectItem>
-                <SelectItem value="HIGH_CARB">Alto en Carbohidratos</SelectItem>
+                {MACRO_TYPES.map(mt => (
+                  <SelectItem key={mt} value={mt}>{MACRO_TYPE_LABELS[mt]}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

@@ -175,6 +175,39 @@ export interface RecipeTags {
   isKosher?: boolean;
 }
 
+export const MACRO_TYPES = [
+  "KETO",
+  "LOW_CARB",
+  "BALANCED",
+  "HIGH_CARB",
+  "HIGH_PROTEIN",
+  "HIGH_FAT",
+  "HIGH_FIBER",
+  "MEDITERRANEAN",
+  "VEGETARIAN",
+  "VEGAN",
+] as const;
+
+export type MacroType = (typeof MACRO_TYPES)[number];
+
+export const MACRO_TYPE_LABELS: Record<MacroType, string> = {
+  KETO: "Keto",
+  LOW_CARB: "Low Carb",
+  BALANCED: "Equilibrado",
+  HIGH_CARB: "Alto en Carbohidratos",
+  HIGH_PROTEIN: "Alto en Proteína",
+  HIGH_FAT: "Alto en Grasas",
+  HIGH_FIBER: "Alto en Fibra",
+  MEDITERRANEAN: "Mediterráneo",
+  VEGETARIAN: "Vegetariano",
+  VEGAN: "Vegano",
+};
+
+export function getMacroTypeLabel(value: string | null | undefined): string {
+  if (!value) return "Equilibrado";
+  return MACRO_TYPE_LABELS[value as MacroType] || value;
+}
+
 export interface RecipeMicronutrients {
   fiber?: number;
   iron?: number;

@@ -18,7 +18,7 @@ export interface Recipe {
     fat: number;
     calories: number;
   };
-  macroType: 'KETO' | 'LOW_CARB' | 'BALANCED' | 'HIGH_CARB';
+  macroType: string;
   foodGroupIds: string[]; // checkboxes
   contraindicatedConditionIds: string[]; // checkboxes
   image?: string;
@@ -117,7 +117,7 @@ export interface UserProfile {
   activityLevel: 'SEDENTARY' | 'LIGHT' | 'MODERATE' | 'ACTIVE' | 'VERY_ACTIVE';
   goal: 'LOSE_WEIGHT' | 'MAINTAIN' | 'GAIN_MUSCLE';
   dietStyle: 'ANY' | 'VEGAN' | 'VEGETARIAN' | 'PALEO';
-  macroType: 'KETO' | 'LOW_CARB' | 'BALANCED' | 'HIGH_CARB';
+  macroType: string;
   restrictions: string[];
   allergies: string[];
   conditions: string[]; // references MOCK_CONDITIONS

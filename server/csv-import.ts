@@ -8,6 +8,7 @@ import type {
   MealSlot,
   DifficultyLevel,
 } from "@shared/schema";
+import { MACRO_TYPES, type MacroType } from "@shared/schema";
 
 export interface CsvRowResult {
   rowNumber: number;
@@ -382,7 +383,12 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
     const batchCookingNotes = get("batch_cooking")?.trim() || "";
     const localReplacements = parseLocalReplacements(get("reemplazos"), country);
 
-    const macroType = determineMacroType(protR.value, carbsR.value, fatR.value);
+    const csvMacroType = get("tipo_macro") || get("macro_type") || get("macroType") || get("tipo_macros");
+    const parsedMacro = csvMacroType ? parseMacroType(csvMacroType.trim()) : null;
+    if (csvMacroType && !parsedMacro) {
+      warnings.push(`Tipo de macro "${csvMacroType}" no reconocido, se usará auto-detección`);
+    }
+    const macroType = parsedMacro || determineMacroType(protR.value, carbsR.value, fatR.value);
 
     const recipe: ParsedRecipe = {
       name: title,
@@ -444,4 +450,47 @@ function determineMacroType(p: number, c: number, f: number): string {
   if (cRatio > 0.55) return "HIGH_CARB";
   if (fRatio > 0.40) return "HIGH_FAT";
   return "BALANCED";
+}
+
+const MACRO_TYPE_SYNONYMS: Record<string, MacroType> = {
+  keto: "KETO",
+  cetogenica: "KETO",
+  cetogenico: "KETO",
+  "low carb": "LOW_CARB",
+  "low_carb": "LOW_CARB",
+  "bajo en carbohidratos": "LOW_CARB",
+  "bajo en carbos": "LOW_CARB",
+  equilibrado: "BALANCED",
+  balanced: "BALANCED",
+  balanceado: "BALANCED",
+  "high carb": "HIGH_CARB",
+  "high_carb": "HIGH_CARB",
+  "alto en carbohidratos": "HIGH_CARB",
+  "alto en carbos": "HIGH_CARB",
+  "high protein": "HIGH_PROTEIN",
+  "high_protein": "HIGH_PROTEIN",
+  "alto en proteina": "HIGH_PROTEIN",
+  "alto en proteinas": "HIGH_PROTEIN",
+  "high fat": "HIGH_FAT",
+  "high_fat": "HIGH_FAT",
+  "alto en grasas": "HIGH_FAT",
+  "alto en grasa": "HIGH_FAT",
+  "high fiber": "HIGH_FIBER",
+  "high_fiber": "HIGH_FIBER",
+  "alto en fibra": "HIGH_FIBER",
+  mediterraneo: "MEDITERRANEAN",
+  mediterranean: "MEDITERRANEAN",
+  "dieta mediterranea": "MEDITERRANEAN",
+  vegetariano: "VEGETARIAN",
+  vegetarian: "VEGETARIAN",
+  vegano: "VEGAN",
+  vegan: "VEGAN",
+};
+
+function parseMacroType(raw: string): MacroType | null {
+  const normalized = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  if ((MACRO_TYPES as readonly string[]).includes(normalized.toUpperCase())) {
+    return normalized.toUpperCase() as MacroType;
+  }
+  return MACRO_TYPE_SYNONYMS[normalized] || null;
 }

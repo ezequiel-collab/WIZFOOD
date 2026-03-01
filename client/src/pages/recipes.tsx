@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
-import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
+import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag, getMacroTypeLabel } from '@shared/schema';
 
 interface Condition {
   id: string;
@@ -232,7 +232,7 @@ export default function RecipesPage() {
                   <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
                   <div className="absolute bottom-2 left-4 flex gap-1">
                     <Badge variant="secondary" className="bg-secondary/80 text-white backdrop-blur-sm border-none">
-                      {recipe.macroType}
+                      {getMacroTypeLabel(recipe.macroType)}
                     </Badge>
                     {recipe.isGlobal && (
                       <Badge className="bg-blue-500/20 text-blue-400 backdrop-blur-sm border-none text-[10px]">
@@ -246,7 +246,7 @@ export default function RecipesPage() {
                 {!recipe.image && (
                   <div className="mb-2 flex gap-1">
                     <Badge variant="secondary" className="bg-secondary/20 text-secondary border-none">
-                      {recipe.macroType}
+                      {getMacroTypeLabel(recipe.macroType)}
                     </Badge>
                     {recipe.isGlobal && (
                       <Badge className="bg-blue-500/20 text-blue-400 border-none text-[10px]">

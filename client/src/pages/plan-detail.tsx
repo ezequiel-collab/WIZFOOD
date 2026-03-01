@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed, Clock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, type RecipeLocalReplacement, type RecipePathologyChecks, scaleNutrition, computeDelta } from '@shared/schema';
+import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, type RecipeLocalReplacement, type RecipePathologyChecks, scaleNutrition, computeDelta, getMacroTypeLabel } from '@shared/schema';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 
 interface MealRecipe {
@@ -269,7 +269,7 @@ export default function PlanDetailPage() {
               <div className="text-[10px] text-muted-foreground">días</div>
             </div>
             <div className="space-y-1">
-              <div className="text-xs font-bold text-primary mx-auto bg-primary/10 px-2 py-1 rounded-lg">{plan.macroType}</div>
+              <div className="text-xs font-bold text-primary mx-auto bg-primary/10 px-2 py-1 rounded-lg">{getMacroTypeLabel(plan.macroType)}</div>
               <div className="text-[10px] text-muted-foreground mt-1">tipo</div>
             </div>
           </div>
