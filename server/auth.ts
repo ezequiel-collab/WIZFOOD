@@ -16,9 +16,9 @@ export function generateToken(userId: string, role: string): string {
   return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: "7d" });
 }
 
-export function verifyToken(token: string): { userId: string; role: string } | null {
+export function verifyToken(token: string): { userId: string; role: string; iat?: number } | null {
   try {
-    return jwt.verify(token, JWT_SECRET) as { userId: string; role: string };
+    return jwt.verify(token, JWT_SECRET) as { userId: string; role: string; iat?: number };
   } catch {
     return null;
   }
@@ -29,9 +29,9 @@ export interface AuthRequest extends Request {
   userRole?: string;
 }
 
-let _getUserById: ((id: string) => Promise<{ role: string } | undefined>) | null = null;
+let _getUserById: ((id: string) => Promise<{ role: string; passwordChangedAt?: Date | null } | undefined>) | null = null;
 
-export function setUserLookup(fn: (id: string) => Promise<{ role: string } | undefined>) {
+export function setUserLookup(fn: (id: string) => Promise<{ role: string; passwordChangedAt?: Date | null } | undefined>) {
   _getUserById = fn;
 }
 
@@ -53,7 +53,15 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
   if (_getUserById) {
     try {
       const dbUser = await _getUserById(decoded.userId);
-      if (dbUser) req.userRole = dbUser.role;
+      if (dbUser) {
+        req.userRole = dbUser.role;
+        if (dbUser.passwordChangedAt && decoded.iat) {
+          const changedAtSec = Math.floor(dbUser.passwordChangedAt.getTime() / 1000);
+          if (decoded.iat < changedAtSec) {
+            return res.status(401).json({ message: "Contraseña cambiada. Volvé a iniciar sesión." });
+          }
+        }
+      }
     } catch {}
   }
 

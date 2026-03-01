@@ -20,6 +20,7 @@ export const users = pgTable("users", {
   pendingAdminAcceptance: boolean("pending_admin_acceptance").default(false),
   inviteToken: text("invite_token"),
   logoUrl: text("logo_url"),
+  passwordChangedAt: timestamp("password_changed_at"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });

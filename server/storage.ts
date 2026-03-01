@@ -105,7 +105,11 @@ export async function getAdminUsers(): Promise<User[]> {
 }
 
 export async function updateUser(id: string, data: { name?: string; email?: string; password?: string; pendingAdminAcceptance?: boolean; adminVerified?: boolean; coachId?: string | null; logoUrl?: string | null }): Promise<User | undefined> {
-  const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+  const setData: any = { ...data };
+  if (data.password) {
+    setData.passwordChangedAt = new Date();
+  }
+  const [updated] = await db.update(users).set(setData).where(eq(users.id, id)).returning();
   return updated;
 }
 

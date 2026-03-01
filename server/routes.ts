@@ -424,6 +424,39 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/auth/change-password", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: "Contraseña actual y nueva son requeridas" });
+      }
+      if (newPassword.length < 8) {
+        return res.status(400).json({ message: "La nueva contraseña debe tener al menos 8 caracteres" });
+      }
+      if (!/\d/.test(newPassword)) {
+        return res.status(400).json({ message: "La nueva contraseña debe incluir al menos un número" });
+      }
+
+      const user = await store.getUserById(req.userId!);
+      if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
+
+      if (!comparePassword(currentPassword, user.password)) {
+        return res.status(401).json({ message: "La contraseña actual es incorrecta" });
+      }
+
+      await store.updateUser(user.id, { password: hashPassword(newPassword) });
+      await store.invalidateAllUserResetTokens(user.id);
+
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      log(`[PASSWORD_CHANGE] target=${user.email} by=self (change-password) ip=${ip}`, "auth");
+
+      res.json({ message: "Contraseña actualizada correctamente" });
+    } catch (err: any) {
+      log(`Change password error: ${err.message}`, "auth");
+      res.status(500).json({ message: "Error al cambiar la contraseña" });
+    }
+  });
+
   // ════════════════════════════════════════════
   // PROFILE
   // ════════════════════════════════════════════

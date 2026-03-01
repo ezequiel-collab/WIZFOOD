@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
-import { Loader2, LogOut, CalendarHeart, Globe, Upload, Trash2, ImageIcon } from 'lucide-react';
+import { Loader2, LogOut, CalendarHeart, Globe, Upload, Trash2, ImageIcon, Shield, Eye, EyeOff } from 'lucide-react';
 import { COUNTRY_OPTIONS } from '@shared/schema';
 
 interface Condition {
@@ -195,6 +195,31 @@ export default function Profile() {
 
   if (user?.role === 'B2B') {
     return <B2BProfile user={user} handleLogout={handleLogout} />;
+  }
+
+  if (user?.role === 'ADMIN') {
+    return (
+      <div className="space-y-6 animate-in fade-in pb-24">
+        <h2 className="text-3xl font-bold tracking-tight">Perfil Admin</h2>
+        <Card className="bg-card border border-border">
+          <CardContent className="p-6 space-y-2">
+            <p className="text-sm text-muted-foreground">Nombre</p>
+            <p className="font-medium" data-testid="text-admin-name">{user?.name}</p>
+            <p className="text-sm text-muted-foreground mt-3">Email</p>
+            <p className="font-medium" data-testid="text-admin-email">{user?.email}</p>
+          </CardContent>
+        </Card>
+        <ChangePasswordSection onPasswordChanged={handleLogout} />
+        <Button
+          onClick={handleLogout}
+          variant="outline"
+          className="w-full h-14 rounded-xl text-lg font-semibold border-red-500/30 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          data-testid="button-logout-profile"
+        >
+          <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
+        </Button>
+      </div>
+    );
   }
 
   if (loading) {
@@ -617,6 +642,8 @@ export default function Profile() {
         </CardContent>
       </Card>
 
+      <ChangePasswordSection onPasswordChanged={handleLogout} />
+
       <Button
         onClick={handleLogout}
         variant="outline"
@@ -754,6 +781,8 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
         </CardContent>
       </Card>
 
+      <ChangePasswordSection onPasswordChanged={handleLogout} />
+
       <Button
         onClick={handleLogout}
         variant="outline"
@@ -763,5 +792,121 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
         <LogOut className="mr-2 h-5 w-5" /> Cerrar Sesión
       </Button>
     </div>
+  );
+}
+
+function ChangePasswordSection({ onPasswordChanged }: { onPasswordChanged: () => void }) {
+  const { toast } = useToast();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+
+  const handleChangePassword = async () => {
+    if (!currentPassword) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Ingresá tu contraseña actual.' });
+      return;
+    }
+    if (newPassword.length < 8) {
+      toast({ variant: 'destructive', title: 'Error', description: 'La nueva contraseña debe tener al menos 8 caracteres.' });
+      return;
+    }
+    if (!/\d/.test(newPassword)) {
+      toast({ variant: 'destructive', title: 'Error', description: 'La nueva contraseña debe incluir al menos un número.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Las contraseñas no coinciden.' });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await apiRequest('POST', '/api/auth/change-password', { currentPassword, newPassword });
+      toast({ title: 'Contraseña actualizada', description: 'Se cerrará tu sesión para que inicies con la nueva contraseña.' });
+      setTimeout(() => onPasswordChanged(), 1500);
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo cambiar la contraseña.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Card className="bg-card border border-border">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Shield size={20} className="text-primary" /> Seguridad
+        </CardTitle>
+        <CardDescription>Cambiá tu contraseña. Se cerrará tu sesión después del cambio.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label>Contraseña actual</Label>
+          <div className="relative">
+            <Input
+              type={showCurrent ? 'text' : 'password'}
+              value={currentPassword}
+              onChange={e => setCurrentPassword(e.target.value)}
+              className="bg-card border-border pr-10"
+              placeholder="••••••••"
+              data-testid="input-current-password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCurrent(!showCurrent)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              data-testid="button-toggle-current-password"
+            >
+              {showCurrent ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <Label>Nueva contraseña</Label>
+          <div className="relative">
+            <Input
+              type={showNew ? 'text' : 'password'}
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              className="bg-card border-border pr-10"
+              placeholder="Mín. 8 caracteres, 1 número"
+              data-testid="input-new-password"
+            />
+            <button
+              type="button"
+              onClick={() => setShowNew(!showNew)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              data-testid="button-toggle-new-password"
+            >
+              {showNew ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">Mínimo 8 caracteres e incluir al menos un número.</p>
+        </div>
+        <div className="space-y-2">
+          <Label>Confirmar nueva contraseña</Label>
+          <Input
+            type="password"
+            value={confirmPassword}
+            onChange={e => setConfirmPassword(e.target.value)}
+            className="bg-card border-border"
+            placeholder="Repetí la nueva contraseña"
+            data-testid="input-confirm-new-password"
+          />
+        </div>
+        <Button
+          onClick={handleChangePassword}
+          disabled={submitting}
+          className="w-full rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground"
+          data-testid="button-change-password"
+        >
+          {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Shield className="mr-2 h-4 w-4" />}
+          {submitting ? 'Cambiando...' : 'Cambiar contraseña'}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
