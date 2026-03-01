@@ -31,6 +31,8 @@ interface PreviewResult {
 interface CommitResult {
   imported: number;
   total: number;
+  skipped: number;
+  skippedRows: { rowNumber: number; title: string; reason: string }[];
   created: { rowNumber: number; title: string; id: string }[];
   errors: string[];
   warnings: string[];
@@ -104,7 +106,8 @@ export default function RecipeImportPage() {
       const res = await apiRequest('POST', '/api/recipes/import-csv/commit', { csvText, country });
       const data: CommitResult = await res.json();
       setCommitResult(data);
-      toast({ title: 'Importación completa', description: `${data.imported} de ${data.total} recetas importadas` });
+      const skippedMsg = data.skipped > 0 ? ` (${data.skipped} omitidas)` : '';
+      toast({ title: 'Importación completa', description: `${data.imported} de ${data.total} recetas importadas${skippedMsg}` });
     } catch (err: any) {
       toast({ title: 'Error', description: err.message || 'Error al importar', variant: 'destructive' });
     } finally {
@@ -328,6 +331,9 @@ export default function RecipeImportPage() {
             <CardContent className="space-y-3">
               <div className="text-sm text-muted-foreground">
                 {commitResult.imported} de {commitResult.total} recetas importadas exitosamente al país {getCountryFlag(country)} {country}.
+                {commitResult.skipped > 0 && (
+                  <span className="text-amber-400"> ({commitResult.skipped} omitidas)</span>
+                )}
               </div>
 
               {commitResult.created.map((c) => (
@@ -336,6 +342,18 @@ export default function RecipeImportPage() {
                   <span>#{c.rowNumber} {c.title}</span>
                 </div>
               ))}
+
+              {commitResult.skippedRows && commitResult.skippedRows.length > 0 && (
+                <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 space-y-1">
+                  <div className="text-xs font-medium text-amber-400 mb-1">Filas omitidas:</div>
+                  {commitResult.skippedRows.map((s, i) => (
+                    <div key={i} className="flex items-start gap-2 text-[11px] text-amber-400/80">
+                      <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
+                      <span>#{s.rowNumber} {s.title}: {s.reason}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {commitResult.errors.length > 0 && (
                 <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1">

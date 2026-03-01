@@ -88,11 +88,24 @@ function parseBool(val: string | undefined | null): boolean {
 }
 
 function parseMealSlot(tipo: string): MealSlot | null {
-  const t = tipo.trim().toLowerCase();
-  if (t === "desayuno") return "desayuno";
-  if (t === "merienda") return "merienda";
-  if (t.startsWith("almuerzo")) return "almuerzo";
-  if (t.startsWith("cena")) return "cena";
+  const t = tipo.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const SLOT_MAP: Record<string, MealSlot> = {
+    desayuno: "desayuno",
+    breakfast: "desayuno",
+    merienda: "merienda",
+    snack: "merienda",
+    colacion: "merienda",
+    tentempie: "merienda",
+    almuerzo: "almuerzo",
+    lunch: "almuerzo",
+    comida: "almuerzo",
+    cena: "cena",
+    dinner: "cena",
+  };
+  if (SLOT_MAP[t]) return SLOT_MAP[t];
+  for (const [key, slot] of Object.entries(SLOT_MAP)) {
+    if (t.startsWith(key)) return slot;
+  }
   return null;
 }
 

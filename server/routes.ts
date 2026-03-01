@@ -801,28 +801,41 @@ export async function registerRoutes(
       const isAdmin = user.role === 'ADMIN';
       const result = parseCsvBatch(csvText, country || "GLOBAL");
       const created: any[] = [];
+      const skipped: { rowNumber: number; title: string; reason: string }[] = [];
       const errors: string[] = [];
       for (const row of result.rows) {
-        if (row.recipe && row.errors.length === 0) {
-          try {
-            const recipe = await store.createRecipe({
-              ...row.recipe,
-              foodGroupIds: [],
-              contraindicatedConditionIds: [],
-              createdBy: req.userId,
-              ownerNutritionistId: isAdmin ? null : req.userId,
-              isGlobal: isAdmin,
-              createdByRole: user.role,
-            });
-            created.push({ rowNumber: row.rowNumber, title: row.title, id: recipe?.id });
-          } catch (err: any) {
-            errors.push(`Fila ${row.rowNumber} (${row.title}): ${err.message}`);
-          }
+        if (row.errors.length > 0) {
+          skipped.push({ rowNumber: row.rowNumber, title: row.title, reason: row.errors.join("; ") });
+          continue;
+        }
+        if (!row.recipe) {
+          skipped.push({ rowNumber: row.rowNumber, title: row.title, reason: "Receta no parseada" });
+          continue;
+        }
+        if (!row.mealSlot) {
+          skipped.push({ rowNumber: row.rowNumber, title: row.title, reason: `Tipo de comida no reconocido` });
+          continue;
+        }
+        try {
+          const recipe = await store.createRecipe({
+            ...row.recipe,
+            foodGroupIds: [],
+            contraindicatedConditionIds: [],
+            createdBy: req.userId,
+            ownerNutritionistId: isAdmin ? null : req.userId,
+            isGlobal: isAdmin,
+            createdByRole: user.role,
+          });
+          created.push({ rowNumber: row.rowNumber, title: row.title, id: recipe?.id });
+        } catch (err: any) {
+          errors.push(`Fila ${row.rowNumber} (${row.title}): ${err.message}`);
         }
       }
       res.json({
         imported: created.length,
         total: result.totalRecipes,
+        skipped: skipped.length,
+        skippedRows: skipped,
         created,
         errors: [...result.globalErrors, ...errors],
         warnings: result.globalWarnings,
