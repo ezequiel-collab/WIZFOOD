@@ -44,6 +44,8 @@ The application is built as a full-stack solution. The frontend is developed wit
   - Backend: `server/fridge-vision.ts` (analyzeIngredients), endpoints `POST /api/vision/fridge` and `POST /api/recipes/recommend-from-fridge` in `server/routes.ts`
   - Frontend: `client/src/pages/fridge-scan.tsx`, accessible from today.tsx via "Escanear refrigerador" button
 
+- **PWA (Progressive Web App):** App is installable on Android/iOS. Manual service worker (`client/public/sw.js`) with conservative caching: `/api/*` and `/uploads/*` are never cached (NetworkOnly); navigation requests use network-first with offline fallback to `/index.html`; static assets (JS, CSS, fonts, images) use StaleWhileRevalidate. Manifest at `client/public/manifest.webmanifest`. Icons: `pwa-192x192.png`, `pwa-512x512.png`, `pwa-512x512-maskable.png`, `apple-touch-icon.png` in `client/public/`. SW registered in `client/src/main.tsx`. Install prompt component (`client/src/components/install-prompt.tsx`) shows discreet banner when `beforeinstallprompt` fires; dismissible, persisted in localStorage.
+
 ## External Dependencies
 - PostgreSQL (Database)
 - Drizzle ORM (Type-safe ORM for PostgreSQL)

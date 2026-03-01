@@ -6,6 +6,7 @@ import { WizfoodLogo } from '@/components/wizfood-logo';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { InstallPrompt } from '@/components/install-prompt';
 
 function formatRemaining(ms: number): string {
   if (ms <= 0) return '0h 0m';
@@ -278,6 +279,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      <InstallPrompt />
     </div>
   );
 }

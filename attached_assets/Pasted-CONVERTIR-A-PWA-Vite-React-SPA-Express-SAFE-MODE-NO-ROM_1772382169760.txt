@@ -1,0 +1,89 @@
+CONVERTIR A PWA (Vite + React SPA + Express) — SAFE MODE (NO ROMPER AUTH/API)
+
+Objetivo:
+- App instalable (PWA) en Android/iOS
+- Cache conservadora: NO cachear /api/*
+- Evitar bundles viejos: index.html network-first
+- Mantener deep links SPA
+
+1) Instalar
+npm i -D vite-plugin-pwa
+
+2) Configurar Vite PWA
+Editar vite.config.ts e integrar:
+
+import { VitePWA } from 'vite-plugin-pwa'
+
+plugins: [
+  ...,
+  VitePWA({
+    registerType: 'autoUpdate',
+    includeAssets: ['favicon.ico', 'apple-touch-icon.png'],
+    manifest: {
+      name: 'Wizfood',
+      short_name: 'Wizfood',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      theme_color: '#111827',
+      background_color: '#FFFFFF',
+      icons: [
+        { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/pwa-512x512-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+      ]
+    },
+    workbox: {
+      // IMPORTANTÍSIMO: no interceptar API ni cachearla
+      navigateFallback: '/index.html',
+      navigateFallbackDenylist: [/^\/api\//],
+      runtimeCaching: [
+        {
+          urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+          handler: 'NetworkOnly'
+        },
+        {
+          urlPattern: ({ request }) =>
+            ['style','script','worker','font','image'].includes(request.destination),
+          handler: 'StaleWhileRevalidate',
+          options: { cacheName: 'assets' }
+        }
+      ]
+    }
+  })
+]
+
+3) Registrar el service worker
+En src/main.tsx (o entry):
+import { registerSW } from 'virtual:pwa-register'
+registerSW({ immediate: true })
+
+4) iOS meta tags + apple touch icon
+En index.html agregar:
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="theme-color" content="#111827" />
+
+5) Assets PWA
+Agregar en /public:
+- pwa-192x192.png
+- pwa-512x512.png
+- pwa-512x512-maskable.png
+- apple-touch-icon.png
+
+6) Express: deep links SPA sin romper /api
+En el server:
+- Mantener rutas /api/* arriba
+- Para cualquier ruta NO /api y que no sea archivo estático, devolver index.html
+
+7) CTA instalar (discreto)
+En B2C/B2B:
+- Mostrar botón “Instalar app” solo si existe beforeinstallprompt
+- Permitir cerrar y guardar hide en localStorage
+
+8) QA (no romper)
+- Login/logout y token expirado (401 -> redirect /auth)
+- Perfil, generar plan, shopping list, subir logo
+- Abrir deep link directo /profile, /plans/:id
+- Lighthouse PWA checks básicos
