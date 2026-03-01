@@ -18,6 +18,7 @@ interface RowResult {
   errors: string[];
   nutritionIncomplete: boolean;
   microsIncomplete: boolean;
+  ingredientsNormalized: boolean;
 }
 
 interface PreviewResult {
@@ -304,6 +305,15 @@ export default function RecipeImportPage() {
                   </div>
                 )}
 
+                {preview.rows.some(r => r.ingredientsNormalized) && (
+                  <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-2">
+                    <div className="flex items-center gap-2 text-xs text-blue-400">
+                      <Info className="w-3 h-3 shrink-0" />
+                      <span>{preview.rows.filter(r => r.ingredientsNormalized).length} receta(s) con ingredientes separados automáticamente (estaban en una sola celda)</span>
+                    </div>
+                  </div>
+                )}
+
                 {preview.globalErrors.length > 0 && (
                   <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-1">
                     {preview.globalErrors.map((e, i) => (
@@ -340,6 +350,11 @@ export default function RecipeImportPage() {
                         {row.microsIncomplete && (
                           <Badge className="text-[10px] bg-amber-500/20 text-amber-400">
                             Micros incompletos
+                          </Badge>
+                        )}
+                        {row.ingredientsNormalized && (
+                          <Badge className="text-[10px] bg-blue-500/20 text-blue-400" data-testid={`badge-normalized-${row.rowNumber}`}>
+                            Ingredientes separados
                           </Badge>
                         )}
                         {!row.nutritionIncomplete && !row.microsIncomplete && row.errors.length === 0 && (

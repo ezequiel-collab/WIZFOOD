@@ -18,6 +18,7 @@ export interface CsvRowResult {
   errors: string[];
   nutritionIncomplete: boolean;
   microsIncomplete: boolean;
+  ingredientsNormalized: boolean;
   recipe: ParsedRecipe | null;
 }
 
@@ -170,9 +171,41 @@ function normalizeFoodGroupKey(s: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-function parseIngredients(raw: string | undefined, warnings: string[]): RecipeIngredient[] {
-  if (!raw || !raw.trim()) return [];
-  const lines = raw.split(/[;\n]/).map((l) => l.trim()).filter(Boolean);
+function splitIngredientString(raw: string): string[] {
+  let parts = raw.split(/[;\n|]/).map(s => s.trim()).filter(Boolean);
+
+  if (parts.length <= 1 && raw.includes(",")) {
+    const commaSmartSplit = raw.split(/,(?=\s*\d)/);
+    if (commaSmartSplit.length > 1) {
+      parts = commaSmartSplit.map(s => s.trim()).filter(Boolean);
+    } else {
+      const unitPattern = /,(?=\s*\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l|u|un|unidad|unidades|taza|tazas|cucharada|cucharadas|cucharadita|cucharaditas|cdas?|cdta|pizca|pizcas|rebanada|rebanadas)\b)/i;
+      const unitSplit = raw.split(unitPattern);
+      if (unitSplit.length > 1) {
+        parts = unitSplit.map(s => s.trim()).filter(Boolean);
+      }
+    }
+  }
+
+  if (parts.length === 1) {
+    const gPattern = /\d+(?:[.,]\d+)?\s*(?:g|gr|kg|ml|l)\b/gi;
+    const gMatches = parts[0].match(gPattern);
+    if (gMatches && gMatches.length >= 2) {
+      const fallback = parts[0].split(/,/).map(s => s.trim()).filter(Boolean);
+      if (fallback.length >= 2) {
+        parts = fallback;
+      }
+    }
+  }
+
+  return parts;
+}
+
+function parseIngredients(raw: string | undefined, warnings: string[]): { ingredients: RecipeIngredient[]; normalized: boolean } {
+  if (!raw || !raw.trim()) return { ingredients: [], normalized: false };
+  const rawParts = raw.split(/[;\n]/).map(s => s.trim()).filter(Boolean);
+  const lines = splitIngredientString(raw);
+  const normalized = lines.length > rawParts.length || (rawParts.length === 1 && lines.length > 1);
   const result: RecipeIngredient[] = [];
 
   for (const line of lines) {
@@ -235,7 +268,7 @@ function parseIngredients(raw: string | undefined, warnings: string[]): RecipeIn
       }
     }
   }
-  return result;
+  return { ingredients: result, normalized };
 }
 
 function parseLocalReplacements(val: string | undefined, country: string): RecipeLocalReplacement[] {
@@ -421,7 +454,10 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
     };
 
     const ingredientsRaw = get("ingredientes_grupo") || get("ingredientes");
-    const ingredients = parseIngredients(ingredientsRaw, warnings);
+    const { ingredients, normalized: ingredientsNormalized } = parseIngredients(ingredientsRaw, warnings);
+    if (ingredientsNormalized) {
+      warnings.push(`Ingredientes normalizados: se detectaron ${ingredients.length} ítems separados por comas`);
+    }
     const steps = parseSteps(get("pasos"));
     const prepTimeMin = parsePrepTime(get("tiempo"));
     const difficulty = parseDifficulty(get("dificultad"));
@@ -491,6 +527,7 @@ export function parseCsvBatch(csvText: string, country: string): CsvImportResult
       errors,
       nutritionIncomplete,
       microsIncomplete,
+      ingredientsNormalized,
       recipe,
     };
   });
