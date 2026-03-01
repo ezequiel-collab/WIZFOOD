@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag, getMacroTypeLabel } from '@shared/schema';
@@ -125,6 +125,33 @@ export default function RecipesPage() {
         </div>
         {(isB2B || isAdmin) && (
           <div className="flex gap-2">
+            {isAdmin && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-full border-zinc-700"
+                onClick={() => {
+                  const token = localStorage.getItem('wizfood_token');
+                  const url = `/api/recipes/export-csv?owner=ALL&country=ALL`;
+                  fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+                    .then(r => {
+                      if (!r.ok) throw new Error('Error al exportar');
+                      return r.blob();
+                    })
+                    .then(blob => {
+                      const a = document.createElement('a');
+                      a.href = URL.createObjectURL(blob);
+                      a.download = `wizfood_recetas_backup_${new Date().toISOString().slice(0, 10)}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(a.href);
+                    })
+                    .catch(() => toast({ title: 'Error al exportar recetas', variant: 'destructive' }));
+                }}
+                data-testid="button-export-csv"
+              >
+                <Download size={16} className="mr-1" /> Backup
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"

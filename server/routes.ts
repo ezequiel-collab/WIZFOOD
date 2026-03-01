@@ -852,6 +852,135 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/recipes/export-csv", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { country, owner } = req.query;
+      const allRecipes = await store.getAllRecipes();
+
+      let filtered = allRecipes;
+      if (country && typeof country === "string" && country !== "ALL") {
+        filtered = filtered.filter(r => (r.country || "").toUpperCase() === country.toUpperCase());
+      }
+      if (owner === "global") {
+        filtered = filtered.filter(r => r.isGlobal);
+      } else if (owner && typeof owner === "string" && owner !== "ALL") {
+        filtered = filtered.filter(r => r.ownerNutritionistId === owner);
+      }
+
+      const { getMacroTypeLabel, MACRO_TYPE_LABELS } = await import("@shared/schema");
+
+      const headers = [
+        "Nombre", "Tipo", "Kcal", "Proteina_g", "Carbos_g", "Grasas_g", "Fibra_g",
+        "Hierro_mg", "Calcio_mg", "Potasio_mg", "Magnesio_mg", "Zinc_mg", "Sodio_mg",
+        "Vit_A_UI", "Vit_C_mg", "Vit_D_mcg", "Vit_E_mg", "Vit_K_mcg",
+        "B1_mg", "B2_mg", "B3_mg", "B6_mg", "B12_mcg", "Folato_mcg", "Omega_3_g", "Colesterol_mg",
+        "Sin_gluten", "Sin_lactosa", "Es_pescado", "Es_marisco",
+        "No_apto_diverticulos", "Contiene_cerdo", "Es_pollo", "Carne_roja",
+        "Legumbres", "Picante", "Es_kosher",
+        "No_apta_para_diabetes_tipo2", "No_apta_para_hipertension",
+        "No_apta_para_celiaquia", "No_apta_para_intolerancia_lactosa", "No_apta_para_hiperuricemia_gota",
+        "Ingredientes_grupo", "Pasos", "Tiempo", "Dificultad", "Batch_cooking", "Reemplazos",
+        "Pais", "Tipo de Macros",
+      ];
+
+      const boolField = (val: boolean | undefined) => val ? "SI" : "NO";
+      const escapeCsv = (val: string) => {
+        if (!val) return "";
+        if (val.includes(",") || val.includes('"') || val.includes("\n")) {
+          return '"' + val.replace(/"/g, '""') + '"';
+        }
+        return val;
+      };
+
+      const mealSlotLabels: Record<string, string> = {
+        desayuno: "Desayuno", almuerzo: "Almuerzo", cena: "Cena", merienda: "Merienda",
+      };
+
+      const rows = filtered.map(r => {
+        const tags = (r.tags || {}) as any;
+        const micro = (r.micronutrients || {}) as any;
+        const pathology = (r.pathologyChecks || {}) as any;
+        const ings = (r.ingredients || []) as Array<{ name: string; quantity?: number; unit?: string; foodGroup?: string }>;
+        const steps = (r.steps || []) as string[];
+        const replacements = (r.localReplacements || []) as Array<{ ingredient: string; replacement: string; country: string }>;
+
+        const ingredientsStr = ings.map(i => {
+          const qty = i.quantity ? `${i.quantity}${i.unit || "g"}` : "";
+          const fg = i.foodGroup ? ` (${i.foodGroup})` : "";
+          return `${qty} ${i.name}${fg}`.trim();
+        }).join("; ");
+
+        const stepsStr = steps.map((s, i) => `${i + 1}. ${s}`).join("; ");
+        const replacementsStr = replacements.map(r => `${r.ingredient}→${r.replacement} (${r.country})`).join("; ");
+
+        return [
+          escapeCsv(r.name),
+          escapeCsv(mealSlotLabels[r.mealSlot || ""] || r.mealSlot || ""),
+          r.calories || 0,
+          r.protein || 0,
+          r.carbs || 0,
+          r.fat || 0,
+          micro.fiber || 0,
+          micro.iron || 0,
+          micro.calcium || 0,
+          micro.potassium || 0,
+          micro.magnesium || 0,
+          micro.zinc || 0,
+          micro.sodium || 0,
+          micro.vitA || 0,
+          micro.vitC || 0,
+          micro.vitD || 0,
+          micro.vitE || 0,
+          micro.vitK || 0,
+          micro.vitB1 || 0,
+          micro.vitB2 || 0,
+          micro.vitB3 || 0,
+          micro.vitB6 || 0,
+          micro.vitB12 || 0,
+          micro.folate || 0,
+          micro.omega3 || 0,
+          micro.cholesterol || 0,
+          boolField(tags.glutenFree),
+          boolField(tags.lactoseFree),
+          boolField(tags.isFish),
+          boolField(tags.isSeafood),
+          boolField(tags.notForDiverticulosis),
+          boolField(tags.pork),
+          boolField(tags.isPollo),
+          boolField(tags.redMeat),
+          boolField(tags.legumes),
+          boolField(tags.spicy),
+          boolField(tags.isKosher),
+          boolField(pathology.notForDiabetes2),
+          boolField(pathology.notForHypertension),
+          boolField(pathology.notForCeliac),
+          boolField(pathology.notForLactoseIntolerance),
+          boolField(pathology.notForGout),
+          escapeCsv(ingredientsStr),
+          escapeCsv(stepsStr),
+          escapeCsv(r.prepTimeMin ? `${r.prepTimeMin} min` : ""),
+          escapeCsv(r.difficulty || ""),
+          escapeCsv(r.batchCookingNotes || ""),
+          escapeCsv(replacementsStr),
+          escapeCsv(r.country || ""),
+          escapeCsv(getMacroTypeLabel(r.macroType)),
+        ].join(",");
+      });
+
+      const csv = "\uFEFF" + headers.join(",") + "\n" + rows.join("\n");
+      const countryLabel = country && country !== "ALL" ? `_${country}` : "";
+      const ownerLabel = owner === "global" ? "_global" : owner && owner !== "ALL" ? `_owner` : "";
+      const filename = `wizfood_recetas_backup${countryLabel}${ownerLabel}_${new Date().toISOString().slice(0, 10)}.csv`;
+
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.send(csv);
+    } catch (err: any) {
+      log(`CSV export error: ${err.message}`, "csv-export");
+      res.status(500).json({ message: "Error al exportar CSV" });
+    }
+  });
+
   app.post("/api/recipes/:id/duplicate", authMiddleware, async (req: AuthRequest, res) => {
     try {
       const user = await store.getUserById(req.userId!);
