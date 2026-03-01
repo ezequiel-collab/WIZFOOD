@@ -748,14 +748,19 @@ export default function RecipeNew() {
                 <div key={key} className="space-y-2">
                   <Label>{MICRONUTRIENT_LABELS[key].label} ({MICRONUTRIENT_LABELS[key].unit})</Label>
                   <Input
-                    type="number"
-                    step="0.1"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.18"
                     value={formData.micronutrients[key] ?? ''}
-                    onChange={e => setFormData(prev => ({
-                      ...prev,
-                      micronutrients: { ...prev.micronutrients, [key]: e.target.value },
-                    }))}
+                    onChange={e => {
+                      const raw = e.target.value.replace(',', '.');
+                      if (raw === '' || /^\d*\.?\d*$/.test(raw)) {
+                        setFormData(prev => ({
+                          ...prev,
+                          micronutrients: { ...prev.micronutrients, [key]: raw },
+                        }));
+                      }
+                    }}
                     className="bg-card border-border"
                     data-testid={`input-micro-${key}`}
                   />
