@@ -726,6 +726,9 @@ export async function registerRoutes(
           return res.status(403).json({ message: "No podés editar recetas globales o de otro nutricionista" });
         }
       }
+      if (user.role === 'ADMIN' && !existing.isGlobal && existing.ownerNutritionistId && existing.ownerNutritionistId !== user.id) {
+        return res.status(403).json({ message: "Esta receta pertenece a otro nutricionista" });
+      }
       const b = req.body;
       const recipe = await store.updateRecipe(req.params.id as string, {
         name: b.name, description: b.description || "", calories: b.calories || 0,
@@ -763,6 +766,9 @@ export async function registerRoutes(
       if (!existing) return res.status(404).json({ message: "Receta no encontrada" });
       if (user.role === 'B2B' && (existing.isGlobal || existing.ownerNutritionistId !== user.id)) {
         return res.status(403).json({ message: "No podés eliminar recetas globales o de otro nutricionista" });
+      }
+      if (user.role === 'ADMIN' && !existing.isGlobal && existing.ownerNutritionistId && existing.ownerNutritionistId !== user.id) {
+        return res.status(403).json({ message: "Esta receta pertenece a otro nutricionista" });
       }
       await store.deleteRecipe(req.params.id as string);
       res.json({ ok: true });

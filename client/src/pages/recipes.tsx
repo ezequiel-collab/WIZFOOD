@@ -220,8 +220,9 @@ export default function RecipesPage() {
       <div className="space-y-4">
         {filtered.map(recipe => {
           const isOwned = !recipe.isGlobal && recipe.ownerNutritionistId === user?.id;
-          const canEdit = isAdmin || isOwned;
-          const showDuplicate = (isB2B || isAdmin) && recipe.isGlobal;
+          const isAdminEditable = isAdmin && (recipe.isGlobal || isOwned || (!recipe.ownerNutritionistId));
+          const canEdit = isAdminEditable || isOwned;
+          const showDuplicate = isB2B && recipe.isGlobal;
 
           return (
             <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer" data-testid={`card-recipe-${recipe.id}`}>

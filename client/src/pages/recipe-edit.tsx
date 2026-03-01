@@ -138,6 +138,11 @@ export default function RecipeEdit() {
           setLocation('/recipes');
           return;
         }
+        if (recipe && user?.role === 'ADMIN' && !recipe.isGlobal && recipe.ownerNutritionistId && recipe.ownerNutritionistId !== user.id) {
+          toast({ variant: 'destructive', title: 'Sin permisos', description: 'Esta receta pertenece a otro nutricionista.' });
+          setLocation('/recipes');
+          return;
+        }
         if (recipe) {
           setFormData({
             name: recipe.name,
@@ -233,7 +238,7 @@ export default function RecipeEdit() {
     }
   };
 
-  if (user?.role !== 'B2B') return <div className="p-6 text-center text-muted-foreground">Solo nutricionistas pueden editar recetas.</div>;
+  if (user?.role !== 'B2B' && user?.role !== 'ADMIN') return <div className="p-6 text-center text-muted-foreground">No tenés permisos para editar recetas.</div>;
 
   const toggleArrayItem = (field: 'foodGroupIds' | 'contraindicatedConditionIds', itemId: string) => {
     setFormData(prev => {
