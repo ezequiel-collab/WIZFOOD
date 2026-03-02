@@ -37,6 +37,7 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - **Daily/Weekly Plan Limits:** Enforces limits on new plan generation to prevent overuse.
 - **Single Active Plan Invariant:** Ensures only one plan is active (APPROVED/PUBLISHED) per user at any time.
 - **Fridge Scan (AI Vision):** Allows B2C users to photograph fridge contents for AI-powered ingredient detection and recipe recommendations, including AI-generated recipes as a fallback.
+- **Plan from Text/Voice/Image (B2B):** Nutritionists can create meal plans by pasting text, dictating via Web Speech API, or scanning an image (local OCR via tesseract.js). The text is parsed to detect days and meal types, matched against the recipe library, with a manual resolver for unmatched items. Plans can be saved as draft or published.
 - **PWA (Progressive Web App):** Provides an installable app experience with service worker caching strategies for offline support and performance.
 
 ## External Dependencies
@@ -53,3 +54,4 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - papaparse
 - multer
 - Recharts
+- tesseract.js

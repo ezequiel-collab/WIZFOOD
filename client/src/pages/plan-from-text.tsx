@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Loader2, Mic, MicOff, FileText, Check, AlertTriangle, Search, Save, Send, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Loader2, Mic, MicOff, FileText, Check, AlertTriangle, Search, Save, Send, ChevronDown, ChevronUp, Camera, Image as ImageIcon, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { COUNTRY_OPTIONS } from '@shared/schema';
@@ -29,6 +29,59 @@ interface ParsedMeal {
 }
 
 type Step = 'input' | 'resolve' | 'preview';
+type InputTab = 'texto' | 'voz' | 'imagen';
+
+function normalizeOcrText(raw: string): string {
+  let t = raw.trim();
+  t = t.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  t = t.replace(/\n{3,}/g, '\n\n');
+
+  const mealMap: Record<string, string> = {
+    'breakfast': 'Desayuno', 'lunch': 'Almuerzo', 'dinner': 'Cena',
+    'snack': 'Merienda', 'colacion': 'Merienda', 'colación': 'Merienda',
+    'mid morning': 'Merienda', 'mid afternoon': 'Merienda',
+  };
+  for (const [en, es] of Object.entries(mealMap)) {
+    t = t.replace(new RegExp(`\\b${en}\\b`, 'gi'), es);
+  }
+
+  t = t.replace(/\bDia\b/g, 'Día');
+
+  t = t.replace(/(Día\s*\d+)/gi, '\n$1');
+  t = t.replace(/(Desayuno|Almuerzo|Merienda|Cena)\s*[:.–-]\s*/gi, (m) => '\n' + m.trim().replace(/\s*[:.–-]\s*$/, ': '));
+
+  t = t.replace(/\n{3,}/g, '\n\n').trim();
+  return t;
+}
+
+function resizeImageBlob(file: File, maxWidth: number = 1600): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const img = new window.Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = img.width;
+      let h = img.height;
+      if (w > maxWidth) {
+        h = Math.round(h * (maxWidth / w));
+        w = maxWidth;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return reject(new Error('Canvas not supported'));
+      ctx.drawImage(img, 0, 0, w, h);
+      canvas.toBlob(
+        (blob) => blob ? resolve(blob) : reject(new Error('Blob conversion failed')),
+        'image/jpeg',
+        0.85
+      );
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
+    img.src = url;
+  });
+}
 
 export default function PlanFromTextPage() {
   const { user } = useAuth();
@@ -38,6 +91,7 @@ export default function PlanFromTextPage() {
   const { toast } = useToast();
 
   const [step, setStep] = useState<Step>('input');
+  const [inputTab, setInputTab] = useState<InputTab>('texto');
   const [text, setText] = useState('');
   const [country, setCountry] = useState('');
   const [parsing, setParsing] = useState(false);
@@ -53,6 +107,12 @@ export default function PlanFromTextPage() {
   const [recipeSearch, setRecipeSearch] = useState<Record<string, { query: string; results: RecipeMatch[]; loading: boolean }>>({});
   const [allRecipes, setAllRecipes] = useState<any[]>([]);
   const [recipesLoaded, setRecipesLoaded] = useState(false);
+
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const [ocrStatus, setOcrStatus] = useState('');
+  const [ocrProcessing, setOcrProcessing] = useState(false);
+  const [ocrPreview, setOcrPreview] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -96,14 +156,11 @@ export default function PlanFromTextPage() {
     let finalTranscript = text;
 
     recognition.onresult = (event: any) => {
-      let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const transcript = event.results[i][0].transcript;
         if (event.results[i].isFinal) {
           finalTranscript += (finalTranscript ? '\n' : '') + transcript;
           setText(finalTranscript);
-        } else {
-          interim = transcript;
         }
       }
     };
@@ -122,6 +179,68 @@ export default function PlanFromTextPage() {
     recognition.start();
     setIsRecording(true);
   };
+
+  useEffect(() => {
+    return () => {
+      if (ocrPreview) URL.revokeObjectURL(ocrPreview);
+    };
+  }, [ocrPreview]);
+
+  const handleOcrFile = useCallback(async (file: File) => {
+    if (!file || !file.type.startsWith('image/')) {
+      toast({ variant: 'destructive', title: 'Error', description: 'Seleccioná un archivo de imagen válido.' });
+      return;
+    }
+
+    if (ocrPreview) URL.revokeObjectURL(ocrPreview);
+    const previewUrl = URL.createObjectURL(file);
+    setOcrPreview(previewUrl);
+    setOcrProcessing(true);
+    setOcrProgress(0);
+    setOcrStatus('Preparando imagen…');
+
+    try {
+      const resizedBlob = await resizeImageBlob(file, 1600);
+      setOcrStatus('Cargando motor OCR…');
+      setOcrProgress(5);
+
+      const Tesseract = await import('tesseract.js');
+
+      const result = await Tesseract.recognize(resizedBlob, 'spa+eng', {
+        logger: (m: any) => {
+          if (m.status === 'recognizing text') {
+            const pct = Math.round((m.progress || 0) * 100);
+            setOcrProgress(Math.min(5 + pct * 0.95, 100));
+            setOcrStatus(pct < 30 ? 'Leyendo imagen…' : pct < 70 ? 'Reconociendo texto…' : 'Finalizando…');
+          } else if (m.status === 'loading language traineddata') {
+            setOcrStatus('Descargando idioma…');
+            setOcrProgress(3);
+          }
+        },
+      });
+
+      const rawText = result.data.text || '';
+      if (!rawText.trim()) {
+        toast({ variant: 'destructive', title: 'Sin texto', description: 'No se detectó texto en la imagen. Intentá con otra foto.' });
+        setOcrProcessing(false);
+        setOcrProgress(0);
+        setOcrStatus('');
+        return;
+      }
+
+      const normalized = normalizeOcrText(rawText);
+      setText(normalized);
+      setInputTab('texto');
+      setOcrProgress(100);
+      setOcrStatus('Listo');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      toast({ title: 'Texto extraído', description: 'Revisá y editá el texto antes de analizar.' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error OCR', description: err.message || 'No se pudo procesar la imagen.' });
+    } finally {
+      setOcrProcessing(false);
+    }
+  }, [toast, ocrPreview]);
 
   const handleParse = async () => {
     if (!text.trim()) {
@@ -237,6 +356,12 @@ export default function PlanFromTextPage() {
 
   const dayNumbers = [...new Set(meals.map(m => m.day))].sort((a, b) => a - b);
 
+  const tabs: { key: InputTab; label: string; icon: React.ReactNode }[] = [
+    { key: 'texto', label: 'Texto', icon: <FileText size={14} /> },
+    { key: 'voz', label: 'Voz', icon: <Mic size={14} /> },
+    { key: 'imagen', label: 'Imagen', icon: <Camera size={14} /> },
+  ];
+
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-24" data-testid="plan-from-text-page">
       <Button variant="ghost" className="pl-0 -ml-2 text-muted-foreground hover:text-foreground" onClick={() => setLocation(`/clients/${clientId}`)}>
@@ -246,12 +371,30 @@ export default function PlanFromTextPage() {
       <div className="space-y-1">
         <h2 className="text-2xl font-bold tracking-tight">Crear Plan desde Texto</h2>
         <p className="text-muted-foreground text-sm">
-          {clientName ? `Para ${clientName}` : 'Pegá o dictá el plan y lo mapeamos a recetas existentes.'}
+          {clientName ? `Para ${clientName}` : 'Pegá, dictá o escaneá el plan y lo mapeamos a recetas existentes.'}
         </p>
       </div>
 
       {step === 'input' && (
         <div className="space-y-4">
+          <div className="flex gap-1 p-1 bg-muted/30 rounded-xl border border-border">
+            {tabs.map(tab => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setInputTab(tab.key)}
+                className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                  inputTab === tab.key
+                    ? 'bg-primary text-primary-foreground shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                }`}
+                data-testid={`tab-${tab.key}`}
+              >
+                {tab.icon} {tab.label}
+              </button>
+            ))}
+          </div>
+
           <Card className="bg-card border border-border">
             <CardContent className="p-5 space-y-4">
               <div className="space-y-2">
@@ -268,44 +411,179 @@ export default function PlanFromTextPage() {
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <label className="text-sm font-medium">Texto del plan</label>
-                  {speechSupported && (
-                    <Button
-                      type="button"
-                      variant={isRecording ? "destructive" : "outline"}
-                      size="sm"
-                      onClick={toggleRecording}
-                      className={isRecording ? '' : 'border-border'}
-                      data-testid="button-record-audio"
+              {inputTab === 'imagen' && (
+                <div className="space-y-3">
+                  <label className="text-sm font-medium">Subir o tomar foto del plan</label>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleOcrFile(file);
+                    }}
+                    data-testid="input-ocr-file"
+                  />
+
+                  {!ocrProcessing && !ocrPreview && (
+                    <div
+                      className="border-2 border-dashed border-border rounded-xl p-8 text-center cursor-pointer hover:border-primary/50 hover:bg-muted/20 transition-all"
+                      onClick={() => fileInputRef.current?.click()}
+                      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) handleOcrFile(file);
+                      }}
+                      data-testid="dropzone-ocr"
                     >
-                      {isRecording ? <><MicOff size={14} className="mr-1" /> Detener</> : <><Mic size={14} className="mr-1" /> Dictar</>}
-                    </Button>
+                      <div className="flex flex-col items-center gap-3">
+                        <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center">
+                          <Upload size={24} className="text-primary" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-foreground">Arrastrá una imagen o tocá para seleccionar</p>
+                          <p className="text-xs text-muted-foreground mt-1">JPG, PNG — foto de plan en papel, Word, o pantalla</p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" className="border-primary/30 text-primary" onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}>
+                          <Camera size={14} className="mr-1.5" /> Tomar foto / Elegir archivo
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {ocrPreview && (
+                    <div className="space-y-3">
+                      <div className="relative rounded-xl overflow-hidden border border-border bg-black/20">
+                        <img src={ocrPreview} alt="Preview" className="w-full max-h-48 object-contain" />
+                        {!ocrProcessing && (
+                          <button
+                            type="button"
+                            className="absolute top-2 right-2 bg-background/80 hover:bg-background rounded-lg px-2 py-1 text-xs text-muted-foreground"
+                            onClick={() => {
+                              setOcrPreview(null);
+                              setOcrProgress(0);
+                              setOcrStatus('');
+                              if (fileInputRef.current) fileInputRef.current.value = '';
+                            }}
+                          >
+                            Cambiar imagen
+                          </button>
+                        )}
+                      </div>
+
+                      {ocrProcessing && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="text-muted-foreground">{ocrStatus}</span>
+                            <span className="text-primary font-medium">{ocrProgress}%</span>
+                          </div>
+                          <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-primary rounded-full transition-all duration-300"
+                              style={{ width: `${ocrProgress}%` }}
+                            />
+                          </div>
+                          {ocrProgress > 0 && ocrProgress < 50 && (
+                            <p className="text-[11px] text-muted-foreground/70">Puede demorar 10–30 segundos según el tamaño de la imagen.</p>
+                          )}
+                        </div>
+                      )}
+
+                      {!ocrProcessing && ocrProgress === 100 && (
+                        <div className="flex items-center gap-2 text-sm text-primary">
+                          <Check size={14} /> Texto extraído. Revisá el resultado en la pestaña "Texto".
+                        </div>
+                      )}
+
+                      {!ocrProcessing && ocrProgress === 0 && (
+                        <Button
+                          type="button"
+                          className="w-full h-10 rounded-xl bg-primary text-primary-foreground font-medium"
+                          onClick={() => {
+                            if (fileInputRef.current?.files?.[0]) handleOcrFile(fileInputRef.current.files[0]);
+                          }}
+                          data-testid="button-retry-ocr"
+                        >
+                          <ImageIcon size={14} className="mr-2" /> Reintentar OCR
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-lg bg-muted/30 border border-border/50 text-xs text-muted-foreground space-y-1">
+                    <p className="font-medium text-foreground">Tips para mejor resultado:</p>
+                    <p>• Foto clara, bien iluminada, sin sombras</p>
+                    <p>• Texto legible y en foco (evitá ángulos extremos)</p>
+                    <p>• Funciona con planes en español e inglés</p>
+                    <p>• Todo el procesamiento es local (la imagen NO se sube al servidor)</p>
+                  </div>
+                </div>
+              )}
+
+              {inputTab === 'voz' && (
+                <div className="space-y-3">
+                  <label className="text-sm font-medium">Dictá el plan por voz</label>
+
+                  {!speechSupported ? (
+                    <div className="p-4 rounded-xl bg-yellow-500/10 border border-yellow-500/30 text-sm text-yellow-400">
+                      <AlertTriangle size={14} className="inline mr-2" />
+                      Tu navegador no soporta reconocimiento de voz. Usá Chrome o Edge.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center gap-4 py-4">
+                      <button
+                        type="button"
+                        onClick={toggleRecording}
+                        className={`w-20 h-20 rounded-full flex items-center justify-center transition-all ${
+                          isRecording
+                            ? 'bg-destructive text-white animate-pulse shadow-lg shadow-destructive/30'
+                            : 'bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30'
+                        }`}
+                        data-testid="button-record-audio"
+                      >
+                        {isRecording ? <MicOff size={32} /> : <Mic size={32} />}
+                      </button>
+                      <p className="text-sm text-muted-foreground">
+                        {isRecording ? 'Grabando... hablá claro. Tocá para detener.' : 'Tocá para comenzar a dictar.'}
+                      </p>
+                      {text && (
+                        <div className="w-full text-xs text-primary flex items-center gap-1">
+                          <Check size={12} /> Texto capturado. Revisá en la pestaña "Texto".
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
+              )}
 
-                <Textarea
-                  value={text}
-                  onChange={e => setText(e.target.value)}
-                  placeholder={`Día 1\nDesayuno: Avena con frutas\nAlmuerzo: Pollo al horno con ensalada\nMerienda: Yogur con frutos secos\nCena: Salmón con verduras\n\nDía 2\nDesayuno: Huevos revueltos\n...`}
-                  className="bg-card border-border min-h-[240px] font-mono text-sm"
-                  data-testid="textarea-plan-text"
-                />
-                {isRecording && (
-                  <div className="flex items-center gap-2 text-sm text-destructive animate-pulse">
-                    <Mic size={14} /> Grabando... habla claro
-                  </div>
-                )}
-              </div>
+              {inputTab === 'texto' && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Texto del plan</label>
 
-              <div className="p-3 rounded-lg bg-muted/30 border border-border/50 text-xs text-muted-foreground space-y-1">
-                <p className="font-medium text-foreground">Formato esperado:</p>
-                <p>• Cada día empieza con "Día 1", "Día 2", "Lunes", "Martes", etc.</p>
-                <p>• Cada comida: "Desayuno: nombre de receta"</p>
-                <p>• Tipos válidos: Desayuno, Almuerzo, Merienda, Snack, Colación, Cena</p>
-                <p>• Las recetas se buscan en tu biblioteca + recetas globales del país</p>
-              </div>
+                  <Textarea
+                    value={text}
+                    onChange={e => setText(e.target.value)}
+                    placeholder={`Día 1\nDesayuno: Avena con frutas\nAlmuerzo: Pollo al horno con ensalada\nMerienda: Yogur con frutos secos\nCena: Salmón con verduras\n\nDía 2\nDesayuno: Huevos revueltos\n...`}
+                    className="bg-card border-border min-h-[240px] font-mono text-sm"
+                    data-testid="textarea-plan-text"
+                  />
+                </div>
+              )}
+
+              {inputTab === 'texto' && (
+                <div className="p-3 rounded-lg bg-muted/30 border border-border/50 text-xs text-muted-foreground space-y-1">
+                  <p className="font-medium text-foreground">Formato esperado:</p>
+                  <p>• Cada día empieza con "Día 1", "Día 2", "Lunes", "Martes", etc.</p>
+                  <p>• Cada comida: "Desayuno: nombre de receta"</p>
+                  <p>• Tipos válidos: Desayuno, Almuerzo, Merienda, Snack, Colación, Cena</p>
+                  <p>• Las recetas se buscan en tu biblioteca + recetas globales del país</p>
+                </div>
+              )}
             </CardContent>
           </Card>
 
