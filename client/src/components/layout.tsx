@@ -102,6 +102,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const navItems = isAdmin ? [
     { icon: Home, label: 'Admin', href: '/admin' },
     { icon: Utensils, label: 'Recetas', href: '/recipes' },
+    { icon: FileText, label: 'Plantillas', href: '/templates' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ] : isB2B ? [
     { icon: Home, label: 'Panel', href: '/' },

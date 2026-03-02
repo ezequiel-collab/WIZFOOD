@@ -3440,7 +3440,7 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // B2B PLAN TEMPLATES
   // ════════════════════════════════════════════
-  app.get("/api/b2b/templates", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.get("/api/b2b/templates", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const templates = await store.getTemplatesByCoach(req.userId!);
       res.json(templates);
@@ -3449,24 +3449,26 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.get("/api/b2b/templates/:id", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const t = await store.getTemplateById(req.params.id as string);
       if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (t.coachId !== req.userId && !t.isGlobal) return res.status(403).json({ message: "Sin acceso" });
+      if (t.coachId !== req.userId && !t.isGlobal && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
       res.json(t);
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener plantilla" });
     }
   });
 
-  app.post("/api/b2b/templates", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/b2b/templates", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const { name, description, macroType, mealsPerDay, meals, tags } = req.body;
       if (!name) return res.status(400).json({ message: "Nombre es requerido" });
+      const isAdmin = req.userRole === "ADMIN";
       const template = await store.createTemplate({
         coachId: req.userId!, name, description, macroType,
         mealsPerDay, meals: meals || [], tags,
+        isGlobal: isAdmin ? true : false,
       });
       res.status(201).json(template);
     } catch (err: any) {
@@ -3475,7 +3477,7 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/b2b/templates/from-plan/:planId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/b2b/templates/from-plan/:planId", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const plan = await store.getPlanById(req.params.planId as string);
       if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
@@ -3498,11 +3500,11 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/b2b/templates/:id/duplicate", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/b2b/templates/:id/duplicate", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const t = await store.getTemplateById(req.params.id as string);
       if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (t.coachId !== req.userId && !t.isGlobal) return res.status(403).json({ message: "Sin acceso" });
+      if (t.coachId !== req.userId && !t.isGlobal && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
       const dup = await store.duplicateTemplate(t.id, req.userId!, req.body.name);
       if (!dup) return res.status(500).json({ message: "Error al duplicar" });
       res.status(201).json(dup);
@@ -3512,9 +3514,12 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/b2b/templates/:id/archive", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/b2b/templates/:id/archive", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
-      const ok = await store.archiveTemplate(req.params.id as string, req.userId!);
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (t.coachId !== req.userId && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
+      const ok = await store.archiveTemplate(req.params.id as string, t.coachId);
       if (!ok) return res.status(404).json({ message: "Plantilla no encontrada" });
       res.json({ ok: true });
     } catch (err: any) {
@@ -3522,15 +3527,22 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/b2b/templates/:id/apply/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.post("/api/b2b/templates/:id/apply/:clientId", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const template = await store.getTemplateById(req.params.id as string);
       if (!template) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (template.coachId !== req.userId && !template.isGlobal) {
+      if (template.coachId !== req.userId && !template.isGlobal && req.userRole !== "ADMIN") {
         return res.status(403).json({ message: "Sin acceso a esta plantilla" });
       }
       const clientId = req.params.clientId as string;
-      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      let client: any = null;
+      if (req.userRole === "ADMIN") {
+        client = await store.getUserById(clientId);
+        if (!client || client.role !== "B2C") client = null;
+      } else {
+        const result = await ensureClientAccess(clientId, req.userId!, false);
+        client = result.client;
+      }
       if (!client) return res.status(404).json({ message: "Cliente no encontrado" });
 
       const clientProfile = await store.getProfileByUserId(clientId);
@@ -3557,7 +3569,7 @@ export async function registerRoutes(
     }
   });
 
-  app.put("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.put("/api/b2b/templates/:id", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const existing = await store.getTemplateById(req.params.id as string);
       if (!existing) return res.status(404).json({ message: "Plantilla no encontrada" });
@@ -3577,9 +3589,12 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+  app.delete("/api/b2b/templates/:id", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
-      await store.deleteTemplate(req.params.id as string, req.userId!);
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (t.coachId !== req.userId && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
+      await store.deleteTemplate(req.params.id as string, t.coachId);
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: "Error al eliminar plantilla" });
