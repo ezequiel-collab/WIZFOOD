@@ -18,6 +18,7 @@ export async function seedDatabase() {
     await migrateRecipeOwnership();
     await migrateIngredientCatalog();
     await migrateRecipeNameNormalized();
+    await migratePlanTemplateColumns();
     return;
   }
 
@@ -104,6 +105,7 @@ export async function seedDatabase() {
   await migrateRecipeTags();
   await seedAchievements();
   await migrateRecipeNameNormalized();
+  await migratePlanTemplateColumns();
 }
 
 async function migrateRecipeTags() {
@@ -397,4 +399,9 @@ async function migrateRecipeNameNormalized() {
   } catch (e: any) {
     log(`Trigram index creation note: ${e.message}`, "seed");
   }
+}
+
+async function migratePlanTemplateColumns() {
+  await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS is_global boolean NOT NULL DEFAULT false`);
+  await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false`);
 }

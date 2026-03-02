@@ -3449,6 +3449,17 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (t.coachId !== req.userId && !t.isGlobal) return res.status(403).json({ message: "Sin acceso" });
+      res.json(t);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener plantilla" });
+    }
+  });
+
   app.post("/api/b2b/templates", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const { name, description, macroType, mealsPerDay, meals, tags } = req.body;
@@ -3487,23 +3498,58 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/b2b/templates/:id/duplicate", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (t.coachId !== req.userId && !t.isGlobal) return res.status(403).json({ message: "Sin acceso" });
+      const dup = await store.duplicateTemplate(t.id, req.userId!, req.body.name);
+      if (!dup) return res.status(500).json({ message: "Error al duplicar" });
+      res.status(201).json(dup);
+    } catch (err: any) {
+      log(`Duplicate template error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al duplicar plantilla" });
+    }
+  });
+
+  app.post("/api/b2b/templates/:id/archive", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const ok = await store.archiveTemplate(req.params.id as string, req.userId!);
+      if (!ok) return res.status(404).json({ message: "Plantilla no encontrada" });
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al archivar plantilla" });
+    }
+  });
+
   app.post("/api/b2b/templates/:id/apply/:clientId", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
       const template = await store.getTemplateById(req.params.id as string);
-      if (!template || template.coachId !== req.userId) {
-        return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (!template) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (template.coachId !== req.userId && !template.isGlobal) {
+        return res.status(403).json({ message: "Sin acceso a esta plantilla" });
       }
       const clientId = req.params.clientId as string;
       const { client } = await ensureClientAccess(clientId, req.userId!, false);
-      if (!client) {
-        return res.status(404).json({ message: "Cliente no encontrado" });
+      if (!client) return res.status(404).json({ message: "Cliente no encontrado" });
+
+      const clientProfile = await store.getProfileByUserId(clientId);
+      if (!clientProfile?.country) {
+        return res.status(400).json({ message: "El cliente no tiene país configurado. Completá su perfil primero.", errorCode: "NO_COUNTRY" });
       }
+
+      const now = new Date();
+      const ts = now.toISOString().slice(0, 16).replace("T", " ");
+      const planName = `${template.name} – ${ts}`;
+
       const plan = await store.createPlan({
         userId: clientId,
-        name: `${template.name} - ${client.name}`,
+        name: planName,
         macroType: template.macroType || "BALANCED",
         meals: template.meals as any[],
       });
+
+      log(`Template "${template.name}" applied to client ${clientId} → plan ${plan.id} (${planName})`, "b2b");
       res.status(201).json(plan);
     } catch (err: any) {
       log(`Apply template error: ${err.message}`, "b2b");
@@ -3513,6 +3559,16 @@ export async function registerRoutes(
 
   app.put("/api/b2b/templates/:id", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
     try {
+      const existing = await store.getTemplateById(req.params.id as string);
+      if (!existing) return res.status(404).json({ message: "Plantilla no encontrada" });
+
+      if (existing.isGlobal && existing.coachId !== req.userId) {
+        const dup = await store.duplicateTemplate(existing.id, req.userId!, req.body.name || existing.name);
+        if (!dup) return res.status(500).json({ message: "Error al clonar plantilla global" });
+        const updated = await store.updateTemplate(dup.id, req.userId!, req.body);
+        return res.json(updated || dup);
+      }
+
       const updated = await store.updateTemplate(req.params.id as string, req.userId!, req.body);
       if (!updated) return res.status(404).json({ message: "Plantilla no encontrada" });
       res.json(updated);

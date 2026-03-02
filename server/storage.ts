@@ -750,7 +750,12 @@ export async function getAllMealTrackingForUser(userId: string): Promise<MealTra
 
 // ─── PLAN TEMPLATES ───
 export async function getTemplatesByCoach(coachId: string): Promise<PlanTemplate[]> {
-  return db.select().from(planTemplates).where(eq(planTemplates.coachId, coachId));
+  return db.select().from(planTemplates)
+    .where(and(
+      or(eq(planTemplates.coachId, coachId), eq(planTemplates.isGlobal, true)),
+      eq(planTemplates.archived, false),
+    ))
+    .orderBy(desc(planTemplates.updatedAt));
 }
 
 export async function getTemplateById(id: string): Promise<PlanTemplate | undefined> {
@@ -761,6 +766,7 @@ export async function getTemplateById(id: string): Promise<PlanTemplate | undefi
 export async function createTemplate(data: {
   coachId: string; name: string; description?: string; macroType?: string;
   mealsPerDay?: number; meals: PlanMealData[]; tags?: string[];
+  isGlobal?: boolean;
 }): Promise<PlanTemplate> {
   const [t] = await db.insert(planTemplates).values({
     coachId: data.coachId,
@@ -770,8 +776,24 @@ export async function createTemplate(data: {
     mealsPerDay: data.mealsPerDay || 3,
     meals: data.meals,
     tags: data.tags || [],
+    isGlobal: data.isGlobal ?? false,
   }).returning();
   return t;
+}
+
+export async function duplicateTemplate(id: string, coachId: string, newName?: string): Promise<PlanTemplate | undefined> {
+  const original = await getTemplateById(id);
+  if (!original) return undefined;
+  return createTemplate({
+    coachId,
+    name: newName || `${original.name} (copia)`,
+    description: original.description || "",
+    macroType: original.macroType || "BALANCED",
+    mealsPerDay: original.mealsPerDay || 3,
+    meals: original.meals as PlanMealData[],
+    tags: (original.tags as string[]) || [],
+    isGlobal: false,
+  });
 }
 
 export async function updateTemplate(id: string, coachId: string, data: {
@@ -789,6 +811,13 @@ export async function updateTemplate(id: string, coachId: string, data: {
     .where(and(eq(planTemplates.id, id), eq(planTemplates.coachId, coachId)))
     .returning();
   return t;
+}
+
+export async function archiveTemplate(id: string, coachId: string): Promise<boolean> {
+  const [t] = await db.update(planTemplates).set({ archived: true, updatedAt: new Date() })
+    .where(and(eq(planTemplates.id, id), eq(planTemplates.coachId, coachId)))
+    .returning();
+  return !!t;
 }
 
 export async function deleteTemplate(id: string, coachId: string): Promise<boolean> {

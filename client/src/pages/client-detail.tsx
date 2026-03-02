@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils, Mic } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils, Mic, LayoutTemplate } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
@@ -72,6 +73,10 @@ export default function ClientDetail() {
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templatesList, setTemplatesList] = useState<any[]>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [clientProfileComplete, setClientProfileComplete] = useState(false);
   const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
 
@@ -1042,6 +1047,24 @@ export default function ClientDetail() {
 
         <Button
           variant="outline"
+          className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
+          onClick={async () => {
+            setTemplateDialogOpen(true);
+            if (templatesList.length === 0) {
+              setLoadingTemplates(true);
+              try {
+                const res = await apiRequest('GET', '/api/b2b/templates');
+                setTemplatesList(await res.json());
+              } catch {} finally { setLoadingTemplates(false); }
+            }
+          }}
+          data-testid="button-apply-template-client"
+        >
+          <LayoutTemplate className="w-4 h-4 mr-2" /> Aplicar Plantilla
+        </Button>
+
+        <Button
+          variant="outline"
           className="w-full h-11 rounded-xl border-secondary/20 text-secondary hover:bg-secondary/10"
           onClick={() => setLocation(`/reports/${id}`)}
           data-testid="button-view-report"
@@ -1049,6 +1072,63 @@ export default function ClientDetail() {
           <BarChart3 className="w-4 h-4 mr-2" /> Ver Reporte Completo
         </Button>
       </div>
+
+      <Dialog open={templateDialogOpen} onOpenChange={setTemplateDialogOpen}>
+        <DialogContent className="bg-background border-border">
+          <DialogHeader>
+            <DialogTitle>Aplicar plantilla a {client?.name}</DialogTitle>
+          </DialogHeader>
+          {loadingTemplates ? (
+            <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+          ) : templatesList.length === 0 ? (
+            <div className="text-center py-4 space-y-2">
+              <p className="text-muted-foreground text-sm">No tienes plantillas.</p>
+              <Button size="sm" variant="outline" onClick={() => { setTemplateDialogOpen(false); setLocation('/templates'); }}>
+                Crear plantilla
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-2 pt-2 max-h-[50vh] overflow-y-auto">
+              {templatesList.map((t: any) => (
+                <Card
+                  key={t.id}
+                  className="bg-card border border-border hover-elevate cursor-pointer"
+                  onClick={async () => {
+                    if (applyingTemplate) return;
+                    setApplyingTemplate(true);
+                    try {
+                      const res = await apiRequest('POST', `/api/b2b/templates/${t.id}/apply/${id}`);
+                      if (!res.ok) {
+                        const err = await res.json();
+                        toast({ variant: 'destructive', title: 'Error', description: err.message });
+                        return;
+                      }
+                      const plan = await res.json();
+                      toast({ title: 'Plantilla aplicada', description: `Plan "${plan.name}" creado.`, className: 'bg-primary text-primary-foreground border-none' });
+                      setTemplateDialogOpen(false);
+                      try {
+                        const pr = await apiRequest('GET', `/api/b2b/clients/${id}/plans`);
+                        setPlans(await pr.json());
+                      } catch {}
+                    } catch (err: any) {
+                      toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo aplicar.' });
+                    } finally { setApplyingTemplate(false); }
+                  }}
+                  data-testid={`template-apply-${t.id}`}
+                >
+                  <CardContent className="p-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-medium text-sm">{t.name}</div>
+                      <div className="text-[10px] text-muted-foreground">{(t.meals as any[])?.length || 0} comidas · {t.macroType}</div>
+                    </div>
+                    {applyingTemplate ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {showTaskModal && (
         <>

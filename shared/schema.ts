@@ -1211,6 +1211,8 @@ export const planTemplates = pgTable("plan_templates", {
   mealsPerDay: integer("meals_per_day").default(3),
   meals: jsonb("meals").$type<PlanMealData[]>().notNull().default([]),
   tags: jsonb("tags").$type<string[]>().default([]),
+  isGlobal: boolean("is_global").notNull().default(false),
+  archived: boolean("archived").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
