@@ -385,6 +385,12 @@ async function migrateRecipeNameNormalized() {
     log(`Recipe name_normalized migration: ${count} recipes normalized.`, "seed");
   }
 
+  const isProd = process.env.NODE_ENV === "production";
+  if (!isProd) {
+    log(`Dev mode — skipping trigram index creation (managed at runtime in production only).`, "seed");
+    return;
+  }
+
   let hasTrgm = false;
   try {
     await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
@@ -405,6 +411,7 @@ async function migrateRecipeNameNormalized() {
         CREATE INDEX IF NOT EXISTS idx_recipes_name_normalized_trgm
         ON recipes USING gin (name_normalized gin_trgm_ops)
       `);
+      log(`GIN trigram index on name_normalized active.`, "seed");
     } catch (e: any) {
       log(`GIN trigram index failed (${e.message}), falling back to btree.`, "seed");
       hasTrgm = false;
