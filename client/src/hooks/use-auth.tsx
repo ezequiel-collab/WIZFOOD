@@ -1,5 +1,6 @@
 import { useState, useEffect, createContext, useContext, useCallback } from 'react';
 import { queryClient } from '@/lib/queryClient';
+import { identifyUser, resetAnalytics, trackEvent } from '@/lib/analytics';
 
 export type Role = 'B2C' | 'B2B' | 'ADMIN';
 
@@ -81,7 +82,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
-      if (!res.ok) return data.message || 'Error al iniciar sesión';
+      if (!res.ok) {
+        trackEvent('login_fail', { reason: data.message });
+        return data.message || 'Error al iniciar sesión';
+      }
       localStorage.setItem('wizfood_token', data.token);
       setUser({
         id: data.user.id,
@@ -90,6 +94,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: data.user.role as Role,
         profileComplete: false,
       });
+      identifyUser(data.user.id, { role: data.user.role, name: data.user.name });
+      trackEvent('login_success', { role: data.user.role });
       try {
         const meRes = await fetch('/api/me', {
           headers: { 'Authorization': `Bearer ${data.token}` }
@@ -113,11 +119,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return null;
     } catch (err: any) {
+      trackEvent('login_fail', { reason: 'connection_error' });
       return err.message || 'Error de conexión';
     }
   }, []);
 
   const register = useCallback(async (email: string, name: string, password: string, role: Role, inviteToken?: string): Promise<string | null> => {
+    trackEvent('signup_started', { role, has_invite: !!inviteToken });
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
@@ -134,6 +142,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: data.user.role as Role,
         profileComplete: false,
       });
+      identifyUser(data.user.id, { role: data.user.role, name: data.user.name });
+      trackEvent('signup_completed', { role });
       return null;
     } catch (err: any) {
       return err.message || 'Error de conexión';
@@ -144,6 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     localStorage.removeItem('wizfood_token');
     queryClient.clear();
+    resetAnalytics();
   }, []);
 
   const updateProfile = useCallback((data: Partial<User>) => {

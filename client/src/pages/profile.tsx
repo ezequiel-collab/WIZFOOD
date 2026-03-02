@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { trackEvent } from '@/lib/analytics';
 import { Loader2, LogOut, CalendarHeart, Globe, Upload, Trash2, ImageIcon, Shield, Eye, EyeOff } from 'lucide-react';
 import { COUNTRY_OPTIONS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 
@@ -169,6 +170,7 @@ export default function Profile() {
         kosherRequired: formData.kosherRequired,
       });
       updateProfile({ profileComplete: true });
+      trackEvent('profile_saved');
       
       toast({
         title: "Perfil actualizado",

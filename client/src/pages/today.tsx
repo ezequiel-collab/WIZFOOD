@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLocation } from 'wouter';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
 import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS, scaleNutrition, computeDelta } from '@shared/schema';
 
@@ -172,6 +173,7 @@ export default function TodayPage() {
       setSelectedMeal({ ...selectedMeal, tracking });
     }
     if (!wasCompleted && isNowCompleted) {
+      trackEvent('meal_completed', { day, mealType });
       try {
         const xpRes = await apiRequest('POST', '/api/gamification/xp', { action: 'meal_completed' });
         const xpResult = await xpRes.json();

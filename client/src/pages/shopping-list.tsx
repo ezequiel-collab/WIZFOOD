@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, ShoppingCart, Copy, Check, ChevronDown, ChevronUp, CalendarClock, Package, AlertTriangle, RefreshCw } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { trackEvent } from '@/lib/analytics';
 
 interface ShoppingItem {
   key: string;
@@ -143,6 +144,7 @@ export default function ShoppingListPage() {
 
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
+      trackEvent('shopping_list_copied', { itemCount: checked.length });
       toast({ title: 'Copiado', description: `${checked.length} items copiados al portapapeles` });
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => {

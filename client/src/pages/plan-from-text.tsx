@@ -10,6 +10,7 @@ import { ArrowLeft, Loader2, Mic, MicOff, FileText, Check, AlertTriangle, Search
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { COUNTRY_OPTIONS } from '@shared/schema';
+import { trackEvent } from '@/lib/analytics';
 
 interface RecipeMatch {
   id: string;
@@ -178,6 +179,7 @@ export default function PlanFromTextPage() {
 
     recognition.start();
     setIsRecording(true);
+    trackEvent('voice_transcribe_started');
   };
 
   useEffect(() => {
@@ -234,6 +236,7 @@ export default function PlanFromTextPage() {
       setOcrProgress(100);
       setOcrStatus('Listo');
       if (fileInputRef.current) fileInputRef.current.value = '';
+      trackEvent('plan_from_image_processed', { textLength: normalized.length });
       toast({ title: 'Texto extraído', description: 'Revisá y editá el texto antes de analizar.' });
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Error OCR', description: err.message || 'No se pudo procesar la imagen.' });
@@ -265,6 +268,7 @@ export default function PlanFromTextPage() {
       setMeals(data.meals || []);
       setWarnings(data.warnings || []);
       setStep('resolve');
+      trackEvent('plan_from_text_preview', { days: data.parsed?.days || 0, totalMeals: data.parsed?.totalMeals || 0 });
 
       const unresolvedCount = (data.meals || []).filter((m: ParsedMeal) => !m.resolved).length;
       if (unresolvedCount > 0) {
@@ -345,6 +349,7 @@ export default function PlanFromTextPage() {
         return;
       }
 
+      trackEvent('plan_from_text_saved', { action, mealsCount: data.mealsCount });
       toast({ title: action === 'publish' ? 'Plan publicado' : 'Plan guardado como borrador', description: `${data.mealsCount} comidas creadas.` });
       setLocation(`/clients/${clientId}`);
     } catch (err: any) {

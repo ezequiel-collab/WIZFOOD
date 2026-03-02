@@ -7,11 +7,11 @@ import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
-  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy
+  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 
-type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs';
 
 interface Nutritionist {
   id: string;
@@ -52,6 +52,7 @@ export default function AdminPanel() {
     { key: 'acceptances', label: 'Altas', icon: UserPlus },
     { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
     { key: 'config', label: 'Config', icon: Settings },
+    { key: 'logs', label: 'Logs', icon: ScrollText },
   ];
 
   return (
@@ -99,6 +100,7 @@ export default function AdminPanel() {
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'acceptances' && <AcceptancesTab />}
         {tab === 'config' && <ConfigTab />}
+        {tab === 'logs' && <LogsTab />}
       </main>
     </div>
   );
@@ -1253,5 +1255,105 @@ function RepairPlansButton() {
       {running ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
       Ejecutar reparación
     </button>
+  );
+}
+
+function LogsTab() {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [levelFilter, setLevelFilter] = useState<string>('');
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const { toast } = useToast();
+
+  const fetchLogs = async () => {
+    try {
+      const url = levelFilter ? `/api/admin/logs?level=${levelFilter}&limit=200` : '/api/admin/logs?limit=200';
+      const res = await apiRequest('GET', url);
+      const data = await res.json();
+      setLogs(data);
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los logs' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLogs();
+  }, [levelFilter]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const interval = setInterval(fetchLogs, 5000);
+    return () => clearInterval(interval);
+  }, [autoRefresh, levelFilter]);
+
+  const levelColors: Record<string, string> = {
+    info: 'text-cyan-400',
+    warn: 'text-yellow-400',
+    error: 'text-red-400',
+  };
+
+  return (
+    <div className="space-y-4" data-testid="admin-logs-tab">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Logs del servidor</h2>
+        <div className="flex items-center gap-2">
+          <select
+            value={levelFilter}
+            onChange={e => setLevelFilter(e.target.value)}
+            className="bg-card border border-border rounded-lg px-2 py-1 text-sm text-foreground"
+            data-testid="select-log-level"
+          >
+            <option value="">Todos</option>
+            <option value="info">Info</option>
+            <option value="warn">Warn</option>
+            <option value="error">Error</option>
+          </select>
+          <label className="flex items-center gap-1 text-xs text-muted-foreground cursor-pointer">
+            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} className="rounded" />
+            Auto
+          </label>
+          <button onClick={fetchLogs} className="text-xs text-primary hover:underline" data-testid="button-refresh-logs">
+            Actualizar
+          </button>
+        </div>
+      </div>
+
+      <p className="text-xs text-muted-foreground">{logs.length} entradas (últimas 200, en memoria)</p>
+
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 className="animate-spin text-muted-foreground" /></div>
+      ) : logs.length === 0 ? (
+        <p className="text-sm text-muted-foreground text-center py-8">Sin logs disponibles</p>
+      ) : (
+        <div className="bg-card border border-border rounded-xl overflow-hidden">
+          <div className="max-h-[600px] overflow-y-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/30 sticky top-0">
+                <tr>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-medium">Hora</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-medium">Nivel</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-medium">RID</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-medium">Mensaje</th>
+                  <th className="text-left px-3 py-2 text-muted-foreground font-medium">ms</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...logs].reverse().map((log, i) => (
+                  <tr key={i} className="border-t border-border/30 hover:bg-muted/10">
+                    <td className="px-3 py-1.5 text-muted-foreground whitespace-nowrap font-mono">{log.ts?.slice(11, 19)}</td>
+                    <td className={`px-3 py-1.5 font-semibold uppercase ${levelColors[log.level] || ''}`}>{log.level}</td>
+                    <td className="px-3 py-1.5 text-muted-foreground font-mono">{log.requestId || '-'}</td>
+                    <td className="px-3 py-1.5 text-foreground max-w-[400px] truncate">{log.message}</td>
+                    <td className="px-3 py-1.5 text-muted-foreground font-mono">{log.durationMs ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

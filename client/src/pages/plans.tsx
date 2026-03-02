@@ -7,6 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Loader2, Wand2, AlertTriangle, Clock, User, ShieldAlert } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { getMacroTypeLabel } from '@shared/schema';
+import { trackEvent } from '@/lib/analytics';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
@@ -137,6 +138,7 @@ export default function PlansPage() {
 
     setIsGenerating(true);
     setModalOpen(false);
+    trackEvent('plan_generate_clicked', { mode });
 
     try {
       const res = await apiRequest('POST', '/api/plans/generate', { mode });
@@ -155,9 +157,11 @@ export default function PlansPage() {
       if (data.plan) {
         setPlans(prev => [data.plan, ...prev]);
         prevPlansRef.current = [data.plan, ...prevPlansRef.current];
+        trackEvent('plan_generate_success', { mode });
       }
 
       if (mode === 'supervised') {
+        trackEvent('plan_sent_for_review');
         toast({
           title: "Plan enviado a revisión",
           description: "Tu nutricionista revisará el plan en las próximas 24h.",

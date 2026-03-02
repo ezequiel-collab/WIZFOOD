@@ -39,6 +39,11 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - **Fridge Scan (AI Vision):** Allows B2C users to photograph fridge contents for AI-powered ingredient detection and recipe recommendations, including AI-generated recipes as a fallback.
 - **Plan from Text/Voice/Image (B2B):** Nutritionists can create meal plans by pasting text, dictating via Web Speech API, or scanning an image (local OCR via tesseract.js). The text is parsed to detect days and meal types, matched against the recipe library, with a manual resolver for unmatched items. Plans can be saved as draft or published.
 - **PWA (Progressive Web App):** Provides an installable app experience with service worker caching strategies for offline support and performance.
+- **Observability MVP:**
+    - **Sentry** (error tracking): Controlled by `SENTRY_DSN` (backend) and `VITE_SENTRY_DSN` (frontend). Captures unhandled errors, rejected promises, and ErrorBoundary crashes. Backend middleware attaches requestId and anonymized userId.
+    - **PostHog** (product analytics): Controlled by `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST`. Tracks core events: signup, login, profile_saved, plan_generate, recipe_import, meal_completed, shopping_list_copied, voice_transcribe, plan_from_text/image.
+    - **Structured logging**: JSON-formatted in-memory log buffer (500 entries) with requestId, timing, status, userId. Admin logs viewer at Admin Panel > Logs tab. API: `GET /api/admin/logs?level=error&limit=200`.
+    - All observability is opt-in: if env vars are not set, nothing initializes.
 
 ## External Dependencies
 - PostgreSQL (Database)
@@ -55,3 +60,5 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - multer
 - Recharts
 - tesseract.js
+- @sentry/node, @sentry/react (optional, controlled by env vars)
+- posthog-js (optional, controlled by env vars)

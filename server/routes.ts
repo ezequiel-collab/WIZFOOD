@@ -4356,6 +4356,21 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
   });
 
   // ════════════════════════════════════════════
+  // ADMIN LOGS
+  // ════════════════════════════════════════════
+  app.get("/api/admin/logs", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { getRecentLogs } = await import("./observability");
+      const limit = Math.min(parseInt(req.query.limit as string) || 200, 500);
+      const level = req.query.level as string | undefined;
+      const logs = getRecentLogs(limit, level);
+      res.json(logs);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener logs" });
+    }
+  });
+
+  // ════════════════════════════════════════════
   // ADMIN PANEL
   // ════════════════════════════════════════════
   app.get("/api/admin/nutritionists", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {

@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Upload, FileText, CheckCircle2, AlertTriangle, XCircle, ArrowLeft, Loader2, Download, Info } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import { COUNTRY_OPTIONS, getCountryFlag, MACRO_TYPE_LABELS } from '@shared/schema';
 
 interface RowResult {
@@ -89,6 +90,7 @@ export default function RecipeImportPage() {
     setLoading(true);
     setPreview(null);
     setCommitResult(null);
+    trackEvent('recipe_import_started', { country });
     try {
       const res = await apiRequest('POST', '/api/recipes/import-csv/preview', { csvText, country });
       const data: PreviewResult = await res.json();
@@ -109,6 +111,7 @@ export default function RecipeImportPage() {
       setCommitResult(data);
       const skippedMsg = data.skipped > 0 ? ` (${data.skipped} omitidas)` : '';
       toast({ title: 'Importación completa', description: `${data.imported} de ${data.total} recetas importadas${skippedMsg}` });
+      trackEvent('recipe_import_completed', { imported: data.imported, total: data.total, skipped: data.skipped, warnings: data.warnings?.length || 0 });
     } catch (err: any) {
       toast({ title: 'Error', description: err.message || 'Error al importar', variant: 'destructive' });
     } finally {

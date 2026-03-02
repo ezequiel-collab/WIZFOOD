@@ -286,6 +286,12 @@ class ErrorBoundary extends React.Component<
     return { hasError: true, error };
   }
 
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    import('./lib/analytics').then(({ captureError }) => {
+      captureError(error, { componentStack: errorInfo.componentStack || '' });
+    }).catch(() => {});
+  }
+
   render() {
     if (this.state.hasError) {
       return (
