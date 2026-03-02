@@ -1,5 +1,9 @@
 import { db } from "./db";
-import { eq, and, inArray, not, desc, gte, lte, ilike, or, sql } from "drizzle-orm";
+import { eq, and, inArray, not, desc, gte, lte, ilike, or, sql, type SQL } from "drizzle-orm";
+
+export function normalizeRecipeName(name: string): string {
+  return name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
 import {
   users, profiles, foodGroups, conditions,
   recipes, recipeFoodGroups, recipeConditions,
@@ -252,6 +256,7 @@ export async function createRecipe(data: {
 }) {
   const [recipe] = await db.insert(recipes).values({
     name: data.name, description: data.description,
+    nameNormalized: normalizeRecipeName(data.name),
     calories: data.calories, protein: data.protein,
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
@@ -309,6 +314,7 @@ export async function updateRecipe(id: string, data: {
 }) {
   await db.update(recipes).set({
     name: data.name, description: data.description,
+    nameNormalized: normalizeRecipeName(data.name),
     calories: data.calories, protein: data.protein,
     carbs: data.carbs, fat: data.fat,
     macroType: data.macroType, image: data.image || null,
@@ -342,6 +348,50 @@ export async function updateRecipe(id: string, data: {
     );
   }
   return getRecipeById(id);
+}
+
+export async function findRecipesBySimilarity(
+  query: string,
+  opts: { country?: string | null; mealSlot?: string | null; nutritionistId?: string | null; limit?: number }
+): Promise<Array<{ id: string; name: string; score: number; calories: number; macroType: string; mealSlot: string | null }>> {
+  const normalized = normalizeRecipeName(query);
+  if (!normalized) return [];
+
+  const countryFilter = opts.country
+    ? sql`AND (r.country IS NULL OR r.country = 'GLOBAL' OR r.country = ${opts.country})`
+    : sql``;
+
+  const scopeFilter = opts.nutritionistId
+    ? sql`AND (r.is_global = true OR r.owner_nutritionist_id = ${opts.nutritionistId})`
+    : sql`AND r.is_global = true`;
+
+  const mealSlotFilter = opts.mealSlot
+    ? sql`AND (r.meal_slot IS NULL OR r.meal_slot = ${opts.mealSlot})`
+    : sql``;
+
+  const lim = opts.limit || 3;
+
+  const result = await db.execute(sql`
+    SELECT r.id, r.name, r.calories, r.macro_type AS "macroType", r.meal_slot AS "mealSlot",
+           similarity(r.name_normalized, ${normalized}) AS score
+    FROM recipes r
+    WHERE r.name_normalized IS NOT NULL
+      AND similarity(r.name_normalized, ${normalized}) >= 0.15
+      ${countryFilter}
+      ${scopeFilter}
+      ${mealSlotFilter}
+    ORDER BY score DESC
+    LIMIT ${lim}
+  `);
+
+  return (result.rows as any[]).map(row => ({
+    id: row.id,
+    name: row.name,
+    score: parseFloat(Number(row.score).toFixed(2)),
+    calories: row.calories,
+    macroType: row.macroType,
+    mealSlot: row.mealSlot,
+  }));
 }
 
 export async function deleteRecipe(id: string) {

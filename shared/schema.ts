@@ -309,6 +309,7 @@ export type DifficultyLevel = typeof DIFFICULTY_LEVELS[number];
 export const recipes = pgTable("recipes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  nameNormalized: text("name_normalized"),
   description: text("description").notNull().default(""),
   calories: integer("calories").notNull().default(0),
   protein: integer("protein").notNull().default(0),

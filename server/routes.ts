@@ -3215,16 +3215,72 @@ export async function registerRoutes(
       const parsed = parseTextPlan(text);
       if (parsed.days.length === 0) return res.status(400).json({ message: "No se detectaron días en el texto. Usa formato 'Día 1', 'Day 1', etc." });
 
+      const mealTypeToSlotMap: Record<string, string> = {
+        'Desayuno': 'desayuno', 'Almuerzo': 'almuerzo', 'Merienda': 'merienda', 'Cena': 'cena',
+      };
+
       const matchResults: any[] = [];
       for (const day of parsed.days) {
         for (const meal of day.meals) {
-          const matches = findRecipeMatches(meal.recipeName, recipesByCountry);
+          const wordMatches = findRecipeMatches(meal.recipeName, recipesByCountry);
+
+          const trigramResults = await store.findRecipesBySimilarity(meal.recipeName, {
+            country: planCountry,
+            mealSlot: mealTypeToSlotMap[meal.type] || null,
+            nutritionistId: req.userId!,
+            limit: 3,
+          });
+
+          const seen = new Set<string>();
+          const combined: Array<{ id: string; name: string; score: number; calories: number; macroType: string; confidence: string }> = [];
+
+          for (const m of wordMatches) {
+            seen.add(m.recipe.id);
+            combined.push({
+              id: m.recipe.id, name: m.recipe.name, score: m.score,
+              calories: m.recipe.calories, macroType: m.recipe.macroType,
+              confidence: m.score >= 80 ? 'high' : m.score >= 50 ? 'medium' : 'low',
+            });
+          }
+
+          for (const t of trigramResults) {
+            if (seen.has(t.id)) {
+              const existing = combined.find(c => c.id === t.id);
+              if (existing) {
+                const trigramPct = Math.round(t.score * 100);
+                if (trigramPct > existing.score) {
+                  existing.score = trigramPct;
+                  existing.confidence = t.score >= 0.75 ? 'high' : t.score >= 0.60 ? 'medium' : 'low';
+                }
+              }
+              continue;
+            }
+            seen.add(t.id);
+            const pct = Math.round(t.score * 100);
+            combined.push({
+              id: t.id, name: t.name, score: pct,
+              calories: t.calories, macroType: t.macroType,
+              confidence: t.score >= 0.75 ? 'high' : t.score >= 0.60 ? 'medium' : 'low',
+            });
+          }
+
+          combined.sort((a, b) => b.score - a.score);
+          const topMatches = combined.slice(0, 5);
+
+          const bestMatch = topMatches[0] || null;
+          const autoResolved = bestMatch && bestMatch.confidence === 'high' ? bestMatch.id : null;
+
+          const suggestion = !autoResolved && bestMatch && (bestMatch.confidence === 'high' || bestMatch.confidence === 'medium')
+            ? { id: bestMatch.id, name: bestMatch.name, score: bestMatch.score, confidence: bestMatch.confidence }
+            : null;
+
           matchResults.push({
             day: day.dayNumber,
             type: meal.type,
             originalText: meal.recipeName,
-            matches: matches.map(m => ({ id: m.recipe.id, name: m.recipe.name, score: m.score, calories: m.recipe.calories, macroType: m.recipe.macroType })),
-            resolved: matches.length > 0 ? matches[0].recipe.id : null,
+            matches: topMatches,
+            resolved: autoResolved,
+            suggestion,
             prescribedGrams: 0,
           });
         }

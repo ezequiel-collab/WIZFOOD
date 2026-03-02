@@ -17,6 +17,7 @@ export async function seedDatabase() {
     await seedAdminUser();
     await migrateRecipeOwnership();
     await migrateIngredientCatalog();
+    await migrateRecipeNameNormalized();
     return;
   }
 
@@ -102,6 +103,7 @@ export async function seedDatabase() {
 
   await migrateRecipeTags();
   await seedAchievements();
+  await migrateRecipeNameNormalized();
 }
 
 async function migrateRecipeTags() {
@@ -358,4 +360,32 @@ async function migrateIngredientCatalog() {
   }
 
   log(`Ingredient catalog migration: ${catalogCreated} new entries, ${recipesUpdated} recipes updated with canonicalIds.`, "seed");
+}
+
+async function migrateRecipeNameNormalized() {
+  await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+  await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS name_normalized text`);
+
+  const needsNorm = await db.execute(sql`SELECT COUNT(*) as cnt FROM recipes WHERE name_normalized IS NULL AND name IS NOT NULL`);
+  const count = Number((needsNorm.rows?.[0] as any)?.cnt || 0);
+  if (count === 0) return;
+
+  await db.execute(sql`
+    UPDATE recipes
+    SET name_normalized = lower(
+      translate(
+        normalize(name, NFD),
+        E'\u0300\u0301\u0302\u0303\u0308\u030a\u030b\u030c\u0327',
+        ''
+      )
+    )
+    WHERE name_normalized IS NULL
+  `);
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS idx_recipes_name_normalized_trgm
+    ON recipes USING gin (name_normalized gin_trgm_ops)
+  `);
+
+  log(`Recipe name_normalized migration: ${count} recipes normalized, trigram index created.`, "seed");
 }

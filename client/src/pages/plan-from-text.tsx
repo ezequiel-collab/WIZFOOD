@@ -18,6 +18,14 @@ interface RecipeMatch {
   score: number;
   calories: number;
   macroType: string;
+  confidence?: string;
+}
+
+interface RecipeSuggestion {
+  id: string;
+  name: string;
+  score: number;
+  confidence: string;
 }
 
 interface ParsedMeal {
@@ -26,6 +34,7 @@ interface ParsedMeal {
   originalText: string;
   matches: RecipeMatch[];
   resolved: string | null;
+  suggestion: RecipeSuggestion | null;
   prescribedGrams: number;
 }
 
@@ -270,7 +279,14 @@ export default function PlanFromTextPage() {
       setStep('resolve');
       trackEvent('plan_from_text_preview', { days: data.parsed?.days || 0, totalMeals: data.parsed?.totalMeals || 0 });
 
-      const unresolvedCount = (data.meals || []).filter((m: ParsedMeal) => !m.resolved).length;
+      const parsedMeals: ParsedMeal[] = data.meals || [];
+      const autoResolved = parsedMeals.filter(m => m.resolved).length;
+      const withSuggestion = parsedMeals.filter(m => !m.resolved && m.suggestion).length;
+      if (autoResolved > 0 || withSuggestion > 0) {
+        trackEvent('recipe_suggested', { autoResolved, withSuggestion, totalMeals: parsedMeals.length, unresolvedNoSuggestion: parsedMeals.length - autoResolved - withSuggestion });
+      }
+
+      const unresolvedCount = parsedMeals.filter((m: ParsedMeal) => !m.resolved).length;
       if (unresolvedCount > 0) {
         toast({ title: `${unresolvedCount} comida(s) sin receta`, description: 'Resolvernos manualmente.' });
       }
@@ -672,7 +688,7 @@ export default function PlanFromTextPage() {
                             {meal.resolved && <Check size={16} className="text-primary" />}
                           </div>
 
-                          {meal.matches.length > 0 && !meal.resolved && (
+                          {meal.matches.length > 0 && !meal.resolved && !meal.suggestion && (
                             <div className="space-y-1">
                               <p className="text-xs text-muted-foreground">Sugerencias:</p>
                               {meal.matches.map(match => (
@@ -680,16 +696,67 @@ export default function PlanFromTextPage() {
                                   key={match.id}
                                   type="button"
                                   className="w-full text-left px-3 py-2 rounded bg-muted/30 hover:bg-muted/60 flex items-center justify-between text-sm transition-colors"
-                                  onClick={() => resolveMeal(mealIndex, match.id)}
+                                  onClick={() => {
+                                    resolveMeal(mealIndex, match.id);
+                                    trackEvent('suggestion_accepted', { recipeId: match.id, recipeName: match.name, score: match.score, source: 'match_list' });
+                                  }}
                                   data-testid={`match-select-${match.id}`}
                                 >
                                   <span className="text-white">{match.name}</span>
                                   <div className="flex items-center gap-2">
                                     <span className="text-xs text-primary">{match.calories} kcal</span>
-                                    <Badge className="text-[9px] bg-primary/15 text-primary/80 border-none">{match.score}%</Badge>
+                                    <Badge className={`text-[9px] border-none ${match.confidence === 'high' ? 'bg-primary/15 text-primary/80' : match.confidence === 'medium' ? 'bg-yellow-500/15 text-yellow-400' : 'bg-muted text-muted-foreground'}`}>{match.score}%</Badge>
                                   </div>
                                 </button>
                               ))}
+                            </div>
+                          )}
+
+                          {!meal.resolved && meal.suggestion && (
+                            <div className="space-y-2">
+                              <div className={`px-3 py-2 rounded-lg border ${meal.suggestion.confidence === 'high' ? 'bg-primary/10 border-primary/30' : 'bg-yellow-500/10 border-yellow-500/30'}`}>
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className="text-xs text-muted-foreground">
+                                    Sugerencia{meal.suggestion.confidence === 'medium' ? ' (baja confianza)' : ''}:
+                                  </span>
+                                  <Badge className={`text-[9px] border-none ${meal.suggestion.confidence === 'high' ? 'bg-primary/15 text-primary/80' : 'bg-yellow-500/15 text-yellow-400'}`}>
+                                    ~{meal.suggestion.score}%
+                                  </Badge>
+                                </div>
+                                <p className={`text-sm font-medium ${meal.suggestion.confidence === 'high' ? 'text-primary' : 'text-yellow-400'}`} data-testid={`suggestion-name-${mealIndex}`}>
+                                  {meal.suggestion.name}
+                                </p>
+                                <div className="flex gap-2 mt-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-7 text-xs bg-primary/20 text-primary hover:bg-primary/30 border-none"
+                                    onClick={() => {
+                                      resolveMeal(mealIndex, meal.suggestion!.id);
+                                      if (!meal.matches.find(m => m.id === meal.suggestion!.id)) {
+                                        setMeals(prev => prev.map((m, i) => i === mealIndex ? { ...m, matches: [...m.matches, { id: meal.suggestion!.id, name: meal.suggestion!.name, score: meal.suggestion!.score, calories: 0, macroType: '' }] } : m));
+                                      }
+                                      trackEvent('suggestion_accepted', { recipeId: meal.suggestion!.id, recipeName: meal.suggestion!.name, score: meal.suggestion!.score, confidence: meal.suggestion!.confidence });
+                                    }}
+                                    data-testid={`button-accept-suggestion-${mealIndex}`}
+                                  >
+                                    <Check size={12} className="mr-1" /> Aceptar sugerencia
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 text-xs text-muted-foreground hover:text-white"
+                                    onClick={() => {
+                                      setMeals(prev => prev.map((m, i) => i === mealIndex ? { ...m, suggestion: null } : m));
+                                      trackEvent('suggestion_replaced', { originalSuggestion: meal.suggestion!.name, score: meal.suggestion!.score });
+                                    }}
+                                    data-testid={`button-replace-suggestion-${mealIndex}`}
+                                  >
+                                    <Search size={12} className="mr-1" /> Buscar otra
+                                  </Button>
+                                </div>
+                              </div>
                             </div>
                           )}
 
@@ -711,7 +778,7 @@ export default function PlanFromTextPage() {
                             </div>
                           )}
 
-                          {(!meal.resolved || meal.matches.length === 0) && (
+                          {!meal.resolved && !meal.suggestion && (
                             <div className="space-y-1">
                               <div className="flex gap-2">
                                 <input
