@@ -365,12 +365,6 @@ async function migrateIngredientCatalog() {
 }
 
 async function migrateRecipeNameNormalized() {
-  try {
-    await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
-  } catch (e: any) {
-    log(`pg_trgm extension could not be created (may already exist): ${e.message}`, "seed");
-  }
-
   await db.execute(sql`ALTER TABLE recipes ADD COLUMN IF NOT EXISTS name_normalized text`);
 
   const needsNorm = await db.execute(sql`SELECT COUNT(*) as cnt FROM recipes WHERE name_normalized IS NULL AND name IS NOT NULL`);
@@ -391,13 +385,43 @@ async function migrateRecipeNameNormalized() {
     log(`Recipe name_normalized migration: ${count} recipes normalized.`, "seed");
   }
 
+  let hasTrgm = false;
   try {
-    await db.execute(sql`
-      CREATE INDEX IF NOT EXISTS idx_recipes_name_normalized_trgm
-      ON recipes USING gin (name_normalized gin_trgm_ops)
-    `);
+    await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
+    hasTrgm = true;
   } catch (e: any) {
-    log(`Trigram index creation note: ${e.message}`, "seed");
+    try {
+      const extCheck = await db.execute(sql`SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'`);
+      hasTrgm = (extCheck.rows?.length || 0) > 0;
+    } catch { hasTrgm = false; }
+    if (!hasTrgm) {
+      log(`pg_trgm extension not available — will use btree fallback index.`, "seed");
+    }
+  }
+
+  if (hasTrgm) {
+    try {
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS idx_recipes_name_normalized_trgm
+        ON recipes USING gin (name_normalized gin_trgm_ops)
+      `);
+    } catch (e: any) {
+      log(`GIN trigram index failed (${e.message}), falling back to btree.`, "seed");
+      hasTrgm = false;
+    }
+  }
+
+  if (!hasTrgm) {
+    try {
+      await db.execute(sql`DROP INDEX IF EXISTS idx_recipes_name_normalized_trgm`);
+      await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS idx_recipes_name_normalized_btree
+        ON recipes USING btree (name_normalized)
+      `);
+      log(`Btree fallback index on name_normalized created.`, "seed");
+    } catch (e: any) {
+      log(`Btree fallback index note: ${e.message}`, "seed");
+    }
   }
 }
 

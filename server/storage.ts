@@ -371,27 +371,52 @@ export async function findRecipesBySimilarity(
 
   const lim = opts.limit || 3;
 
-  const result = await db.execute(sql`
-    SELECT r.id, r.name, r.calories, r.macro_type AS "macroType", r.meal_slot AS "mealSlot",
-           similarity(r.name_normalized, ${normalized}) AS score
-    FROM recipes r
-    WHERE r.name_normalized IS NOT NULL
-      AND similarity(r.name_normalized, ${normalized}) >= 0.15
-      ${countryFilter}
-      ${scopeFilter}
-      ${mealSlotFilter}
-    ORDER BY score DESC
-    LIMIT ${lim}
-  `);
+  try {
+    const result = await db.execute(sql`
+      SELECT r.id, r.name, r.calories, r.macro_type AS "macroType", r.meal_slot AS "mealSlot",
+             similarity(r.name_normalized, ${normalized}) AS score
+      FROM recipes r
+      WHERE r.name_normalized IS NOT NULL
+        AND similarity(r.name_normalized, ${normalized}) >= 0.15
+        ${countryFilter}
+        ${scopeFilter}
+        ${mealSlotFilter}
+      ORDER BY score DESC
+      LIMIT ${lim}
+    `);
 
-  return (result.rows as any[]).map(row => ({
-    id: row.id,
-    name: row.name,
-    score: parseFloat(Number(row.score).toFixed(2)),
-    calories: row.calories,
-    macroType: row.macroType,
-    mealSlot: row.mealSlot,
-  }));
+    return (result.rows as any[]).map(row => ({
+      id: row.id,
+      name: row.name,
+      score: parseFloat(Number(row.score).toFixed(2)),
+      calories: row.calories,
+      macroType: row.macroType,
+      mealSlot: row.mealSlot,
+    }));
+  } catch {
+    const ilike = `%${normalized}%`;
+    const fallback = await db.execute(sql`
+      SELECT r.id, r.name, r.calories, r.macro_type AS "macroType", r.meal_slot AS "mealSlot",
+             1.0 AS score
+      FROM recipes r
+      WHERE r.name_normalized IS NOT NULL
+        AND r.name_normalized ILIKE ${ilike}
+        ${countryFilter}
+        ${scopeFilter}
+        ${mealSlotFilter}
+      ORDER BY r.name
+      LIMIT ${lim}
+    `);
+
+    return (fallback.rows as any[]).map(row => ({
+      id: row.id,
+      name: row.name,
+      score: 0.7,
+      calories: row.calories,
+      macroType: row.macroType,
+      mealSlot: row.mealSlot,
+    }));
+  }
 }
 
 export async function deleteRecipe(id: string) {
