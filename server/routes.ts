@@ -3483,7 +3483,7 @@ export async function registerRoutes(
         mealsPerDay, meals: meals || [], tags,
         isGlobal: false,
       });
-      trackServerEvent("template_created", req.userId!, { templateId: template.id, role: req.userRole });
+      log(`[TEMPLATE] created id=${template.id} by=${req.userId} role=${req.userRole}`, "b2b");
       res.status(201).json(template);
     } catch (err: any) {
       log(`Create template error: ${err.message}`, "b2b");
@@ -3538,7 +3538,7 @@ export async function registerRoutes(
       if (t.coachId === req.userId) return res.status(400).json({ message: "Ya eres el dueño de esta plantilla" });
       const forked = await store.forkTemplate(t.id, req.userId!);
       if (!forked) return res.status(500).json({ message: "Error al crear fork" });
-      trackServerEvent("template_forked", req.userId!, { templateId: t.id, forkedId: forked.id });
+      log(`[TEMPLATE] forked original=${t.id} fork=${forked.id} by=${req.userId}`, "b2b");
       res.status(201).json(forked);
     } catch (err: any) {
       log(`Fork template error: ${err.message}`, "b2b");
@@ -3572,7 +3572,7 @@ export async function registerRoutes(
         const a = await store.assignTemplateToNutritionist(t.id, nId, req.userId!);
         results.push(a);
       }
-      trackServerEvent("template_assigned_to_nutritionist", req.userId!, { templateId: t.id, count: nutritionistIds.length });
+      log(`[TEMPLATE] assigned id=${t.id} to ${nutritionistIds.length} nutritionists by=${req.userId}`, "admin");
       res.json({ ok: true, assignments: results });
     } catch (err: any) {
       log(`Assign template error: ${err.message}`, "b2b");
@@ -3640,7 +3640,7 @@ export async function registerRoutes(
         meals: template.meals as any[],
       });
 
-      trackServerEvent("template_applied_to_client", req.userId!, { templateId: template.id, clientId, planId: plan.id });
+      log(`[TEMPLATE] applied id=${template.id} to client=${clientId} plan=${plan.id} by=${req.userId}`, "b2b");
       log(`Template "${template.name}" applied to client ${clientId} → plan ${plan.id} (${planName})`, "b2b");
       res.status(201).json(plan);
     } catch (err: any) {
@@ -3657,16 +3657,8 @@ export async function registerRoutes(
         return res.status(403).json({ message: "No puedes editar esta plantilla. Usá 'Personalizar' para crear tu copia." });
       }
       if (req.userRole === "ADMIN") {
-        const updates: any = { updatedAt: new Date() };
-        if (req.body.name !== undefined) updates.name = req.body.name;
-        if (req.body.description !== undefined) updates.description = req.body.description;
-        if (req.body.macroType !== undefined) updates.macroType = req.body.macroType;
-        if (req.body.mealsPerDay !== undefined) updates.mealsPerDay = req.body.mealsPerDay;
-        if (req.body.meals !== undefined) updates.meals = req.body.meals;
-        if (req.body.tags !== undefined) updates.tags = req.body.tags;
-        const [t] = await db.update(planTemplates).set(updates)
-          .where(eq(planTemplates.id, existing.id)).returning();
-        return res.json(t || existing);
+        const updated = await store.updateTemplate(existing.id, existing.coachId, req.body);
+        return res.json(updated || existing);
       }
       const updated = await store.updateTemplate(req.params.id as string, req.userId!, req.body);
       if (!updated) return res.status(404).json({ message: "Plantilla no encontrada" });

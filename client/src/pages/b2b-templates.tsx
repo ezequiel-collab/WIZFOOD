@@ -51,7 +51,9 @@ export default function B2BTemplates() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
+  const isAdmin = user?.role === 'ADMIN';
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [assignedTemplates, setAssignedTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
@@ -74,7 +76,17 @@ export default function B2BTemplates() {
   const fetchTemplates = async () => {
     try {
       const res = await apiRequest('GET', '/api/b2b/templates');
-      setTemplates(await res.json());
+      const data = await res.json();
+      if (isAdmin) {
+        setTemplates(Array.isArray(data) ? data : []);
+        setAssignedTemplates([]);
+      } else if (data && !Array.isArray(data) && data.own) {
+        setTemplates(data.own || []);
+        setAssignedTemplates(data.assigned || []);
+      } else {
+        setTemplates(Array.isArray(data) ? data : []);
+        setAssignedTemplates([]);
+      }
     } catch {} finally { setLoading(false); }
   };
 
@@ -87,7 +99,7 @@ export default function B2BTemplates() {
     } catch {}
   }, [recipesLoaded]);
 
-  useEffect(() => { if (user?.role === 'B2B') fetchTemplates(); }, [user]);
+  useEffect(() => { if (user?.role === 'B2B' || user?.role === 'ADMIN') fetchTemplates(); }, [user]);
 
   const handleCreate = async () => {
     if (!form.name.trim()) {
@@ -116,9 +128,6 @@ export default function B2BTemplates() {
   };
 
   const openEditor = async (t: Template) => {
-    if (t.isGlobal && t.coachId !== user?.id) {
-      toast({ title: 'Plantilla global', description: 'Al editar se creará una copia en tu espacio.' });
-    }
     await loadRecipes();
     setEditingTemplate(t);
     setEditMeals([...(t.meals || [])]);
@@ -226,8 +235,14 @@ export default function B2BTemplates() {
     if (clients.length === 0) {
       setLoadingClients(true);
       try {
-        const res = await apiRequest('GET', '/api/b2b/clients');
-        setClients(await res.json());
+        if (isAdmin) {
+          const res = await apiRequest('GET', '/api/admin/users');
+          const allUsers = await res.json();
+          setClients(allUsers.filter((u: any) => u.role === 'B2C'));
+        } else {
+          const res = await apiRequest('GET', '/api/b2b/clients');
+          setClients(await res.json());
+        }
       } catch {} finally { setLoadingClients(false); }
     }
   };
@@ -255,7 +270,102 @@ export default function B2BTemplates() {
     } finally { setApplying(false); }
   };
 
-  if (user?.role !== 'B2B') return <div className="p-6 text-center">No tienes acceso.</div>;
+  if (user?.role !== 'B2B' && user?.role !== 'ADMIN') return <div className="p-6 text-center">No tienes acceso.</div>;
+
+  const renderTemplateCard = (t: Template, isAssigned: boolean) => {
+    const isOwner = t.coachId === user?.id;
+    return (
+      <Card key={t.id} className="bg-card border border-border" data-testid={`card-template-${t.id}`}>
+        <CardContent className="p-4">
+          <div className="flex items-start justify-between mb-2">
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold truncate">{t.name}</span>
+                {isAssigned && (
+                  <Badge className="text-[9px] bg-blue-500/15 text-blue-400 border-none shrink-0">
+                    Asignada
+                  </Badge>
+                )}
+              </div>
+              {t.description && <div className="text-xs text-muted-foreground mt-0.5 truncate">{t.description}</div>}
+            </div>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold shrink-0 ml-2">
+              {getMacroTypeLabel(t.macroType || 'BALANCED')}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 mt-2 text-[10px] text-muted-foreground">
+            <Utensils className="w-3 h-3" />
+            <span>{(t.meals as any[])?.length || 0} comidas</span>
+            {(() => {
+              const days = new Set((t.meals as any[])?.map(m => m.day) || []);
+              return <span>· {days.size} días</span>;
+            })()}
+            {t.tags && (t.tags as string[]).length > 0 && (
+              <>
+                <Tag className="w-3 h-3 ml-2" />
+                <span className="truncate">{(t.tags as string[]).join(', ')}</span>
+              </>
+            )}
+          </div>
+
+          <div className="flex gap-1.5 mt-3">
+            {(isOwner || isAdmin) && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1 border-border text-foreground hover:bg-muted/30 rounded-xl text-xs"
+                onClick={() => openEditor(t)}
+                data-testid={`button-edit-template-${t.id}`}
+              >
+                <Edit3 className="w-3 h-3 mr-1" /> Editar
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-1 border-secondary/30 text-secondary hover:bg-secondary/10 rounded-xl text-xs"
+              onClick={() => openApplyDialog(t)}
+              data-testid={`button-apply-template-${t.id}`}
+            >
+              <Users className="w-3 h-3 mr-1" /> Aplicar
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-muted-foreground hover:text-foreground rounded-xl"
+              onClick={() => handleDuplicate(t)}
+              data-testid={`button-dup-template-${t.id}`}
+            >
+              <Copy className="w-3 h-3" />
+            </Button>
+            {(isOwner || isAdmin) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-muted-foreground hover:text-yellow-400 rounded-xl"
+                onClick={() => handleArchive(t.id)}
+                data-testid={`button-archive-template-${t.id}`}
+              >
+                <Archive className="w-3 h-3" />
+              </Button>
+            )}
+            {(isOwner || isAdmin) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-red-400 hover:bg-red-500/10 rounded-xl"
+                onClick={() => handleDelete(t.id)}
+                data-testid={`button-delete-template-${t.id}`}
+              >
+                <Trash2 className="w-3 h-3" />
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
 
   if (loading) {
     return (
@@ -473,112 +583,33 @@ export default function B2BTemplates() {
       <div className="flex justify-between items-end">
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-templates-title">Plantillas de Plan</h2>
-          <p className="text-sm text-muted-foreground">Planes reutilizables para tus pacientes</p>
+          <p className="text-sm text-muted-foreground">{isAdmin ? 'Todas las plantillas del sistema' : 'Planes reutilizables para tus pacientes'}</p>
         </div>
         <Button size="sm" className="rounded-full bg-primary text-primary-foreground" onClick={() => setCreateOpen(true)} data-testid="button-new-template">
           <Plus size={16} className="mr-1" /> Nueva
         </Button>
       </div>
 
-      {templates.length === 0 ? (
+      {templates.length === 0 && assignedTemplates.length === 0 ? (
         <Card className="bg-card border border-border">
           <CardContent className="p-8 text-center space-y-3">
             <FileText className="w-10 h-10 text-muted-foreground/30 mx-auto" />
-            <p className="text-muted-foreground text-sm">No tienes plantillas aún.</p>
+            <p className="text-muted-foreground text-sm">No hay plantillas aún.</p>
             <p className="text-muted-foreground text-xs">Crea una plantilla y agregá las comidas día por día.</p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
-          {templates.map(t => (
-            <Card key={t.id} className="bg-card border border-border" data-testid={`card-template-${t.id}`}>
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold truncate">{t.name}</span>
-                      {t.isGlobal && (
-                        <Badge className="text-[9px] bg-blue-500/15 text-blue-400 border-none shrink-0">
-                          <Globe size={10} className="mr-0.5" /> Global
-                        </Badge>
-                      )}
-                    </div>
-                    {t.description && <div className="text-xs text-muted-foreground mt-0.5 truncate">{t.description}</div>}
-                  </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold shrink-0 ml-2">
-                    {getMacroTypeLabel(t.macroType || 'BALANCED')}
-                  </span>
-                </div>
+          {templates.map(t => renderTemplateCard(t, false))}
 
-                <div className="flex items-center gap-2 mt-2 text-[10px] text-muted-foreground">
-                  <Utensils className="w-3 h-3" />
-                  <span>{(t.meals as any[])?.length || 0} comidas</span>
-                  {(() => {
-                    const days = new Set((t.meals as any[])?.map(m => m.day) || []);
-                    return <span>· {days.size} días</span>;
-                  })()}
-                  {t.tags && (t.tags as string[]).length > 0 && (
-                    <>
-                      <Tag className="w-3 h-3 ml-2" />
-                      <span className="truncate">{(t.tags as string[]).join(', ')}</span>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex gap-1.5 mt-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1 border-border text-foreground hover:bg-muted/30 rounded-xl text-xs"
-                    onClick={() => openEditor(t)}
-                    data-testid={`button-edit-template-${t.id}`}
-                  >
-                    <Edit3 className="w-3 h-3 mr-1" /> Editar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1 border-secondary/30 text-secondary hover:bg-secondary/10 rounded-xl text-xs"
-                    onClick={() => openApplyDialog(t)}
-                    data-testid={`button-apply-template-${t.id}`}
-                  >
-                    <Users className="w-3 h-3 mr-1" /> Aplicar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-foreground rounded-xl"
-                    onClick={() => handleDuplicate(t)}
-                    data-testid={`button-dup-template-${t.id}`}
-                  >
-                    <Copy className="w-3 h-3" />
-                  </Button>
-                  {!t.isGlobal && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-muted-foreground hover:text-yellow-400 rounded-xl"
-                      onClick={() => handleArchive(t.id)}
-                      data-testid={`button-archive-template-${t.id}`}
-                    >
-                      <Archive className="w-3 h-3" />
-                    </Button>
-                  )}
-                  {!t.isGlobal && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-red-400 hover:bg-red-500/10 rounded-xl"
-                      onClick={() => handleDelete(t.id)}
-                      data-testid={`button-delete-template-${t.id}`}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+          {assignedTemplates.length > 0 && (
+            <>
+              <div className="pt-4 pb-1">
+                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Asignadas por Admin</h3>
+              </div>
+              {assignedTemplates.map(t => renderTemplateCard(t, true))}
+            </>
+          )}
         </div>
       )}
 
