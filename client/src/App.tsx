@@ -25,6 +25,7 @@ import RecipeImport from "@/pages/recipe-import";
 import IngredientsPage from "@/pages/ingredients";
 import ClientsPage from "@/pages/clients";
 import ClientDetail from "@/pages/client-detail";
+import PlanFromTextPage from "@/pages/plan-from-text";
 import CoachPlanDetail from "@/pages/coach-plan-detail";
 import PlanDetail from "@/pages/plan-detail";
 import CheckInsPage from "@/pages/check-ins";
@@ -196,6 +197,9 @@ function Router() {
         </Route>
         <Route path="/clients/:id">
           <ProtectedRoute component={ClientDetail} />
+        </Route>
+        <Route path="/clients/:clientId/plan-from-text">
+          <ProtectedRoute component={PlanFromTextPage} />
         </Route>
         <Route path="/templates">
           <ProtectedRoute component={B2BTemplates} />

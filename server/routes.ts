@@ -3154,6 +3154,94 @@ export async function registerRoutes(
   });
 
   // ════════════════════════════════════════════
+  // B2B PLAN FROM TEXT
+  // ════════════════════════════════════════════
+  app.post("/api/b2b/clients/:clientId/plans/from-text", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const clientId = req.params.clientId as string;
+      const { client } = await ensureClientAccess(clientId, req.userId!, false);
+      if (!client) return res.status(404).json({ message: "Cliente no encontrado" });
+
+      const { text, country, resolvedMeals, action } = req.body;
+      if (!text && !resolvedMeals) return res.status(400).json({ message: "Texto del plan es requerido" });
+
+      const clientProfile = await store.getProfileByUserId(clientId);
+      const planCountry = country || clientProfile?.country || null;
+      if (!planCountry) return res.status(400).json({ message: "País del cliente es requerido", errorCode: "COUNTRY_REQUIRED" });
+
+      const recipesPool = await store.getRecipesForNutritionist(req.userId!);
+      const recipesByCountry = recipesPool.filter(r => {
+        if (!r.country || r.country === "GLOBAL") return true;
+        return r.country === planCountry;
+      });
+
+      if (resolvedMeals && Array.isArray(resolvedMeals)) {
+        const meals: any[] = [];
+        for (const rm of resolvedMeals) {
+          if (!rm.recipeId) continue;
+          const recipe = recipesByCountry.find(r => r.id === rm.recipeId) || recipesPool.find(r => r.id === rm.recipeId);
+          if (!recipe) continue;
+          const servBase = recipe.servingGrams || 100;
+          const prescribedGrams = rm.prescribedGrams || servBase;
+          meals.push({
+            day: rm.day,
+            type: rm.type,
+            recipeId: rm.recipeId,
+            prescribedGrams,
+            status: "PENDING",
+          });
+        }
+
+        if (meals.length === 0) return res.status(400).json({ message: "No hay comidas resueltas en el plan" });
+
+        const now = new Date();
+        const ts = now.toISOString().slice(0, 16).replace("T", " ");
+        const planName = `Plan ${client.name} ${ts}`;
+
+        const plan = await store.createPlan({
+          userId: clientId,
+          name: planName,
+          meals,
+        });
+
+        if (action === "publish") {
+          await store.publishPlan(plan.id);
+        }
+
+        log(`B2B plan from text created for client ${clientId} (${meals.length} meals)`, "plans");
+        return res.status(201).json({ plan, mealsCount: meals.length });
+      }
+
+      const parsed = parseTextPlan(text);
+      if (parsed.days.length === 0) return res.status(400).json({ message: "No se detectaron días en el texto. Usa formato 'Día 1', 'Day 1', etc." });
+
+      const matchResults: any[] = [];
+      for (const day of parsed.days) {
+        for (const meal of day.meals) {
+          const matches = findRecipeMatches(meal.recipeName, recipesByCountry);
+          matchResults.push({
+            day: day.dayNumber,
+            type: meal.type,
+            originalText: meal.recipeName,
+            matches: matches.map(m => ({ id: m.recipe.id, name: m.recipe.name, score: m.score, calories: m.recipe.calories, macroType: m.recipe.macroType })),
+            resolved: matches.length > 0 ? matches[0].recipe.id : null,
+            prescribedGrams: 0,
+          });
+        }
+      }
+
+      res.json({
+        parsed: { days: parsed.days.length, totalMeals: matchResults.length },
+        meals: matchResults,
+        warnings: parsed.warnings,
+      });
+    } catch (err: any) {
+      log(`B2B plan from text error: ${err.message}`, "plans");
+      res.status(500).json({ message: "Error al procesar plan desde texto" });
+    }
+  });
+
+  // ════════════════════════════════════════════
   // B2B NOTIFICATIONS
   // ════════════════════════════════════════════
   app.get("/api/b2b/notifications", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
@@ -4795,4 +4883,143 @@ async function checkAndGrantAchievements(userId: string): Promise<any[]> {
   }
 
   return granted;
+}
+
+// ════════════════════════════════════════════
+// TEXT PLAN PARSER
+// ════════════════════════════════════════════
+interface ParsedMeal { type: string; recipeName: string; }
+interface ParsedDay { dayNumber: number; meals: ParsedMeal[]; }
+
+function parseTextPlan(text: string): { days: ParsedDay[]; warnings: string[] } {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const days: ParsedDay[] = [];
+  const warnings: string[] = [];
+  let currentDay: ParsedDay | null = null;
+  let currentMealType: string | null = null;
+
+  const dayPattern = /^(?:d[ií]a|day|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s*(\d+)?/i;
+  const weekdayMap: Record<string, number> = {
+    lunes: 1, martes: 2, miercoles: 3, miércoles: 3, jueves: 4,
+    viernes: 5, sabado: 6, sábado: 6, domingo: 7,
+  };
+
+  const mealTypeMap: Record<string, string> = {
+    desayuno: "Desayuno", breakfast: "Desayuno",
+    almuerzo: "Almuerzo", lunch: "Almuerzo", comida: "Almuerzo",
+    merienda: "Merienda", snack: "Merienda",
+    colacion: "Merienda", colación: "Merienda",
+    cena: "Cena", dinner: "Cena",
+    "snack am": "Merienda", "snack pm": "Merienda",
+    "media mañana": "Merienda", "media manana": "Merienda",
+    "media tarde": "Merienda",
+  };
+
+  const mealPattern = /^[-–—•*]?\s*(?:comida\s+\d+\s*[:.-]?\s*)?(\w[\w\s]*?)\s*[:.-]\s*(.+)$/i;
+  const mealLabelOnly = /^[-–—•*]?\s*(desayuno|almuerzo|comida|merienda|snack|colaci[oó]n|cena|breakfast|lunch|dinner|snack\s*am|snack\s*pm|media\s*ma[nñ]ana|media\s*tarde)\s*[:.-]?\s*$/i;
+  const mealWithColon = /^[-–—•*]?\s*(desayuno|almuerzo|comida|merienda|snack|colaci[oó]n|cena|breakfast|lunch|dinner|snack\s*am|snack\s*pm|media\s*ma[nñ]ana|media\s*tarde)\s*[:.-]\s*(.+)$/i;
+
+  for (const line of lines) {
+    const dayMatch = line.match(dayPattern);
+    if (dayMatch) {
+      const word = line.split(/\s+/)[0].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      let dayNum = dayMatch[1] ? parseInt(dayMatch[1]) : weekdayMap[word] || null;
+      if (!dayNum) dayNum = days.length + 1;
+      currentDay = { dayNumber: dayNum, meals: [] };
+      days.push(currentDay);
+      currentMealType = null;
+
+      const restOfLine = line.replace(dayPattern, '').replace(/^[\s:.-]+/, '').trim();
+      if (restOfLine) {
+        const mealMatch = restOfLine.match(mealWithColon);
+        if (mealMatch) {
+          const mType = mealTypeMap[mealMatch[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")] || mealMatch[1];
+          currentMealType = mType;
+          if (mealMatch[2]?.trim()) {
+            currentDay.meals.push({ type: mType, recipeName: mealMatch[2].trim() });
+          }
+        }
+      }
+      continue;
+    }
+
+    const mealLabelOnlyMatch = line.match(mealLabelOnly);
+    if (mealLabelOnlyMatch) {
+      const key = mealLabelOnlyMatch[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      currentMealType = mealTypeMap[key] || mealLabelOnlyMatch[1];
+      continue;
+    }
+
+    const mealInlineMatch = line.match(mealWithColon);
+    if (mealInlineMatch && currentDay) {
+      const key = mealInlineMatch[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const mType = mealTypeMap[key] || mealInlineMatch[1];
+      currentMealType = mType;
+      const recipeName = mealInlineMatch[2].trim();
+      if (recipeName) {
+        currentDay.meals.push({ type: mType, recipeName });
+      }
+      continue;
+    }
+
+    if (currentDay && currentMealType) {
+      const cleaned = line.replace(/^[-–—•*]\s*/, '').trim();
+      if (cleaned && cleaned.length > 2) {
+        currentDay.meals.push({ type: currentMealType, recipeName: cleaned });
+      }
+      continue;
+    }
+
+    if (currentDay && !currentMealType) {
+      const cleaned = line.replace(/^[-–—•*]\s*/, '').trim();
+      if (cleaned && cleaned.length > 2) {
+        const parts = cleaned.match(mealPattern);
+        if (parts) {
+          const key = parts[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          const mType = mealTypeMap[key] || parts[1];
+          currentDay.meals.push({ type: mType, recipeName: parts[2].trim() });
+        } else {
+          warnings.push(`Línea sin tipo de comida detectado: "${cleaned}"`);
+        }
+      }
+    }
+  }
+
+  if (days.length === 0 && lines.length > 0) {
+    warnings.push("No se detectaron días. Asegurate de usar 'Día 1', 'Día 2', etc.");
+  }
+
+  return { days, warnings };
+}
+
+function findRecipeMatches(query: string, recipes: any[]): Array<{ recipe: any; score: number }> {
+  const q = query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const qWords = q.split(/\s+/).filter(w => w.length > 2);
+
+  const scored: Array<{ recipe: any; score: number }> = [];
+
+  for (const r of recipes) {
+    const name = r.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+    if (name === q) {
+      scored.push({ recipe: r, score: 100 });
+      continue;
+    }
+
+    if (name.includes(q) || q.includes(name)) {
+      scored.push({ recipe: r, score: 80 });
+      continue;
+    }
+
+    let wordMatches = 0;
+    for (const word of qWords) {
+      if (name.includes(word)) wordMatches++;
+    }
+    if (qWords.length > 0 && wordMatches > 0) {
+      const score = Math.round((wordMatches / qWords.length) * 60);
+      if (score >= 20) scored.push({ recipe: r, score });
+    }
+  }
+
+  return scored.sort((a, b) => b.score - a.score).slice(0, 5);
 }

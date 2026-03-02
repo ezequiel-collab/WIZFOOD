@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils, Mic } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
@@ -1029,6 +1029,15 @@ export default function ClientDetail() {
           ) : (
             <><Wand2 className="mr-2 h-5 w-5" /> Generar Plan para Cliente</>
           )}
+        </Button>
+
+        <Button
+          variant="outline"
+          className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
+          onClick={() => setLocation(`/clients/${id}/plan-from-text`)}
+          data-testid="button-plan-from-text"
+        >
+          <Mic className="w-4 h-4 mr-2" /> Crear Plan desde Texto / Voz
         </Button>
 
         <Button
