@@ -19,6 +19,7 @@ export async function seedDatabase() {
     await migrateIngredientCatalog();
     await migrateRecipeNameNormalized();
     await migratePlanTemplateColumns();
+    await migrateTemplateAssignments();
     return;
   }
 
@@ -435,4 +436,23 @@ async function migrateRecipeNameNormalized() {
 async function migratePlanTemplateColumns() {
   await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS is_global boolean NOT NULL DEFAULT false`);
   await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS archived boolean NOT NULL DEFAULT false`);
+  await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS source_template_id varchar`);
+  await db.execute(sql`ALTER TABLE plan_templates ADD COLUMN IF NOT EXISTS owner_nutritionist_id varchar`);
+}
+
+async function migrateTemplateAssignments() {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS template_assignments (
+      id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+      template_id varchar NOT NULL,
+      nutritionist_id varchar NOT NULL,
+      assigned_by_admin_id varchar NOT NULL,
+      created_at timestamp DEFAULT now()
+    )
+  `);
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_template_assignments_unique
+    ON template_assignments (template_id, nutritionist_id)
+  `);
+  log("Template assignments migration applied.", "seed");
 }

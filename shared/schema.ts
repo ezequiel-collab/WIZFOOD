@@ -1213,12 +1213,23 @@ export const planTemplates = pgTable("plan_templates", {
   tags: jsonb("tags").$type<string[]>().default([]),
   isGlobal: boolean("is_global").notNull().default(false),
   archived: boolean("archived").notNull().default(false),
+  sourceTemplateId: varchar("source_template_id"),
+  ownerNutritionistId: varchar("owner_nutritionist_id"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 export const insertPlanTemplateSchema = createInsertSchema(planTemplates).omit({ id: true, createdAt: true, updatedAt: true });
 export type InsertPlanTemplate = z.infer<typeof insertPlanTemplateSchema>;
 export type PlanTemplate = typeof planTemplates.$inferSelect;
+
+export const templateAssignments = pgTable("template_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  templateId: varchar("template_id").notNull(),
+  nutritionistId: varchar("nutritionist_id").notNull(),
+  assignedByAdminId: varchar("assigned_by_admin_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export type TemplateAssignment = typeof templateAssignments.$inferSelect;
 
 // ─── COACH NOTES (workflow actions on clients) ───
 export const coachNotes = pgTable("coach_notes", {

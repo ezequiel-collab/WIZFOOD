@@ -3442,8 +3442,19 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   app.get("/api/b2b/templates", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
-      const templates = await store.getTemplatesByCoach(req.userId!);
-      res.json(templates);
+      if (req.userRole === "ADMIN") {
+        const templates = await store.getAllTemplatesForAdmin();
+        const withAssignments = await Promise.all(templates.map(async (t) => {
+          const assignments = await store.getTemplateAssignments(t.id);
+          return { ...t, assignments };
+        }));
+        return res.json(withAssignments);
+      }
+      const own = await store.getTemplatesByCoach(req.userId!);
+      const assigned = await store.getAssignedTemplatesForNutritionist(req.userId!);
+      const ownIds = new Set(own.map(t => t.id));
+      const filteredAssigned = assigned.filter(a => !ownIds.has(a.id));
+      res.json({ own, assigned: filteredAssigned });
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener plantillas" });
     }
@@ -3453,8 +3464,11 @@ export async function registerRoutes(
     try {
       const t = await store.getTemplateById(req.params.id as string);
       if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (t.coachId !== req.userId && !t.isGlobal && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
-      res.json(t);
+      if (req.userRole === "ADMIN") return res.json(t);
+      if (t.coachId === req.userId) return res.json(t);
+      const assigned = await store.getAssignedTemplatesForNutritionist(req.userId!);
+      if (assigned.some(a => a.id === t.id)) return res.json(t);
+      return res.status(403).json({ message: "Sin acceso" });
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener plantilla" });
     }
@@ -3464,12 +3478,12 @@ export async function registerRoutes(
     try {
       const { name, description, macroType, mealsPerDay, meals, tags } = req.body;
       if (!name) return res.status(400).json({ message: "Nombre es requerido" });
-      const isAdmin = req.userRole === "ADMIN";
       const template = await store.createTemplate({
         coachId: req.userId!, name, description, macroType,
         mealsPerDay, meals: meals || [], tags,
-        isGlobal: isAdmin ? true : false,
+        isGlobal: false,
       });
+      trackServerEvent("template_created", req.userId!, { templateId: template.id, role: req.userRole });
       res.status(201).json(template);
     } catch (err: any) {
       log(`Create template error: ${err.message}`, "b2b");
@@ -3504,13 +3518,31 @@ export async function registerRoutes(
     try {
       const t = await store.getTemplateById(req.params.id as string);
       if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (t.coachId !== req.userId && !t.isGlobal && req.userRole !== "ADMIN") return res.status(403).json({ message: "Sin acceso" });
+      if (t.coachId !== req.userId && req.userRole !== "ADMIN") {
+        const assigned = await store.getAssignedTemplatesForNutritionist(req.userId!);
+        if (!assigned.some(a => a.id === t.id)) return res.status(403).json({ message: "Sin acceso" });
+      }
       const dup = await store.duplicateTemplate(t.id, req.userId!, req.body.name);
       if (!dup) return res.status(500).json({ message: "Error al duplicar" });
       res.status(201).json(dup);
     } catch (err: any) {
       log(`Duplicate template error: ${err.message}`, "b2b");
       res.status(500).json({ message: "Error al duplicar plantilla" });
+    }
+  });
+
+  app.post("/api/b2b/templates/:id/fork", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      if (t.coachId === req.userId) return res.status(400).json({ message: "Ya eres el dueño de esta plantilla" });
+      const forked = await store.forkTemplate(t.id, req.userId!);
+      if (!forked) return res.status(500).json({ message: "Error al crear fork" });
+      trackServerEvent("template_forked", req.userId!, { templateId: t.id, forkedId: forked.id });
+      res.status(201).json(forked);
+    } catch (err: any) {
+      log(`Fork template error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al personalizar plantilla" });
     }
   });
 
@@ -3527,13 +3559,60 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/b2b/templates/:id/assign", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { nutritionistIds } = req.body;
+      if (!Array.isArray(nutritionistIds) || nutritionistIds.length === 0) {
+        return res.status(400).json({ message: "Selecciona al menos un nutricionista" });
+      }
+      const t = await store.getTemplateById(req.params.id as string);
+      if (!t) return res.status(404).json({ message: "Plantilla no encontrada" });
+      const results = [];
+      for (const nId of nutritionistIds) {
+        const a = await store.assignTemplateToNutritionist(t.id, nId, req.userId!);
+        results.push(a);
+      }
+      trackServerEvent("template_assigned_to_nutritionist", req.userId!, { templateId: t.id, count: nutritionistIds.length });
+      res.json({ ok: true, assignments: results });
+    } catch (err: any) {
+      log(`Assign template error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al asignar plantilla" });
+    }
+  });
+
+  app.delete("/api/b2b/templates/:id/assign/:nutritionistId", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      await store.unassignTemplateFromNutritionist(req.params.id as string, req.params.nutritionistId as string);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al desasignar" });
+    }
+  });
+
+  app.get("/api/b2b/templates/:id/assignments", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const assignments = await store.getTemplateAssignments(req.params.id as string);
+      res.json(assignments);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener asignaciones" });
+    }
+  });
+
   app.post("/api/b2b/templates/:id/apply/:clientId", authMiddleware, requireRole("B2B", "ADMIN"), async (req: AuthRequest, res) => {
     try {
       const template = await store.getTemplateById(req.params.id as string);
       if (!template) return res.status(404).json({ message: "Plantilla no encontrada" });
-      if (template.coachId !== req.userId && !template.isGlobal && req.userRole !== "ADMIN") {
-        return res.status(403).json({ message: "Sin acceso a esta plantilla" });
+
+      if (req.userRole === "B2B") {
+        const isOwner = template.coachId === req.userId;
+        if (!isOwner) {
+          const assigned = await store.getAssignedTemplatesForNutritionist(req.userId!);
+          if (!assigned.some(a => a.id === template.id)) {
+            return res.status(403).json({ message: "Sin acceso a esta plantilla" });
+          }
+        }
       }
+
       const clientId = req.params.clientId as string;
       let client: any = null;
       if (req.userRole === "ADMIN") {
@@ -3561,6 +3640,7 @@ export async function registerRoutes(
         meals: template.meals as any[],
       });
 
+      trackServerEvent("template_applied_to_client", req.userId!, { templateId: template.id, clientId, planId: plan.id });
       log(`Template "${template.name}" applied to client ${clientId} → plan ${plan.id} (${planName})`, "b2b");
       res.status(201).json(plan);
     } catch (err: any) {
@@ -3573,14 +3653,21 @@ export async function registerRoutes(
     try {
       const existing = await store.getTemplateById(req.params.id as string);
       if (!existing) return res.status(404).json({ message: "Plantilla no encontrada" });
-
-      if (existing.isGlobal && existing.coachId !== req.userId) {
-        const dup = await store.duplicateTemplate(existing.id, req.userId!, req.body.name || existing.name);
-        if (!dup) return res.status(500).json({ message: "Error al clonar plantilla global" });
-        const updated = await store.updateTemplate(dup.id, req.userId!, req.body);
-        return res.json(updated || dup);
+      if (existing.coachId !== req.userId && req.userRole !== "ADMIN") {
+        return res.status(403).json({ message: "No puedes editar esta plantilla. Usá 'Personalizar' para crear tu copia." });
       }
-
+      if (req.userRole === "ADMIN") {
+        const updates: any = { updatedAt: new Date() };
+        if (req.body.name !== undefined) updates.name = req.body.name;
+        if (req.body.description !== undefined) updates.description = req.body.description;
+        if (req.body.macroType !== undefined) updates.macroType = req.body.macroType;
+        if (req.body.mealsPerDay !== undefined) updates.mealsPerDay = req.body.mealsPerDay;
+        if (req.body.meals !== undefined) updates.meals = req.body.meals;
+        if (req.body.tags !== undefined) updates.tags = req.body.tags;
+        const [t] = await db.update(planTemplates).set(updates)
+          .where(eq(planTemplates.id, existing.id)).returning();
+        return res.json(t || existing);
+      }
       const updated = await store.updateTemplate(req.params.id as string, req.userId!, req.body);
       if (!updated) return res.status(404).json({ message: "Plantilla no encontrada" });
       res.json(updated);

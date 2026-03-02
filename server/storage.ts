@@ -9,7 +9,7 @@ import {
   recipes, recipeFoodGroups, recipeConditions,
   plans, planVersions, checkIns, passwordResetTokens,
   mealTracking, shoppingListItems, userSettings, waterTracking, awayEvents,
-  planTemplates, coachNotes, alerts, reviewTasks, appConfig,
+  planTemplates, templateAssignments, coachNotes, alerts, reviewTasks, appConfig,
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   taskEvents, weeklyCheckins, planAdjustments, invitations,
   ingredientCatalog,
@@ -21,7 +21,7 @@ import {
   type PasswordResetToken, type RecipeMicronutrients,
   type ShoppingListItem, type UserSettings, type WaterTracking,
   type AwayEvent, type MealScheduleEntry,
-  type PlanTemplate, type InsertPlanTemplate,
+  type PlanTemplate, type InsertPlanTemplate, type TemplateAssignment,
   type CoachNote, type InsertCoachNote,
   type Alert, type InsertAlert,
   type Achievement, type InsertAchievement,
@@ -777,10 +777,34 @@ export async function getAllMealTrackingForUser(userId: string): Promise<MealTra
 export async function getTemplatesByCoach(coachId: string): Promise<PlanTemplate[]> {
   return db.select().from(planTemplates)
     .where(and(
-      or(eq(planTemplates.coachId, coachId), eq(planTemplates.isGlobal, true)),
+      eq(planTemplates.coachId, coachId),
       eq(planTemplates.archived, false),
     ))
     .orderBy(desc(planTemplates.updatedAt));
+}
+
+export async function getAllTemplatesForAdmin(): Promise<PlanTemplate[]> {
+  return db.select().from(planTemplates)
+    .where(eq(planTemplates.archived, false))
+    .orderBy(desc(planTemplates.updatedAt));
+}
+
+export async function getAssignedTemplatesForNutritionist(nutritionistId: string): Promise<(PlanTemplate & { assignmentId: string })[]> {
+  const result = await db.execute(sql`
+    SELECT pt.*, ta.id AS assignment_id
+    FROM plan_templates pt
+    JOIN template_assignments ta ON ta.template_id = pt.id
+    WHERE ta.nutritionist_id = ${nutritionistId}
+      AND pt.archived = false
+    ORDER BY pt.updated_at DESC
+  `);
+  return (result.rows as any[]).map(r => ({
+    id: r.id, coachId: r.coach_id, name: r.name, description: r.description,
+    macroType: r.macro_type, mealsPerDay: r.meals_per_day, meals: r.meals,
+    tags: r.tags, isGlobal: r.is_global, archived: r.archived,
+    sourceTemplateId: r.source_template_id, ownerNutritionistId: r.owner_nutritionist_id,
+    createdAt: r.created_at, updatedAt: r.updated_at, assignmentId: r.assignment_id,
+  }));
 }
 
 export async function getTemplateById(id: string): Promise<PlanTemplate | undefined> {
@@ -791,7 +815,7 @@ export async function getTemplateById(id: string): Promise<PlanTemplate | undefi
 export async function createTemplate(data: {
   coachId: string; name: string; description?: string; macroType?: string;
   mealsPerDay?: number; meals: PlanMealData[]; tags?: string[];
-  isGlobal?: boolean;
+  isGlobal?: boolean; sourceTemplateId?: string; ownerNutritionistId?: string;
 }): Promise<PlanTemplate> {
   const [t] = await db.insert(planTemplates).values({
     coachId: data.coachId,
@@ -802,8 +826,27 @@ export async function createTemplate(data: {
     meals: data.meals,
     tags: data.tags || [],
     isGlobal: data.isGlobal ?? false,
+    sourceTemplateId: data.sourceTemplateId || null,
+    ownerNutritionistId: data.ownerNutritionistId || null,
   }).returning();
   return t;
+}
+
+export async function forkTemplate(templateId: string, nutritionistId: string): Promise<PlanTemplate | undefined> {
+  const original = await getTemplateById(templateId);
+  if (!original) return undefined;
+  return createTemplate({
+    coachId: nutritionistId,
+    name: `${original.name} (personalizada)`,
+    description: original.description || "",
+    macroType: original.macroType || "BALANCED",
+    mealsPerDay: original.mealsPerDay || 3,
+    meals: original.meals as PlanMealData[],
+    tags: (original.tags as string[]) || [],
+    isGlobal: false,
+    sourceTemplateId: original.id,
+    ownerNutritionistId: nutritionistId,
+  });
 }
 
 export async function duplicateTemplate(id: string, coachId: string, newName?: string): Promise<PlanTemplate | undefined> {
@@ -848,6 +891,33 @@ export async function archiveTemplate(id: string, coachId: string): Promise<bool
 export async function deleteTemplate(id: string, coachId: string): Promise<boolean> {
   await db.delete(planTemplates)
     .where(and(eq(planTemplates.id, id), eq(planTemplates.coachId, coachId)));
+  return true;
+}
+
+export async function getTemplateAssignments(templateId: string): Promise<TemplateAssignment[]> {
+  return db.select().from(templateAssignments)
+    .where(eq(templateAssignments.templateId, templateId));
+}
+
+export async function assignTemplateToNutritionist(templateId: string, nutritionistId: string, adminId: string): Promise<TemplateAssignment> {
+  const [existing] = await db.select().from(templateAssignments)
+    .where(and(
+      eq(templateAssignments.templateId, templateId),
+      eq(templateAssignments.nutritionistId, nutritionistId),
+    ));
+  if (existing) return existing;
+  const [a] = await db.insert(templateAssignments).values({
+    templateId, nutritionistId, assignedByAdminId: adminId,
+  }).returning();
+  return a;
+}
+
+export async function unassignTemplateFromNutritionist(templateId: string, nutritionistId: string): Promise<boolean> {
+  await db.delete(templateAssignments)
+    .where(and(
+      eq(templateAssignments.templateId, templateId),
+      eq(templateAssignments.nutritionistId, nutritionistId),
+    ));
   return true;
 }
 
