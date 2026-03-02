@@ -12,6 +12,7 @@ import { isValidCountryCode, getIngredientName } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { openai } from "./replit_integrations/image/client";
 import { calculateTargets, profileToTargetInputs, distributeMealTargets, type TargetResult, type MealSlotTargets } from "./tdee-engine";
+import { resolveAndLinkIngredients } from "./ingredient-resolver";
 
 const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
 if (!fs.existsSync(uploadsDir)) {
@@ -693,7 +694,7 @@ export async function registerRoutes(
         tags: b.tags || {},
         micronutrients: b.micronutrients || {},
         country: b.country || null,
-        ingredients: b.ingredients || [],
+        ingredients: await resolveAndLinkIngredients(b.ingredients || [], { ownerNutritionistId: isAdmin ? null : req.userId }),
         servingGrams: b.servingGrams || 100,
         nutriSource: b.nutriSource || null,
         dataComplete: b.dataComplete ?? false,
@@ -738,7 +739,7 @@ export async function registerRoutes(
         tags: b.tags || {},
         micronutrients: b.micronutrients || {},
         country: b.country !== undefined ? (b.country || null) : undefined,
-        ingredients: b.ingredients || [],
+        ingredients: await resolveAndLinkIngredients(b.ingredients || [], { ownerNutritionistId: existing.ownerNutritionistId }),
         servingGrams: b.servingGrams || 100,
         nutriSource: b.nutriSource || null,
         dataComplete: b.dataComplete ?? false,
@@ -797,6 +798,18 @@ export async function registerRoutes(
       res.json(data);
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener ingredientes" });
+    }
+  });
+
+  app.get("/api/ingredients/search", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const q = (req.query.q as string || '').trim();
+      if (q.length < 2) return res.json([]);
+      const user = await store.getUserById(req.userId!);
+      const results = await store.searchIngredientCatalog(q, { ownerId: user?.role === 'B2B' ? user.id : undefined });
+      res.json(results);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al buscar ingredientes" });
     }
   });
 
@@ -874,8 +887,13 @@ export async function registerRoutes(
           continue;
         }
         try {
+          const linkedIngredients = await resolveAndLinkIngredients(
+            row.recipe.ingredients || [],
+            { ownerNutritionistId: isAdmin ? null : req.userId }
+          );
           const recipe = await store.createRecipe({
             ...row.recipe,
+            ingredients: linkedIngredients,
             foodGroupIds: [],
             contraindicatedConditionIds: [],
             createdBy: req.userId,
@@ -1784,11 +1802,13 @@ export async function registerRoutes(
         }
 
         for (const ing of ingredients) {
-          const key = `${ing.name.toLowerCase().trim()}:${ing.unit.toLowerCase().trim()}`;
-          if (!aggregated.has(key)) {
-            aggregated.set(key, { name: ing.name, quantity: 0, unit: ing.unit, recipes: [] });
+          const aggKey = ing.canonicalId
+            ? `cid:${ing.canonicalId}:${ing.unit.toLowerCase().trim()}`
+            : `name:${ing.name.toLowerCase().trim()}:${ing.unit.toLowerCase().trim()}`;
+          if (!aggregated.has(aggKey)) {
+            aggregated.set(aggKey, { name: ing.name, quantity: 0, unit: ing.unit, recipes: [] });
           }
-          const entry = aggregated.get(key)!;
+          const entry = aggregated.get(aggKey)!;
           entry.quantity += ing.quantity;
           if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);
         }
@@ -1909,19 +1929,20 @@ export async function registerRoutes(
         }
 
         for (const ing of ingredients) {
-          const canonical = ing.name.toLowerCase().trim();
-          const key = `${canonical}:${ing.unit.toLowerCase().trim()}`;
+          const aggKey = ing.canonicalId
+            ? `cid:${ing.canonicalId}:${ing.unit.toLowerCase().trim()}`
+            : `name:${ing.name.toLowerCase().trim()}:${ing.unit.toLowerCase().trim()}`;
           const displayName = userCountry
             ? getIngredientName(ing.name, userCountry)
             : ing.name;
-          if (!totalAgg.has(key)) {
-            totalAgg.set(key, {
+          if (!totalAgg.has(aggKey)) {
+            totalAgg.set(aggKey, {
               name: ing.name, displayName,
               totalQty: 0, consumedQty: 0, unit: ing.unit, recipes: [],
               foodGroup: ing.foodGroup || "Otros",
             });
           }
-          const entry = totalAgg.get(key)!;
+          const entry = totalAgg.get(aggKey)!;
           entry.totalQty += ing.quantity;
           entry.consumedQty += ing.quantity * consumeRatio;
           if (!entry.recipes.includes(recipe.name)) entry.recipes.push(recipe.name);

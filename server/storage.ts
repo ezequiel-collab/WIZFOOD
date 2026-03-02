@@ -1319,6 +1319,33 @@ export async function upsertIngredientCatalog(data: {
   return entry;
 }
 
+export async function searchIngredientCatalog(query: string, opts?: { ownerId?: string }): Promise<IngredientCatalogEntry[]> {
+  const q = `%${query.toLowerCase()}%`;
+  const conditions: any[] = [
+    or(
+      sql`lower(${ingredientCatalog.canonicalName}) LIKE ${q}`,
+      sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(${ingredientCatalog.aliases}) AS alias WHERE lower(alias) LIKE ${q})`
+    )
+  ];
+  if (opts?.ownerId) {
+    conditions.push(or(eq(ingredientCatalog.isGlobal, true), eq(ingredientCatalog.ownerNutritionistId, opts.ownerId)));
+  }
+  return db.select().from(ingredientCatalog)
+    .where(and(...conditions))
+    .orderBy(ingredientCatalog.canonicalName)
+    .limit(30);
+}
+
+export async function findIngredientByAlias(name: string): Promise<IngredientCatalogEntry | undefined> {
+  const normalized = name.toLowerCase().trim();
+  const direct = await findIngredientByCanonical(normalized);
+  if (direct) return direct;
+  const [byAlias] = await db.select().from(ingredientCatalog).where(
+    sql`EXISTS (SELECT 1 FROM jsonb_array_elements_text(${ingredientCatalog.aliases}) AS alias WHERE lower(alias) = lower(${normalized}))`
+  ).limit(1);
+  return byAlias;
+}
+
 export async function getIngredientCatalogWithRecipeCount(): Promise<Array<IngredientCatalogEntry & { recipeCount: number }>> {
   const allIngredients = await db.select().from(ingredientCatalog).orderBy(ingredientCatalog.canonicalName);
   const allRecipes = await db.select({ id: recipes.id, ingredients: recipes.ingredients }).from(recipes);

@@ -3,7 +3,7 @@ import { foodGroups, conditions, recipes, recipeFoodGroups, recipeConditions, ac
 import type { RecipeIngredient } from "@shared/schema";
 import { log } from "./index";
 import { sql, eq } from "drizzle-orm";
-import { upsertAchievement, upsertIngredientCatalog } from "./storage";
+import { upsertAchievement, upsertIngredientCatalog, findIngredientByCanonical } from "./storage";
 import { hashPassword } from "./auth";
 
 export async function seedDatabase() {
@@ -295,41 +295,67 @@ async function seedAdminUser() {
 }
 
 async function migrateIngredientCatalog() {
-  const existing = await db.select().from(ingredientCatalog);
-  if (existing.length > 0) return;
-
-  log("Migrating ingredient catalog from existing recipes...", "seed");
   const allRecipes = await db.select({ id: recipes.id, ingredients: recipes.ingredients }).from(recipes);
-  const seen = new Set<string>();
-  let count = 0;
+
+  const needsLink = allRecipes.some(r => {
+    const ings = (r.ingredients || []) as RecipeIngredient[];
+    return ings.some(i => i.name && i.name.trim() && !i.canonicalId);
+  });
+
+  if (!needsLink) return;
+
+  log("Migrating ingredient catalog — linking canonicalIds...", "seed");
+  let catalogCreated = 0;
+  let recipesUpdated = 0;
 
   for (const r of allRecipes) {
     const ings = (r.ingredients || []) as RecipeIngredient[];
+    if (ings.length === 0) continue;
+
+    let changed = false;
+    const updated: RecipeIngredient[] = [];
+
     for (const ing of ings) {
-      if (!ing.name || !ing.name.trim()) continue;
+      if (!ing.name || !ing.name.trim() || ing.canonicalId) {
+        updated.push(ing);
+        continue;
+      }
 
-      const subParts = splitCompoundIngredient(ing.name);
-      for (const part of subParts) {
-        const { canonical } = normalizeIngredientName(part);
-        const key = canonical.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-
+      const { canonical, preparationTag } = normalizeIngredientName(ing.name);
+      let entry = await findIngredientByCanonical(canonical);
+      if (!entry) {
         const aliases: string[] = [];
-        if (part.trim().toLowerCase() !== canonical.toLowerCase()) {
-          aliases.push(part.trim());
+        if (ing.name.trim().toLowerCase() !== canonical.toLowerCase()) {
+          aliases.push(ing.name.trim());
         }
-
-        await upsertIngredientCatalog({
+        entry = await upsertIngredientCatalog({
           canonicalName: canonical,
           aliases,
           foodGroup: ing.foodGroup || null,
           isGlobal: true,
         });
-        count++;
+        catalogCreated++;
+      } else {
+        const rawLower = ing.name.trim().toLowerCase();
+        const existingAliases = ((entry.aliases || []) as string[]).map(a => a.toLowerCase());
+        if (rawLower !== entry.canonicalName.toLowerCase() && !existingAliases.includes(rawLower)) {
+          await upsertIngredientCatalog({ canonicalName: entry.canonicalName, aliases: [ing.name.trim()] });
+        }
       }
+
+      updated.push({
+        ...ing,
+        canonicalId: entry.id,
+        preparationTag: preparationTag || ing.preparationTag || undefined,
+      });
+      changed = true;
+    }
+
+    if (changed) {
+      await db.update(recipes).set({ ingredients: updated }).where(eq(recipes.id, r.id));
+      recipesUpdated++;
     }
   }
 
-  log(`Ingredient catalog seeded with ${count} entries from existing recipes.`, "seed");
+  log(`Ingredient catalog migration: ${catalogCreated} new entries, ${recipesUpdated} recipes updated with canonicalIds.`, "seed");
 }

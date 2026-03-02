@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { Plus as PlusIcon, Trash2 } from 'lucide-react';
+import IngredientAutocomplete from '@/components/ingredient-autocomplete';
 
 interface FoodGroup {
   id: string;
@@ -550,11 +551,21 @@ export default function RecipeEdit() {
                 <div className="flex gap-2 items-end flex-wrap">
                   <div className="flex-1 min-w-[120px] space-y-1">
                     <Label className="text-xs">Nombre</Label>
-                    <Input
+                    <IngredientAutocomplete
                       value={ing.name}
-                      onChange={e => updateIngredient(index, 'name', e.target.value)}
-                      placeholder="Ej. Pollo"
+                      canonicalId={ing.canonicalId}
+                      onChange={(name, canonicalId, foodGroup) => {
+                        setFormData(prev => ({
+                          ...prev,
+                          ingredients: prev.ingredients.map((item, i) =>
+                            i === index
+                              ? { ...item, name, canonicalId, foodGroup: foodGroup || item.foodGroup }
+                              : item
+                          ),
+                        }));
+                      }}
                       className="bg-card border-border"
+                      data-testid={`input-ingredient-name-${index}`}
                     />
                   </div>
                   <div className="w-20 space-y-1">
