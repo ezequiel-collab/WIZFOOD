@@ -511,6 +511,33 @@ export const insertWeeklyCheckinSchema = createInsertSchema(weeklyCheckins).omit
 export type InsertWeeklyCheckin = z.infer<typeof insertWeeklyCheckinSchema>;
 export type WeeklyCheckin = typeof weeklyCheckins.$inferSelect;
 
+// ─── PHOTO MEAL LOGS (meal check-in by photo) ───
+export const photoMealLogs = pgTable("photo_meal_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  photoUrl: text("photo_url").notNull(),
+  mealType: text("meal_type").notNull(),
+  mealTypeSource: text("meal_type_source").notNull().default("ai"),
+  description: text("description"),
+  estimatedCalories: integer("estimated_calories"),
+  calorieTier: text("calorie_tier"),
+  estimatedProteinG: real("estimated_protein_g"),
+  estimatedCarbsG: real("estimated_carbs_g"),
+  estimatedFatG: real("estimated_fat_g"),
+  detectedItems: jsonb("detected_items").$type<string[]>().default([]),
+  inPlan: boolean("in_plan").default(false),
+  planId: varchar("plan_id"),
+  planDay: integer("plan_day"),
+  planMealType: text("plan_meal_type"),
+  notes: text("notes"),
+  source: text("source").notNull().default("photo"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertPhotoMealLogSchema = createInsertSchema(photoMealLogs).omit({ id: true, createdAt: true });
+export type InsertPhotoMealLog = z.infer<typeof insertPhotoMealLogSchema>;
+export type PhotoMealLog = typeof photoMealLogs.$inferSelect;
+
 // ─── PLAN ADJUSTMENTS ───
 export const planAdjustments = pgTable("plan_adjustments", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

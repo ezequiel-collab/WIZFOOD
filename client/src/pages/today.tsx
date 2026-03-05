@@ -260,16 +260,28 @@ export default function TodayPage() {
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-greeting">Hola, {user?.name} 👋</h2>
           <p className="text-muted-foreground text-sm">{todayName} · Tu día nutricional</p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0 rounded-xl border-border flex items-center gap-1.5"
-          onClick={() => setLocation('/fridge-scan')}
-          data-testid="button-fridge-scan"
-        >
-          <Camera className="w-4 h-4" />
-          <span className="text-xs">Escanear refrigerador</span>
-        </Button>
+        <div className="flex gap-2 shrink-0">
+          <Button
+            size="sm"
+            variant="default"
+            className="rounded-xl flex items-center gap-1.5 bg-primary hover:bg-primary/90"
+            onClick={() => setLocation('/meal-photo')}
+            data-testid="button-meal-photo"
+          >
+            <Camera className="w-4 h-4" />
+            <span className="text-xs">Foto comida</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-xl border-border flex items-center gap-1.5"
+            onClick={() => setLocation('/fridge-scan')}
+            data-testid="button-fridge-scan"
+          >
+            <Camera className="w-4 h-4" />
+            <span className="text-xs">Heladera</span>
+          </Button>
+        </div>
       </div>
 
       {!user?.profileComplete && (

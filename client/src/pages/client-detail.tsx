@@ -1061,6 +1061,8 @@ export default function ClientDetail() {
 
       <CoachNotesPanel clientId={id!} />
 
+      <PhotoMealLogsPanel clientId={id!} />
+
       <ChallengesPanel clientId={id!} />
 
       <div className="space-y-4 pt-2">
@@ -1936,6 +1938,80 @@ const NOTE_TYPES = [
   { value: 'milestone', label: 'Hito', icon: Star },
   { value: 'adjustment', label: 'Ajuste', icon: Settings2 },
 ];
+
+function PhotoMealLogsPanel({ clientId }: { clientId: string }) {
+  const [logs, setLogs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    apiRequest('GET', `/api/b2b/clients/${clientId}/meal-photos`)
+      .then(r => r.json())
+      .then(setLogs)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [clientId]);
+
+  if (loading) return null;
+  if (logs.length === 0) return null;
+
+  const visible = expanded ? logs : logs.slice(0, 3);
+  const mealLabel = (t: string) => ({ desayuno: 'Desayuno', almuerzo: 'Almuerzo', merienda: 'Merienda', cena: 'Cena', snack: 'Snack' }[t] || t);
+  const tierColor = (t: string) => ({ bajo: 'text-green-400', medio: 'text-amber-400', alto: 'text-red-400' }[t] || 'text-muted-foreground');
+
+  return (
+    <div className="space-y-3 pt-2">
+      <h3 className="font-semibold text-lg flex items-center gap-2">
+        <Utensils size={20} className="text-primary" /> Comidas Fotografiadas
+        <span className="text-xs text-muted-foreground font-normal ml-1">({logs.length})</span>
+      </h3>
+      <p className="text-xs text-muted-foreground -mt-1">Registros fotográficos del paciente · Valores estimados por IA</p>
+
+      <div className="space-y-2">
+        {visible.map((log: any) => (
+          <Card key={log.id} className="bg-card border border-border overflow-hidden" data-testid={`card-photo-log-${log.id}`}>
+            <div className="flex">
+              {log.photoUrl && (
+                <div className="w-20 h-20 shrink-0">
+                  <img src={log.photoUrl} alt="" className="w-full h-full object-cover" />
+                </div>
+              )}
+              <CardContent className="p-3 flex-1 min-w-0">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded-full">{mealLabel(log.mealType)}</span>
+                  {log.inPlan ? (
+                    <span className="text-[10px] bg-green-500/10 text-green-400 px-1.5 py-0.5 rounded-full">En plan</span>
+                  ) : (
+                    <span className="text-[10px] bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded-full">Fuera del plan</span>
+                  )}
+                </div>
+                {log.description && <p className="text-xs text-foreground truncate">{log.description}</p>}
+                <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground">
+                  {log.estimatedCalories > 0 && (
+                    <span className={tierColor(log.calorieTier)}>~{log.estimatedCalories} kcal</span>
+                  )}
+                  {log.estimatedProteinG > 0 && <span>P:{log.estimatedProteinG}g</span>}
+                  {log.estimatedCarbsG > 0 && <span>C:{log.estimatedCarbsG}g</span>}
+                  {log.estimatedFatG > 0 && <span>G:{log.estimatedFatG}g</span>}
+                </div>
+                {log.notes && <p className="text-[10px] text-muted-foreground mt-1 italic truncate">{log.notes}</p>}
+                <p className="text-[10px] text-muted-foreground/60 mt-1">
+                  {log.createdAt ? new Date(log.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}
+                </p>
+              </CardContent>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      {logs.length > 3 && (
+        <Button variant="link" size="sm" className="text-primary text-xs p-0 h-auto" onClick={() => setExpanded(!expanded)}>
+          {expanded ? 'Ver menos' : `Ver todos (${logs.length})`}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 function CoachNotesPanel({ clientId }: { clientId: string }) {
   const { toast } = useToast();

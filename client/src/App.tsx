@@ -39,6 +39,7 @@ import B2BReviews from "@/pages/b2b-reviews";
 import B2BAgenda from "@/pages/b2b-agenda";
 import B2BInvitations from "@/pages/b2b-invitations";
 import FridgeScanPage from "@/pages/fridge-scan";
+import MealPhotoPage from "@/pages/meal-photo";
 import AdminPanel from "@/pages/admin";
 
 
@@ -261,6 +262,9 @@ function Router() {
 
         <Route path="/fridge-scan">
           <ProtectedRoute component={FridgeScanPage} />
+        </Route>
+        <Route path="/meal-photo">
+          <ProtectedRoute component={MealPhotoPage} />
         </Route>
 
         <Route path="/admin">

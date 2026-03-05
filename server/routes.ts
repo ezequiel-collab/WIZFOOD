@@ -10,6 +10,7 @@ import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
 import { isValidCountryCode, getIngredientName } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
+import { analyzeMealPhoto } from "./meal-vision";
 import { openai } from "./replit_integrations/image/client";
 import { calculateTargets, profileToTargetInputs, distributeMealTargets, type TargetResult, type MealSlotTargets } from "./tdee-engine";
 import { resolveAndLinkIngredients } from "./ingredient-resolver";
@@ -4574,6 +4575,171 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       res.json(logs);
     } catch (err: any) {
       res.status(500).json({ message: "Error al obtener logs" });
+    }
+  });
+
+  // ════════════════════════════════════════════
+  // MEAL PHOTO CHECK-IN
+  // ════════════════════════════════════════════
+  const mealPhotosDir = path.resolve(process.cwd(), 'public/uploads/meal-photos');
+  if (!fs.existsSync(mealPhotosDir)) {
+    fs.mkdirSync(mealPhotosDir, { recursive: true });
+  }
+
+  const mealPhotoUpload = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => cb(null, mealPhotosDir),
+      filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
+        const safeName = `meal_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+        cb(null, safeName);
+      },
+    }),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+      if (allowed.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('Formato no permitido. Usa JPEG, PNG o WebP.'));
+      }
+    },
+  });
+
+  const mealPhotoMemory = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+      if (allowed.includes(file.mimetype)) cb(null, true);
+      else cb(new Error('Formato no permitido. Usa JPEG, PNG o WebP.'));
+    },
+  });
+
+  app.post("/api/meal-photos/analyze", authMiddleware, (req: AuthRequest, res) => {
+    mealPhotoMemory.single('image')(req, res, async (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
+        return res.status(400).json({ message: err.message || 'Error al subir imagen.' });
+      }
+      try {
+        const file = (req as any).file;
+        if (!file) return res.status(400).json({ message: 'No se recibió imagen.' });
+
+        const imageBase64 = file.buffer.toString('base64');
+        const analysis = await analyzeMealPhoto(imageBase64);
+        if (!analysis) {
+          return res.status(422).json({ message: 'No se pudo analizar la imagen. Intentá con otra foto.' });
+        }
+
+        let planMatch: any = null;
+        try {
+          const activePlan = await store.getActivePlanForUser(req.userId!);
+          if (activePlan) {
+            const latestVersion = activePlan.versions?.sort((a: any, b: any) => b.version - a.version)[0];
+            if (latestVersion) {
+              const todayDay = new Date().getDay() || 7;
+              const todayMeals = (latestVersion.meals as any[]).filter((m: any) => m.day === todayDay);
+              const matchingMeal = todayMeals.find((m: any) => {
+                const mealSlot = (m.type || '').toLowerCase();
+                return mealSlot === analysis.mealType || 
+                  (analysis.mealType === 'snack' && mealSlot === 'merienda');
+              });
+              if (matchingMeal) {
+                planMatch = {
+                  planId: activePlan.id,
+                  planDay: todayDay,
+                  planMealType: matchingMeal.type,
+                  recipeId: matchingMeal.recipeId,
+                };
+              }
+            }
+          }
+        } catch {}
+
+        log(`Meal photo analyzed for user ${req.userId}: ${analysis.mealType}, ~${analysis.estimatedCalories}kcal, confidence=${analysis.confidence}`, "meal-photo");
+        res.json({ analysis, planMatch });
+      } catch (err: any) {
+        log(`Meal photo analyze error: ${err.message}`, "meal-photo");
+        res.status(500).json({ message: 'Error al analizar la imagen.' });
+      }
+    });
+  });
+
+  app.post("/api/meal-photos", authMiddleware, (req: AuthRequest, res) => {
+    mealPhotoUpload.single('image')(req, res, async (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
+        return res.status(400).json({ message: err.message || 'Error al subir imagen.' });
+      }
+      try {
+        const file = (req as any).file;
+        if (!file) return res.status(400).json({ message: 'No se recibió imagen.' });
+
+        const todayCount = await store.countPhotoMealLogsToday(req.userId!);
+        if (todayCount >= 10) {
+          return res.status(429).json({ message: 'Alcanzaste el máximo de 10 registros fotográficos por día.' });
+        }
+
+        const photoUrl = `/uploads/meal-photos/${file.filename}`;
+        const body = req.body;
+
+        const logEntry = await store.createPhotoMealLog({
+          userId: req.userId!,
+          photoUrl,
+          mealType: body.mealType || 'almuerzo',
+          mealTypeSource: body.mealTypeSource || 'manual',
+          description: body.description || null,
+          estimatedCalories: body.estimatedCalories ? parseInt(body.estimatedCalories) : null,
+          calorieTier: body.calorieTier || null,
+          estimatedProteinG: body.estimatedProteinG ? parseFloat(body.estimatedProteinG) : null,
+          estimatedCarbsG: body.estimatedCarbsG ? parseFloat(body.estimatedCarbsG) : null,
+          estimatedFatG: body.estimatedFatG ? parseFloat(body.estimatedFatG) : null,
+          detectedItems: body.detectedItems ? JSON.parse(body.detectedItems) : [],
+          inPlan: body.inPlan === 'true' || body.inPlan === true,
+          planId: body.planId || null,
+          planDay: body.planDay ? parseInt(body.planDay) : null,
+          planMealType: body.planMealType || null,
+          notes: body.notes || null,
+          source: 'photo',
+        });
+
+        log(`Meal photo saved: ${logEntry.id} for user ${req.userId}, type=${logEntry.mealType}, inPlan=${logEntry.inPlan}`, "meal-photo");
+        res.status(201).json(logEntry);
+      } catch (err: any) {
+        log(`Meal photo save error: ${err.message}`, "meal-photo");
+        res.status(500).json({ message: 'Error al guardar registro de comida.' });
+      }
+    });
+  });
+
+  app.get("/api/meal-photos", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const logs = await store.getPhotoMealLogsByUser(req.userId!);
+      res.json(logs);
+    } catch (err: any) {
+      res.status(500).json({ message: 'Error al obtener registros.' });
+    }
+  });
+
+  app.delete("/api/meal-photos/:id", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const deleted = await store.deletePhotoMealLog(req.params.id, req.userId!);
+      if (!deleted) return res.status(404).json({ message: 'Registro no encontrado.' });
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: 'Error al eliminar registro.' });
+    }
+  });
+
+  app.get("/api/b2b/clients/:clientId/meal-photos", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { client } = await ensureClientAccess(req.params.clientId, req.userId!, false);
+      if (!client) return res.status(404).json({ message: 'Cliente no encontrado.' });
+      const logs = await store.getPhotoMealLogsByUser(req.params.clientId);
+      res.json(logs);
+    } catch (err: any) {
+      res.status(500).json({ message: 'Error al obtener registros del cliente.' });
     }
   });
 

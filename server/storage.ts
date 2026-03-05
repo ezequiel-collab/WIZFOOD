@@ -34,6 +34,7 @@ import {
   type TaskEvent, type InsertTaskEvent, type TaskEventType, type TaskEventStatus,
   type WeeklyCheckin, type InsertWeeklyCheckin, type PlanAdjustment,
   type IngredientCatalogEntry,
+  photoMealLogs, type PhotoMealLog, type InsertPhotoMealLog,
 } from "@shared/schema";
 
 // ─── USERS ───
@@ -1541,4 +1542,36 @@ export async function getIngredientCatalogWithRecipeCount(): Promise<Array<Ingre
     }
     return { ...ing, recipeCount };
   });
+}
+
+// ─── PHOTO MEAL LOGS ───
+export async function createPhotoMealLog(data: InsertPhotoMealLog): Promise<PhotoMealLog> {
+  const [log] = await db.insert(photoMealLogs).values(data).returning();
+  return log;
+}
+
+export async function getPhotoMealLogsByUser(userId: string, limit = 50): Promise<PhotoMealLog[]> {
+  return db.select().from(photoMealLogs)
+    .where(eq(photoMealLogs.userId, userId))
+    .orderBy(desc(photoMealLogs.createdAt))
+    .limit(limit);
+}
+
+export async function getPhotoMealLogById(id: string): Promise<PhotoMealLog | undefined> {
+  const [log] = await db.select().from(photoMealLogs).where(eq(photoMealLogs.id, id));
+  return log;
+}
+
+export async function deletePhotoMealLog(id: string, userId: string): Promise<boolean> {
+  const result = await db.delete(photoMealLogs)
+    .where(and(eq(photoMealLogs.id, id), eq(photoMealLogs.userId, userId)));
+  return (result.rowCount ?? 0) > 0;
+}
+
+export async function countPhotoMealLogsToday(userId: string): Promise<number> {
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const rows = await db.select({ id: photoMealLogs.id }).from(photoMealLogs)
+    .where(and(eq(photoMealLogs.userId, userId), gte(photoMealLogs.createdAt, todayStart)));
+  return rows.length;
 }
