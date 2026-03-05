@@ -1315,16 +1315,17 @@ export async function registerRoutes(
     }
 
     const userCountry = profile.country || null;
-    if (userCountry && userCountry !== "GLOBAL") {
-      const countryRecipes = allRecipes.filter(r => r.country === userCountry || !r.country || r.country === "GLOBAL");
-      const localRecipes = allRecipes.filter(r => r.country === userCountry);
-      if (localRecipes.length === 0) {
-        warnings.push(`No hay recetas específicas para ${userCountry}. Se usaron recetas globales.`);
-      } else if (countryRecipes.length < allRecipes.length) {
-        const excluded = allRecipes.length - countryRecipes.length;
-        warnings.push(`Se excluyeron ${excluded} receta(s) de otros países.`);
-      }
-      allRecipes = countryRecipes;
+    if (!userCountry || userCountry === "GLOBAL") {
+      return { error: "El paciente no tiene país configurado. Completá su perfil antes de generar un plan.", warnings: ["País es obligatorio para generar un plan."], requiresCountry: true };
+    }
+    const countryRecipes = allRecipes.filter(r => r.country === userCountry);
+    const excludedCount = allRecipes.length - countryRecipes.length;
+    if (excludedCount > 0) {
+      warnings.push(`Se excluyeron ${excludedCount} receta(s) de otros países o globales (solo se usan recetas de ${userCountry}).`);
+    }
+    allRecipes = countryRecipes;
+    if (allRecipes.length === 0) {
+      return { error: `No hay recetas registradas para ${userCountry}. Importá recetas para ese país antes de generar un plan.`, warnings: [`No hay recetas para ${userCountry}.`] };
     }
 
     const userConditions = (profile.conditions as string[]) || [];
@@ -1389,8 +1390,8 @@ export async function registerRoutes(
       const slotDetails = batch.insufficientSlots
         .map(s => `${s.slot}: ${s.available} disponibles / ${s.needed} necesarias`)
         .join('; ');
-      warnings.push(`Biblioteca insuficiente — se alternaron recetas por falta de repertorio. Detalle: ${slotDetails}.`);
-      log(`Round-robin fill: ${slotDetails}`, "plans");
+      warnings.push(`⚠️ RECETAS REPETIDAS: No hay suficientes recetas únicas para ${userCountry}. Se alternaron recetas en modo round-robin. Detalle: ${slotDetails}. Importá más recetas para mejorar la variedad.`);
+      log(`Round-robin fill for ${userCountry}: ${slotDetails}`, "plans");
     }
 
     const slotCounters: Record<string, number> = {};
