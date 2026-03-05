@@ -57,6 +57,15 @@ interface ConditionItem {
   name: string;
 }
 
+function ProfileField({ label, value, testId }: { label: string; value: string; testId: string }) {
+  return (
+    <div className="flex flex-col" data-testid={testId}>
+      <span className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</span>
+      <span className="font-medium">{value}</span>
+    </div>
+  );
+}
+
 export default function ClientDetail() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
@@ -911,6 +920,143 @@ export default function ClientDetail() {
         </div>
       )}
 
+      {!editing && (
+        <Card className="bg-card border border-border" data-testid="card-client-profile-readonly">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Target size={18} className="text-primary" /> Perfil del Paciente
+              </CardTitle>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-primary hover:bg-primary/10 text-xs"
+                onClick={() => setEditing(true)}
+                data-testid="button-edit-profile-inline"
+              >
+                <Pencil size={12} className="mr-1" /> Editar
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!clientProfileComplete ? (
+              <div className="flex items-start gap-3 p-3 rounded-xl bg-destructive/10 border border-destructive/20">
+                <AlertTriangle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-destructive">El paciente no completó su perfil aún.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Podés completar los datos haciendo clic en "Editar".</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                  <ProfileField label="País" value={profileData.country ? (COUNTRY_OPTIONS.find(c => c.code === profileData.country)?.label || profileData.country) : '—'} testId="readonly-country" />
+                  <ProfileField label="Sexo" value={profileData.sex === 'M' ? 'Masculino' : profileData.sex === 'F' ? 'Femenino' : '—'} testId="readonly-sex" />
+                  <ProfileField label="Edad" value={profileData.age ? `${profileData.age} años` : '—'} testId="readonly-age" />
+                  <ProfileField label="Altura" value={profileData.height ? `${profileData.height} cm` : '—'} testId="readonly-height" />
+                  <ProfileField label="Peso" value={profileData.weight ? `${profileData.weight} kg` : '—'} testId="readonly-weight" />
+                  <ProfileField label="Comidas/día" value={profileData.mealsPerDay || '—'} testId="readonly-meals" />
+                </div>
+
+                {(profileData.fatMassKg || profileData.muscleMassKg || profileData.waistCm || profileData.hipCm) && (
+                  <div className="pt-2 border-t border-border/50">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Composición Corporal</p>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                      {profileData.fatMassKg && <ProfileField label="Grasa" value={`${profileData.fatMassKg} kg`} testId="readonly-fat" />}
+                      {profileData.muscleMassKg && <ProfileField label="Músculo" value={`${profileData.muscleMassKg} kg`} testId="readonly-muscle" />}
+                      {profileData.waistCm && <ProfileField label="Cintura" value={`${profileData.waistCm} cm`} testId="readonly-waist" />}
+                      {profileData.hipCm && <ProfileField label="Cadera" value={`${profileData.hipCm} cm`} testId="readonly-hip" />}
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-border/50">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Objetivo y Actividad</p>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                    <ProfileField label="Objetivo" value={{
+                      LOSE_WEIGHT: 'Pérdida de Peso', MAINTAIN: 'Mantenimiento', GAIN_MUSCLE: 'Ganancia Muscular',
+                      fat_loss: 'Pérdida de Peso', maintenance: 'Mantenimiento', muscle_gain: 'Ganancia Muscular', recomposition: 'Recomposición',
+                    }[profileData.goal] || profileData.goal || '—'} testId="readonly-goal" />
+                    <ProfileField label="Actividad" value={{
+                      SEDENTARY: 'Sedentario', LIGHT: 'Ligero', MODERATE: 'Moderado', ACTIVE: 'Activo', VERY_ACTIVE: 'Muy Activo',
+                      sedentary: 'Sedentario', light: 'Ligero', moderate: 'Moderado', active: 'Activo', high: 'Muy Activo',
+                    }[profileData.activityLevel] || profileData.activityLevel || '—'} testId="readonly-activity" />
+                    <ProfileField label="Tipo Macros" value={MACRO_TYPE_LABELS[profileData.macroType as keyof typeof MACRO_TYPE_LABELS] || profileData.macroType || '—'} testId="readonly-macro" />
+                    <ProfileField label="Estilo" value={profileData.dietStyle || '—'} testId="readonly-diet" />
+                  </div>
+                </div>
+
+                {(profileData.bmrKcal || profileData.calorieTargetKcal) && (
+                  <div className="pt-2 border-t border-border/50">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Targets Manuales</p>
+                    <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+                      {profileData.bmrKcal && <ProfileField label="BMR" value={`${profileData.bmrKcal} kcal`} testId="readonly-bmr" />}
+                      {profileData.calorieTargetKcal && <ProfileField label="Target Calorías" value={`${profileData.calorieTargetKcal} kcal`} testId="readonly-cal-target" />}
+                      {profileData.proteinPct && <ProfileField label="Proteína" value={`${profileData.proteinPct}%`} testId="readonly-prot" />}
+                      {profileData.carbsPct && <ProfileField label="Carbos" value={`${profileData.carbsPct}%`} testId="readonly-carbs" />}
+                      {profileData.fatPct && <ProfileField label="Grasa" value={`${profileData.fatPct}%`} testId="readonly-fat-pct" />}
+                    </div>
+                  </div>
+                )}
+
+                {(profileData.restrictions || profileData.allergies || (profileData.conditions && profileData.conditions.length > 0)) && (
+                  <div className="pt-2 border-t border-border/50">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Restricciones y Patologías</p>
+                    {profileData.restrictions && (
+                      <div className="mb-2">
+                        <span className="text-xs text-muted-foreground">Restricciones: </span>
+                        <span className="text-sm" data-testid="readonly-restrictions">{profileData.restrictions}</span>
+                      </div>
+                    )}
+                    {profileData.allergies && (
+                      <div className="mb-2">
+                        <span className="text-xs text-muted-foreground">Alergias: </span>
+                        <span className="text-sm" data-testid="readonly-allergies">{profileData.allergies}</span>
+                      </div>
+                    )}
+                    {profileData.conditions && profileData.conditions.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {profileData.conditions.map(cId => {
+                          const cond = conditionsList.find(c => c.id === cId);
+                          return (
+                            <span key={cId} className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-500/15 text-amber-400" data-testid={`readonly-condition-${cId}`}>
+                              {cond?.name || cId}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(() => {
+                  const prefs = [
+                    { key: 'noPork', label: 'Sin cerdo' },
+                    { key: 'noRedMeat', label: 'Sin carne roja' },
+                    { key: 'noLegumes', label: 'Sin legumbres' },
+                    { key: 'kosherRequired', label: 'Kosher' },
+                    { key: 'mate', label: 'Toma mate' },
+                  ].filter(p => (profileData as any)[p.key]);
+                  if (prefs.length === 0) return null;
+                  return (
+                    <div className="pt-2 border-t border-border/50">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Preferencias Culturales</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {prefs.map(p => (
+                          <span key={p.key} className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/15 text-primary" data-testid={`readonly-pref-${p.key}`}>
+                            {p.label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <ClientTargetsPanel clientId={id!} />
 
       <CoachNotesPanel clientId={id!} />
@@ -1054,7 +1200,14 @@ export default function ClientDetail() {
               setLoadingTemplates(true);
               try {
                 const res = await apiRequest('GET', '/api/b2b/templates');
-                setTemplatesList(await res.json());
+                const tData = await res.json();
+                if (Array.isArray(tData)) {
+                  setTemplatesList(tData);
+                } else if (tData && tData.own) {
+                  setTemplatesList([...(tData.own || []), ...(tData.assigned || [])]);
+                } else {
+                  setTemplatesList([]);
+                }
               } catch {} finally { setLoadingTemplates(false); }
             }
           }}
