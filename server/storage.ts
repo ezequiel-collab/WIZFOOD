@@ -1544,6 +1544,11 @@ export async function getIngredientCatalogWithRecipeCount(): Promise<Array<Ingre
   });
 }
 
+// ─── ALL USERS (admin) ───
+export async function getAllUsers(): Promise<User[]> {
+  return db.select().from(users);
+}
+
 // ─── PHOTO MEAL LOGS ───
 export async function createPhotoMealLog(data: InsertPhotoMealLog): Promise<PhotoMealLog> {
   const [log] = await db.insert(photoMealLogs).values(data).returning();

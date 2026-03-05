@@ -4746,6 +4746,30 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
   // ════════════════════════════════════════════
   // ADMIN PANEL
   // ════════════════════════════════════════════
+  app.get("/api/admin/recipes-library", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const allRecipes = await store.getAllRecipes();
+      const allUsers = await store.getAllUsers();
+      const userMap = new Map(allUsers.map((u: any) => [u.id, { name: u.name, email: u.email, role: u.role }]));
+
+      const enriched = allRecipes.map(r => {
+        const owner = r.createdBy ? userMap.get(r.createdBy) : null;
+        const ownerNutritionist = r.ownerNutritionistId ? userMap.get(r.ownerNutritionistId) : null;
+        return {
+          ...r,
+          ownerName: ownerNutritionist?.name || owner?.name || 'Sistema',
+          ownerEmail: ownerNutritionist?.email || owner?.email || null,
+          ownerRole: ownerNutritionist ? 'B2B' : (owner?.role || 'ADMIN'),
+        };
+      });
+
+      res.json(enriched);
+    } catch (err: any) {
+      log(`Admin recipes library error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al obtener biblioteca de recetas" });
+    }
+  });
+
   app.get("/api/admin/nutritionists", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
     try {
       const status = req.query.status as "pending" | "approved" | undefined;

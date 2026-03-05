@@ -7,11 +7,13 @@ import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
-  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText
+  AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText,
+  BookOpen, Download, ExternalLink, Filter,
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
+import { COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
 
-type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs' | 'library';
 
 interface Nutritionist {
   id: string;
@@ -53,6 +55,7 @@ export default function AdminPanel() {
     { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
     { key: 'config', label: 'Config', icon: Settings },
     { key: 'logs', label: 'Logs', icon: ScrollText },
+    { key: 'library', label: 'Biblioteca', icon: BookOpen },
   ];
 
   return (
@@ -94,13 +97,14 @@ export default function AdminPanel() {
         ))}
       </div>
 
-      <main className="p-4 sm:p-6 max-w-3xl mx-auto">
+      <main className={`p-4 sm:p-6 mx-auto ${tab === 'library' ? 'max-w-7xl' : 'max-w-3xl'}`}>
         {tab === 'nutritionists' && <NutritionistsTab />}
         {tab === 'clients' && <ClientsTab />}
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'acceptances' && <AcceptancesTab />}
         {tab === 'config' && <ConfigTab />}
         {tab === 'logs' && <LogsTab />}
+        {tab === 'library' && <LibraryTab />}
       </main>
     </div>
   );
@@ -1354,6 +1358,433 @@ function LogsTab() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+interface LibRecipe {
+  id: string;
+  name: string;
+  country: string | null;
+  mealSlot: string | null;
+  macroType: string | null;
+  calories: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  ingredients: any[];
+  ownerName: string;
+  ownerEmail: string | null;
+  ownerRole: string;
+  createdBy: string | null;
+  ownerNutritionistId: string | null;
+  dataComplete: boolean | null;
+}
+
+function getIngredientWarnings(ingredients: any[]): string[] {
+  const w: string[] = [];
+  if (!ingredients || ingredients.length === 0) {
+    w.push('Sin ingredientes');
+    return w;
+  }
+  for (const ing of ingredients) {
+    const name = (ing.name || '').trim();
+    if (/ y /i.test(name) || /\+/.test(name) || /&/.test(name)) {
+      w.push(`Compuesto: "${name}"`);
+    }
+    if (/\d+\s*(g|ml|kg|ud|piezas?|cucharada)/i.test(name)) {
+      w.push(`Cantidad en nombre: "${name}"`);
+    }
+    if (!ing.canonicalId) {
+      w.push(`Sin ID canónico: "${name}"`);
+    }
+  }
+  return w;
+}
+
+const PAGE_SIZE = 30;
+
+function LibraryTab() {
+  const { toast } = useToast();
+  const [recipes, setRecipes] = useState<LibRecipe[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [countryFilter, setCountryFilter] = useState('ALL');
+  const [ownerFilter, setOwnerFilter] = useState<'ALL' | 'ADMIN' | 'B2B'>('ALL');
+  const [warningsOnly, setWarningsOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const [detailRecipe, setDetailRecipe] = useState<LibRecipe | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    apiRequest('GET', '/api/admin/recipes-library')
+      .then(r => r.json())
+      .then(data => setRecipes(Array.isArray(data) ? data : []))
+      .catch(() => toast({ title: 'Error', description: 'No se pudieron cargar las recetas', variant: 'destructive' }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = recipes.filter(r => {
+    if (countryFilter !== 'ALL' && (r.country || 'GLOBAL') !== countryFilter) return false;
+    if (ownerFilter !== 'ALL' && r.ownerRole !== ownerFilter) return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      if (!r.name.toLowerCase().includes(q)) return false;
+    }
+    if (warningsOnly) {
+      const w = getIngredientWarnings(r.ingredients || []);
+      if (w.length === 0) return false;
+    }
+    return true;
+  });
+
+  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+  const paginated = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  useEffect(() => { setPage(0); }, [searchQuery, countryFilter, ownerFilter, warningsOnly]);
+
+  const countryCounts = recipes.reduce<Record<string, number>>((acc, r) => {
+    const c = r.country || 'GLOBAL';
+    acc[c] = (acc[c] || 0) + 1;
+    return acc;
+  }, {});
+
+  const handleExportCsv = () => {
+    const headers = ['País', 'Tipo comida', 'Nombre', 'Owner', 'Rol', 'Calorías', 'Proteína', 'Carbos', 'Grasa', 'Ing. 1', 'Ing. 2', 'Ing. 3', 'Ing. 4', 'Ing. 5', 'Ing. 6', '# Ingredientes', 'Warnings'];
+    const rows = filtered.map(r => {
+      const ings = (r.ingredients || []) as any[];
+      const warnings = getIngredientWarnings(ings);
+      return [
+        r.country || 'GLOBAL',
+        r.mealSlot || '',
+        `"${r.name.replace(/"/g, '""')}"`,
+        `"${r.ownerName.replace(/"/g, '""')}"`,
+        r.ownerRole,
+        r.calories,
+        r.protein,
+        r.carbs,
+        r.fat,
+        ...Array.from({ length: 6 }, (_, i) => ings[i] ? `"${ings[i].name?.replace(/"/g, '""') || ''}"` : ''),
+        ings.length,
+        warnings.length > 0 ? `"${warnings.join('; ').replace(/"/g, '""')}"` : '',
+      ].join(',');
+    });
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `wizfood_library_${countryFilter}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast({ title: 'CSV exportado', description: `${filtered.length} recetas exportadas.` });
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+        <span className="ml-2 text-muted-foreground text-sm">Cargando biblioteca...</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4" data-testid="admin-library-tab">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-primary" />
+            Biblioteca de Recetas
+          </h2>
+          <p className="text-xs text-muted-foreground">{recipes.length} recetas totales · QA de ingredientes por país</p>
+        </div>
+        <button
+          onClick={handleExportCsv}
+          className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 hover:bg-primary/20 text-primary text-sm rounded-xl transition-colors"
+          data-testid="button-export-csv"
+        >
+          <Download className="w-4 h-4" /> Exportar CSV ({filtered.length})
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2 items-center bg-card border border-border rounded-xl p-3">
+        <div className="flex items-center gap-1.5">
+          <Filter className="w-4 h-4 text-muted-foreground" />
+          <span className="text-xs text-muted-foreground">Filtros:</span>
+        </div>
+
+        <select
+          value={countryFilter}
+          onChange={e => setCountryFilter(e.target.value)}
+          className="bg-muted border border-border rounded-lg px-2 py-1.5 text-xs"
+          data-testid="select-country-filter"
+        >
+          <option value="ALL">Todos los países ({recipes.length})</option>
+          {COUNTRY_OPTIONS.map(c => (
+            <option key={c.code} value={c.code}>{c.flag} {c.label} ({countryCounts[c.code] || 0})</option>
+          ))}
+          {Object.keys(countryCounts).filter(k => !COUNTRY_OPTIONS.some(c => c.code === k) && k !== 'GLOBAL').map(k => (
+            <option key={k} value={k}>{k} ({countryCounts[k]})</option>
+          ))}
+        </select>
+
+        <select
+          value={ownerFilter}
+          onChange={e => setOwnerFilter(e.target.value as any)}
+          className="bg-muted border border-border rounded-lg px-2 py-1.5 text-xs"
+          data-testid="select-owner-filter"
+        >
+          <option value="ALL">Todos los owners</option>
+          <option value="ADMIN">Admin / Sistema</option>
+          <option value="B2B">Nutricionistas</option>
+        </select>
+
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={warningsOnly}
+            onChange={e => setWarningsOnly(e.target.checked)}
+            className="rounded accent-primary"
+            data-testid="checkbox-warnings-only"
+          />
+          <span className="text-xs text-amber-400 flex items-center gap-1">
+            <AlertTriangle className="w-3 h-3" /> Solo con warnings
+          </span>
+        </label>
+
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            placeholder="Buscar por nombre..."
+            className="w-full bg-muted border border-border rounded-lg pl-8 pr-3 py-1.5 text-xs"
+            data-testid="input-search-recipes"
+          />
+        </div>
+      </div>
+
+      <div className="text-xs text-muted-foreground">
+        Mostrando {paginated.length} de {filtered.length} recetas
+        {totalPages > 1 && ` · Página ${page + 1} de ${totalPages}`}
+      </div>
+
+      <div className="overflow-x-auto border border-border rounded-xl">
+        <table className="w-full text-xs" data-testid="table-recipes-library">
+          <thead>
+            <tr className="bg-muted/50 border-b border-border">
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">País</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Tipo</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap min-w-[200px]">Receta</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Owner</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 1</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 2</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 3</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 4</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 5</th>
+              <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Ing. 6</th>
+              <th className="text-center px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">#</th>
+              <th className="text-center px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Warnings</th>
+              <th className="text-center px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paginated.map(r => {
+              const ings = (r.ingredients || []) as any[];
+              const warnings = getIngredientWarnings(ings);
+              const hasWarnings = warnings.length > 0;
+              return (
+                <tr key={r.id} className={`border-b border-border/50 hover:bg-muted/30 transition-colors ${hasWarnings ? 'bg-amber-500/5' : ''}`} data-testid={`row-recipe-${r.id}`}>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span title={r.country || 'GLOBAL'}>{getCountryFlag(r.country)}</span>
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-muted-foreground capitalize">{r.mealSlot || '—'}</td>
+                  <td className="px-3 py-2 font-medium max-w-[220px] truncate" title={r.name}>{r.name}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${r.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-blue-500/10 text-blue-400'}`}>
+                      {r.ownerRole === 'ADMIN' ? 'Admin' : r.ownerName}
+                    </span>
+                  </td>
+                  {Array.from({ length: 6 }, (_, i) => (
+                    <td key={i} className="px-3 py-2 whitespace-nowrap max-w-[120px] truncate text-muted-foreground" title={ings[i]?.name}>
+                      {ings[i] ? (
+                        <span className={!ings[i].canonicalId ? 'text-amber-400' : ''}>
+                          {ings[i].name}{ings[i].quantity ? ` (${ings[i].quantity}${ings[i].unit || ''})` : ''}
+                        </span>
+                      ) : '—'}
+                    </td>
+                  ))}
+                  <td className="px-3 py-2 text-center">
+                    <span className="text-muted-foreground">{ings.length}</span>
+                    {ings.length > 6 && <span className="text-[10px] text-primary ml-0.5">+{ings.length - 6}</span>}
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    {hasWarnings ? (
+                      <button
+                        onClick={() => setDetailRecipe(r)}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] hover:bg-amber-500/25 transition-colors"
+                        title={warnings.join('\n')}
+                        data-testid={`badge-warnings-${r.id}`}
+                      >
+                        <AlertTriangle className="w-3 h-3" /> {warnings.length}
+                      </button>
+                    ) : (
+                      <span className="text-green-400 text-[10px]">✓</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-center">
+                    <div className="flex items-center gap-1 justify-center">
+                      <button
+                        onClick={() => setDetailRecipe(r)}
+                        className="p-1 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        title="Ver detalle"
+                        data-testid={`button-view-${r.id}`}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <a
+                        href={`/recipes/${r.id}/edit`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                        title="Editar receta"
+                        data-testid={`button-edit-${r.id}`}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-2 py-2">
+          <button
+            onClick={() => setPage(p => Math.max(0, p - 1))}
+            disabled={page === 0}
+            className="px-3 py-1.5 bg-muted rounded-lg text-xs disabled:opacity-40 hover:bg-muted/80 transition-colors"
+            data-testid="button-prev-page"
+          >
+            Anterior
+          </button>
+          <span className="text-xs text-muted-foreground">
+            {page + 1} / {totalPages}
+          </span>
+          <button
+            onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+            disabled={page >= totalPages - 1}
+            className="px-3 py-1.5 bg-muted rounded-lg text-xs disabled:opacity-40 hover:bg-muted/80 transition-colors"
+            data-testid="button-next-page"
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
+
+      {filtered.length === 0 && (
+        <div className="text-center text-muted-foreground text-sm py-10">
+          No se encontraron recetas con los filtros seleccionados.
+        </div>
+      )}
+
+      {detailRecipe && (
+        <RecipeDetailDrawer recipe={detailRecipe} onClose={() => setDetailRecipe(null)} />
+      )}
+    </div>
+  );
+}
+
+function RecipeDetailDrawer({ recipe, onClose }: { recipe: LibRecipe; onClose: () => void }) {
+  const ings = (recipe.ingredients || []) as any[];
+  const warnings = getIngredientWarnings(ings);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" data-testid="drawer-recipe-detail">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative w-full max-w-lg bg-card border-l border-border overflow-y-auto p-6 space-y-5 animate-in slide-in-from-right duration-300">
+        <div className="flex items-start justify-between">
+          <div>
+            <h3 className="text-lg font-bold">{recipe.name}</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              {getCountryFlag(recipe.country)} {recipe.country || 'GLOBAL'} · {recipe.mealSlot || 'Sin tipo'} · {recipe.calories} kcal
+            </p>
+          </div>
+          <button onClick={onClose} className="p-1 rounded hover:bg-muted" data-testid="button-close-drawer">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="flex gap-2 flex-wrap">
+          <span className={`text-[10px] px-2 py-0.5 rounded-full ${recipe.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-blue-500/10 text-blue-400'}`}>
+            {recipe.ownerRole === 'ADMIN' ? 'Admin / Sistema' : `B2B: ${recipe.ownerName}`}
+          </span>
+          <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+            P:{recipe.protein}g C:{recipe.carbs}g G:{recipe.fat}g
+          </span>
+        </div>
+
+        {warnings.length > 0 && (
+          <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 space-y-1">
+            <p className="text-xs font-medium text-amber-400 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4" /> {warnings.length} warning(s)
+            </p>
+            {warnings.map((w, i) => (
+              <p key={i} className="text-[11px] text-amber-300/80 pl-5">• {w}</p>
+            ))}
+          </div>
+        )}
+
+        <div>
+          <h4 className="text-sm font-semibold mb-2">Ingredientes ({ings.length})</h4>
+          <div className="space-y-1.5">
+            {ings.map((ing: any, i: number) => {
+              const hasCompound = / y /i.test(ing.name) || /\+/.test(ing.name) || /&/.test(ing.name);
+              const hasQtyInName = /\d+\s*(g|ml|kg|ud|piezas?|cucharada)/i.test(ing.name);
+              const noCanonical = !ing.canonicalId;
+              const hasIssue = hasCompound || hasQtyInName || noCanonical;
+              return (
+                <div key={i} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs ${hasIssue ? 'bg-amber-500/10 border border-amber-500/20' : 'bg-muted/50'}`} data-testid={`detail-ing-${i}`}>
+                  <span className="text-muted-foreground w-5 text-right shrink-0">{i + 1}.</span>
+                  <span className={`flex-1 ${hasIssue ? 'text-amber-300' : 'text-foreground'}`}>
+                    {ing.name}
+                  </span>
+                  <span className="text-muted-foreground shrink-0">{ing.quantity} {ing.unit}</span>
+                  <div className="flex gap-1 shrink-0">
+                    {noCanonical && <span className="px-1 py-0.5 rounded bg-amber-500/20 text-amber-400 text-[9px]">sin ID</span>}
+                    {hasCompound && <span className="px-1 py-0.5 rounded bg-red-500/20 text-red-400 text-[9px]">compuesto</span>}
+                    {hasQtyInName && <span className="px-1 py-0.5 rounded bg-orange-500/20 text-orange-400 text-[9px]">qty en nombre</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex gap-2 pt-2">
+          <a
+            href={`/recipes/${recipe.id}/edit`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-colors"
+            data-testid="button-edit-recipe-drawer"
+          >
+            <ExternalLink className="w-4 h-4" /> Editar receta
+          </a>
+          <button
+            onClick={onClose}
+            className="px-4 py-2.5 bg-muted text-muted-foreground rounded-xl text-sm hover:bg-muted/80 transition-colors"
+            data-testid="button-close-detail"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
