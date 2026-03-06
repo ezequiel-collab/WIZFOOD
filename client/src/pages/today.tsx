@@ -269,7 +269,7 @@ export default function TodayPage() {
             data-testid="button-meal-photo"
           >
             <Camera className="w-4 h-4" />
-            <span className="text-xs">Foto comida</span>
+            <span className="text-xs">Registrar comida con foto</span>
           </Button>
           <Button
             size="sm"

@@ -15,7 +15,8 @@ const MEAL_TYPES = [
   { value: 'almuerzo', label: 'Almuerzo' },
   { value: 'merienda', label: 'Merienda' },
   { value: 'cena', label: 'Cena' },
-  { value: 'snack', label: 'Snack' },
+  { value: 'snack', label: 'Snack / Colación' },
+  { value: 'fuera_del_plan', label: 'Fuera del plan' },
 ];
 
 const TIER_COLORS: Record<string, string> = {
@@ -187,7 +188,7 @@ export default function MealPhotoPage() {
           <ArrowLeft className="w-5 h-5" />
         </Button>
         <div>
-          <h2 className="text-xl font-bold tracking-tight" data-testid="text-meal-photo-title">Registrar comida por foto</h2>
+          <h2 className="text-xl font-bold tracking-tight" data-testid="text-meal-photo-title">Registrar comida con foto</h2>
           <p className="text-xs text-muted-foreground">Tomá o subí una foto de tu comida</p>
         </div>
       </div>
@@ -296,25 +297,24 @@ export default function MealPhotoPage() {
           <Card className="bg-card border-border rounded-xl" data-testid="card-meal-details">
             <CardContent className="p-4 space-y-4">
               <div>
-                <label className="text-xs text-muted-foreground mb-1.5 block">Tipo de comida</label>
-                {editMode ? (
-                  <div className="grid grid-cols-3 gap-2">
-                    {MEAL_TYPES.map(mt => (
-                      <button
-                        key={mt.value}
-                        onClick={() => setMealType(mt.value)}
-                        className={`text-xs py-2 px-3 rounded-xl border transition-colors ${
-                          mealType === mt.value ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted border-border hover:border-primary/50'
-                        }`}
-                        data-testid={`button-mealtype-${mt.value}`}
-                      >
-                        {mt.label}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm font-medium capitalize" data-testid="text-mealtype">{MEAL_TYPES.find(m => m.value === mealType)?.label || mealType}</p>
-                )}
+                <label className="text-xs text-muted-foreground mb-1.5 block">Tipo de comida {analysis && <span className="text-primary">(sugerido por el sistema, podés cambiarlo)</span>}</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {MEAL_TYPES.map(mt => (
+                    <button
+                      key={mt.value}
+                      onClick={() => {
+                        setMealType(mt.value);
+                        if (mt.value === 'fuera_del_plan') setInPlan(false);
+                      }}
+                      className={`text-xs py-2 px-3 rounded-xl border transition-colors ${
+                        mealType === mt.value ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted border-border hover:border-primary/50'
+                      }`}
+                      data-testid={`button-mealtype-${mt.value}`}
+                    >
+                      {mt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {editMode && (
