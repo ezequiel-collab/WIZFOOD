@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
   AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
-  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera, ShieldAlert,
+  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera, ShieldAlert, UtensilsCrossed,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation } from 'wouter';
@@ -712,15 +712,7 @@ export default function TodayPage() {
                 >
                   <CardContent className="p-4">
                     <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                        isCompleted ? 'bg-primary/20' : 'bg-muted/50'
-                      }`}>
-                        {isCompleted ? (
-                          <CheckCircle2 className="w-5 h-5 text-primary" />
-                        ) : (
-                          <div className="w-5 h-5 rounded-full border-2 border-white/20" />
-                        )}
-                      </div>
+                      <RecipeThumbnail image={meal.recipe?.image} name={meal.recipe?.name} isCompleted={isCompleted} idx={idx} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-0.5">
                           <span className="text-[10px] uppercase tracking-wider text-primary font-bold">{meal.type}</span>
@@ -862,6 +854,38 @@ export default function TodayPage() {
           onTrackingUpdated={handleTrackingUpdated}
           userCountry={(user as any)?.profile?.country}
         />
+      )}
+    </div>
+  );
+}
+
+function RecipeThumbnail({ image, name, isCompleted, idx }: { image?: string | null; name?: string; isCompleted: boolean; idx: number }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = image && !failed;
+
+  return (
+    <div className="relative w-12 h-12 rounded-xl shrink-0 overflow-hidden" data-testid={`thumbnail-recipe-${idx}`}>
+      {showImage ? (
+        <img
+          src={image}
+          alt={name || ''}
+          className="w-full h-full object-cover"
+          onError={() => setFailed(true)}
+          data-testid={`img-recipe-${idx}`}
+        />
+      ) : (
+        <div className={`w-full h-full flex items-center justify-center ${isCompleted ? 'bg-primary/20' : 'bg-muted/50'}`}>
+          {isCompleted ? (
+            <CheckCircle2 className="w-5 h-5 text-primary" />
+          ) : (
+            <UtensilsCrossed className="w-5 h-5 text-muted-foreground/50" />
+          )}
+        </div>
+      )}
+      {isCompleted && showImage && (
+        <div className="absolute inset-0 bg-primary/30 flex items-center justify-center">
+          <CheckCircle2 className="w-5 h-5 text-white" />
+        </div>
       )}
     </div>
   );

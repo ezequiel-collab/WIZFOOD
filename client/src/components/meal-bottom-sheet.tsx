@@ -389,15 +389,7 @@ export default function MealBottomSheet({
               )}
 
               <div className="flex gap-4 mb-5">
-                {recipe.image ? (
-                  <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-muted/50">
-                    <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
-                  </div>
-                ) : (
-                  <div className="w-20 h-20 rounded-xl flex-shrink-0 bg-muted/50 flex items-center justify-center">
-                    <Utensils className="w-8 h-8 text-muted-foreground/40" />
-                  </div>
-                )}
+                <RecipeImageBox image={recipe.image} name={recipe.name} />
                 <div className="flex-1 min-w-0">
                   <h3 className="font-bold text-lg leading-tight mb-1" data-testid="text-meal-name">{recipe.name}</h3>
                   {originalRecipeId && (
@@ -884,5 +876,28 @@ export default function MealBottomSheet({
         </div>
       </div>
     </>
+  );
+}
+
+function RecipeImageBox({ image, name }: { image?: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = image && !failed;
+
+  return (
+    <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-muted/50" data-testid="box-recipe-image">
+      {showImage ? (
+        <img
+          src={image}
+          alt={name}
+          className="w-full h-full object-cover"
+          onError={() => setFailed(true)}
+          data-testid="img-meal-recipe"
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center">
+          <Utensils className="w-8 h-8 text-muted-foreground/40" />
+        </div>
+      )}
+    </div>
   );
 }
