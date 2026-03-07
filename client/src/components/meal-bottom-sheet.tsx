@@ -842,15 +842,7 @@ export default function MealBottomSheet({
                       data-testid={`card-alternative-${alt.id}`}
                     >
                       <CardContent className="p-3 flex items-center gap-3">
-                        {alt.image ? (
-                          <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-muted/50">
-                            <img src={alt.image} alt={alt.name} className="w-full h-full object-cover" />
-                          </div>
-                        ) : (
-                          <div className="w-12 h-12 rounded-lg flex-shrink-0 bg-muted/50 flex items-center justify-center">
-                            <Utensils className="w-5 h-5 text-muted-foreground/40" />
-                          </div>
-                        )}
+                        <AltRecipeThumb image={alt.image} name={alt.name} />
                         <div className="flex-1 min-w-0">
                           <div className="font-medium text-sm truncate">{alt.name}</div>
                           <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
@@ -896,6 +888,28 @@ function RecipeImageBox({ image, name }: { image?: string | null; name: string }
       ) : (
         <div className="w-full h-full flex items-center justify-center">
           <Utensils className="w-8 h-8 text-muted-foreground/40" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AltRecipeThumb({ image, name }: { image?: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = image && !failed;
+
+  return (
+    <div className="w-12 h-12 rounded-lg overflow-hidden flex-shrink-0 bg-muted/50">
+      {showImage ? (
+        <img
+          src={image}
+          alt={name}
+          className="w-full h-full object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center">
+          <Utensils className="w-5 h-5 text-muted-foreground/40" />
         </div>
       )}
     </div>

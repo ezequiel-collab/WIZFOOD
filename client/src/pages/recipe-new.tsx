@@ -402,7 +402,7 @@ export default function RecipeNew() {
               />
               {imagePreview ? (
                 <div className="relative h-40 rounded-xl overflow-hidden border border-border">
-                  <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" />
+                  <img src={imagePreview} alt="Preview" className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                   <div className="absolute top-2 right-2 flex gap-2">
                     <Button
                       type="button"

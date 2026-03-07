@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2 } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2, UtensilsCrossed } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag, getMacroTypeLabel } from '@shared/schema';
@@ -271,22 +271,7 @@ export default function RecipesPage() {
 
           return (
             <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer" data-testid={`card-recipe-${recipe.id}`}>
-              {recipe.image && (
-                <div className="h-32 w-full relative">
-                  <img src={recipe.image} alt={recipe.name} className="w-full h-full object-cover" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
-                  <div className="absolute bottom-2 left-4 flex gap-1">
-                    <Badge variant="secondary" className="bg-secondary/80 text-white backdrop-blur-sm border-none">
-                      {getMacroTypeLabel(recipe.macroType)}
-                    </Badge>
-                    {recipe.isGlobal && (
-                      <Badge className="bg-blue-500/20 text-blue-400 backdrop-blur-sm border-none text-[10px]">
-                        <Globe size={10} className="mr-0.5" /> Global
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              )}
+              <RecipeCardImage recipe={recipe} />
               <CardContent className="p-4">
                 {!recipe.image && (
                   <div className="mb-2 flex gap-1">
@@ -413,6 +398,35 @@ export default function RecipesPage() {
           <div className="text-center py-12 text-muted-foreground">
             No se encontraron recetas.
           </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function RecipeCardImage({ recipe }: { recipe: any }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!recipe.image || failed) return null;
+
+  return (
+    <div className="h-32 w-full relative">
+      <img
+        src={recipe.image}
+        alt={recipe.name}
+        className="w-full h-full object-cover"
+        onError={() => setFailed(true)}
+        data-testid={`img-recipe-card-${recipe.id}`}
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-background/90 to-transparent" />
+      <div className="absolute bottom-2 left-4 flex gap-1">
+        <Badge variant="secondary" className="bg-secondary/80 text-white backdrop-blur-sm border-none">
+          {getMacroTypeLabel(recipe.macroType)}
+        </Badge>
+        {recipe.isGlobal && (
+          <Badge className="bg-blue-500/20 text-blue-400 backdrop-blur-sm border-none text-[10px]">
+            <Globe size={10} className="mr-0.5" /> Global
+          </Badge>
         )}
       </div>
     </div>
