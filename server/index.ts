@@ -10,10 +10,13 @@ import {
   errorHandlerWithSentry,
   structuredLog,
 } from "./observability";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 
 const app = express();
 
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')));
+
+registerObjectStorageRoutes(app);
 const httpServer = createServer(app);
 
 declare module "http" {

@@ -166,20 +166,24 @@ export default function RecipeNew() {
     if (!imageFile) return imageUrl || null;
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('file', imageFile);
       const token = localStorage.getItem('wizfood_token');
-      const resp = await fetch('/api/uploads/recipe-image', {
+      const metaResp = await fetch('/api/uploads/recipe-image', {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: fd,
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: imageFile.name, size: imageFile.size, contentType: imageFile.type }),
       });
-      if (!resp.ok) {
-        const err = await resp.json().catch(() => ({ message: 'Error al subir imagen' }));
+      if (!metaResp.ok) {
+        const err = await metaResp.json().catch(() => ({ message: 'Error al subir imagen' }));
         throw new Error(err.message);
       }
-      const data = await resp.json();
-      return data.url;
+      const { uploadURL, objectPath } = await metaResp.json();
+      const putResp = await fetch(uploadURL, {
+        method: 'PUT',
+        body: imageFile,
+        headers: { 'Content-Type': imageFile.type || 'application/octet-stream' },
+      });
+      if (!putResp.ok) throw new Error('Error al subir archivo al almacenamiento.');
+      return objectPath;
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Error de imagen', description: err.message });
       return null;

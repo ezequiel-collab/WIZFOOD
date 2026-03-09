@@ -14,11 +14,14 @@ import { analyzeMealPhoto } from "./meal-vision";
 import { openai } from "./replit_integrations/image/client";
 import { calculateTargets, profileToTargetInputs, distributeMealTargets, type TargetResult, type MealSlotTargets } from "./tdee-engine";
 import { resolveAndLinkIngredients } from "./ingredient-resolver";
+import { ObjectStorageService } from "./replit_integrations/object_storage";
 
 const uploadsDir = path.resolve(process.cwd(), 'public/uploads/recipes');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
+
+const objectStorageService = new ObjectStorageService();
 
 const logosDir = path.resolve(process.cwd(), 'public/uploads/logos');
 if (!fs.existsSync(logosDir)) {
@@ -596,20 +599,26 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   // UPLOADS
   // ════════════════════════════════════════════
-  app.post("/api/uploads/recipe-image", authMiddleware, (req: AuthRequest, res) => {
-    recipeImageUpload.single('file')(req, res, (err: any) => {
-      if (err) {
-        if (err.code === 'LIMIT_FILE_SIZE') {
-          return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
-        }
-        return res.status(400).json({ message: err.message || 'Error al subir imagen.' });
+  app.post("/api/uploads/recipe-image", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const { name, size, contentType } = req.body;
+      if (!name) {
+        return res.status(400).json({ message: 'Falta el nombre del archivo.' });
       }
-      if (!req.file) {
-        return res.status(400).json({ message: 'No se recibió ningún archivo.' });
+      const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+      if (contentType && !allowed.includes(contentType)) {
+        return res.status(400).json({ message: 'Formato no permitido. Usa JPEG, PNG o WebP.' });
       }
-      const url = `/uploads/recipes/${req.file.filename}`;
-      res.json({ url });
-    });
+      if (size && size > 5 * 1024 * 1024) {
+        return res.status(413).json({ message: 'El archivo excede el límite de 5 MB.' });
+      }
+      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
+      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+      res.json({ uploadURL, objectPath, url: objectPath });
+    } catch (error: any) {
+      console.error("Error generating recipe image upload URL:", error);
+      res.status(500).json({ message: 'Error al generar URL de subida.' });
+    }
   });
 
   app.post("/api/uploads/logo", authMiddleware, requireRole("B2B"), (req: AuthRequest, res) => {
