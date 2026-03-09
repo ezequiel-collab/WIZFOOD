@@ -601,6 +601,9 @@ export async function registerRoutes(
   // ════════════════════════════════════════════
   app.post("/api/uploads/recipe-image", authMiddleware, async (req: AuthRequest, res) => {
     try {
+      if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({ message: 'Solicitud inválida. Recargá la página y volvé a intentar.' });
+      }
       const { name, size, contentType } = req.body;
       if (!name) {
         return res.status(400).json({ message: 'Falta el nombre del archivo.' });
@@ -617,7 +620,11 @@ export async function registerRoutes(
       res.json({ uploadURL, objectPath, url: objectPath });
     } catch (error: any) {
       console.error("Error generating recipe image upload URL:", error);
-      res.status(500).json({ message: 'Error al generar URL de subida.' });
+      const detail = error?.message || '';
+      if (detail.includes('PRIVATE_OBJECT_DIR not set') || detail.includes('PUBLIC_OBJECT_SEARCH_PATHS not set')) {
+        return res.status(503).json({ message: 'Almacenamiento no configurado. Contacta al administrador.' });
+      }
+      res.status(500).json({ message: 'Error al generar URL de subida. Intenta de nuevo.' });
     }
   });
 

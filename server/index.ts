@@ -16,7 +16,6 @@ const app = express();
 
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'public/uploads')));
 
-registerObjectStorageRoutes(app);
 const httpServer = createServer(app);
 
 declare module "http" {
@@ -36,6 +35,8 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
+
+registerObjectStorageRoutes(app);
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
