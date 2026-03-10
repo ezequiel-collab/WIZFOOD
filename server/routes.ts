@@ -774,6 +774,36 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/recipes/:id/image", authMiddleware, async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.userId!);
+      if (!user || (user.role !== 'B2B' && user.role !== 'ADMIN')) {
+        return res.status(403).json({ message: "Sin permisos" });
+      }
+      const existing = await store.getRecipeById(req.params.id as string);
+      if (!existing) return res.status(404).json({ message: "Receta no encontrada" });
+
+      if (user.role === 'B2B') {
+        if (existing.isGlobal || existing.ownerNutritionistId !== user.id) {
+          return res.status(403).json({ message: "No podés editar recetas globales o de otro nutricionista" });
+        }
+      }
+      if (user.role === 'ADMIN' && !existing.isGlobal && existing.ownerNutritionistId && existing.ownerNutritionistId !== user.id) {
+        return res.status(403).json({ message: "Esta receta pertenece a otro nutricionista" });
+      }
+
+      const { image } = req.body;
+      if (!image || typeof image !== 'string') {
+        return res.status(400).json({ message: "Se requiere un campo 'image' válido" });
+      }
+
+      await store.updateRecipeImage(req.params.id as string, image);
+      res.json({ success: true, image });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar imagen" });
+    }
+  });
+
   app.delete("/api/recipes/:id", authMiddleware, async (req: AuthRequest, res) => {
     try {
       const user = await store.getUserById(req.userId!);

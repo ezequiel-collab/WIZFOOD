@@ -41,11 +41,15 @@ export function InlineImageUpload({ recipeId, recipeName, hasImage, onImageUpdat
       const objectPath = await uploadRecipeImage(compressed);
 
       const token = localStorage.getItem('wizfood_token');
-      await fetch(`/api/recipes/${recipeId}`, {
-        method: 'PUT',
+      const resp = await fetch(`/api/recipes/${recipeId}/image`, {
+        method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: objectPath }),
       });
+      if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({ message: 'Error del servidor' }));
+        throw new Error(errBody.message || `HTTP ${resp.status}`);
+      }
 
       onImageUpdated(recipeId, objectPath);
       setDone(true);

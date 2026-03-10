@@ -120,23 +120,28 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
     });
   };
 
+  const [summary, setSummary] = useState<{ assigned: number; replaced: number; skippedNoMatch: number; skippedNoConfirm: number; errors: number } | null>(null);
+
   const handleUploadAll = async () => {
     setUploading(true);
-    let success = 0;
-    let skipped = 0;
+    setSummary(null);
+    let assigned = 0;
+    let replaced = 0;
+    let skippedNoMatch = 0;
+    let skippedNoConfirm = 0;
     let errors = 0;
 
     for (let i = 0; i < matches.length; i++) {
       const m = matches[i];
       if (m.status === 'done') continue;
       if (!m.recipeId) {
-        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped' } : item));
-        skipped++;
+        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped', errorMsg: 'Sin receta asignada' } : item));
+        skippedNoMatch++;
         continue;
       }
       if (m.recipeHasImage && !m.confirmReplace) {
-        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped' } : item));
-        skipped++;
+        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped', errorMsg: 'Tiene imagen, no se confirmó reemplazo' } : item));
+        skippedNoConfirm++;
         continue;
       }
 
@@ -146,15 +151,23 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
         const objectPath = await uploadRecipeImage(fileToUpload);
 
         const token = localStorage.getItem('wizfood_token');
-        await fetch(`/api/recipes/${m.recipeId}`, {
-          method: 'PUT',
+        const patchResp = await fetch(`/api/recipes/${m.recipeId}/image`, {
+          method: 'PATCH',
           headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ image: objectPath }),
         });
+        if (!patchResp.ok) {
+          const errBody = await patchResp.json().catch(() => ({ message: 'Error del servidor' }));
+          throw new Error(errBody.message || `HTTP ${patchResp.status}`);
+        }
 
         setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'done' } : item));
         onImageUpdated(m.recipeId, objectPath);
-        success++;
+        if (m.recipeHasImage) {
+          replaced++;
+        } else {
+          assigned++;
+        }
       } catch (err: any) {
         setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'error', errorMsg: err.message } : item));
         errors++;
@@ -162,10 +175,7 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
     }
 
     setUploading(false);
-    toast({
-      title: 'Carga masiva completada',
-      description: `${success} subidas · ${skipped} omitidas · ${errors} errores`,
-    });
+    setSummary({ assigned, replaced, skippedNoMatch, skippedNoConfirm, errors });
   };
 
   const pendingCount = matches.filter(m => m.status === 'pending' && m.recipeId && (!m.recipeHasImage || m.confirmReplace)).length;
@@ -333,6 +343,47 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
             </div>
           ))}
         </div>
+
+        {summary && (
+          <div className="p-4 border-t border-border bg-muted/30 space-y-2" data-testid="batch-summary">
+            <h3 className="text-sm font-bold text-foreground">Resumen de carga masiva</h3>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+              {summary.assigned > 0 && (
+                <div className="flex items-center gap-1.5 text-green-400">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{summary.assigned} imagen(es) asignada(s)</span>
+                </div>
+              )}
+              {summary.replaced > 0 && (
+                <div className="flex items-center gap-1.5 text-amber-400">
+                  <Replace className="w-3.5 h-3.5" />
+                  <span>{summary.replaced} imagen(es) reemplazada(s)</span>
+                </div>
+              )}
+              {summary.skippedNoMatch > 0 && (
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>{summary.skippedNoMatch} sin receta asignada</span>
+                </div>
+              )}
+              {summary.skippedNoConfirm > 0 && (
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>{summary.skippedNoConfirm} omitida(s) (imagen existente, sin confirmar reemplazo)</span>
+                </div>
+              )}
+              {summary.errors > 0 && (
+                <div className="flex items-center gap-1.5 text-red-400">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>{summary.errors} error(es)</span>
+                </div>
+              )}
+              {summary.assigned === 0 && summary.replaced === 0 && summary.errors === 0 && (
+                <div className="col-span-2 text-muted-foreground">No se subieron imágenes.</div>
+              )}
+            </div>
+          </div>
+        )}
 
         {matches.length > 0 && (
           <div className="flex items-center justify-between p-4 border-t border-border bg-muted/30">

@@ -352,6 +352,11 @@ export async function updateRecipe(id: string, data: {
   return getRecipeById(id);
 }
 
+export async function updateRecipeImage(id: string, image: string) {
+  await db.update(recipes).set({ image }).where(eq(recipes.id, id));
+  return getRecipeById(id);
+}
+
 export async function findRecipesBySimilarity(
   query: string,
   opts: { country?: string | null; mealSlot?: string | null; nutritionistId?: string | null; limit?: number }
