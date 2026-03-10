@@ -130,6 +130,7 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
     let skippedNoMatch = 0;
     let skippedNoConfirm = 0;
     let errors = 0;
+    const uploadedRecipeIds = new Set<string>();
 
     for (let i = 0; i < matches.length; i++) {
       const m = matches[i];
@@ -139,8 +140,11 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
         skippedNoMatch++;
         continue;
       }
-      if (m.recipeHasImage && !m.confirmReplace) {
-        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped', errorMsg: 'Tiene imagen, no se confirmó reemplazo' } : item));
+
+      const alreadyUploaded = uploadedRecipeIds.has(m.recipeId);
+      const effectiveHasImage = m.recipeHasImage || alreadyUploaded;
+      if (effectiveHasImage && !m.confirmReplace) {
+        setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'skipped', errorMsg: alreadyUploaded ? 'Otra imagen ya subida para esta receta en este lote' : 'Tiene imagen, no se confirmó reemplazo' } : item));
         skippedNoConfirm++;
         continue;
       }
@@ -161,6 +165,7 @@ export function BatchImageUploadModal({ recipes, onClose, onImageUpdated }: Prop
           throw new Error(errBody.message || `HTTP ${patchResp.status}`);
         }
 
+        uploadedRecipeIds.add(m.recipeId);
         setMatches(prev => prev.map((item, j) => j === i ? { ...item, status: 'done' } : item));
         onImageUpdated(m.recipeId, objectPath);
         if (m.recipeHasImage) {
