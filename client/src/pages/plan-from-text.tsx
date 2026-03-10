@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { COUNTRY_OPTIONS } from '@shared/schema';
 import { trackEvent } from '@/lib/analytics';
+import { compressImage } from '@/lib/image-utils';
 
 interface RecipeMatch {
   id: string;
@@ -62,35 +63,6 @@ function normalizeOcrText(raw: string): string {
 
   t = t.replace(/\n{3,}/g, '\n\n').trim();
   return t;
-}
-
-function resizeImageBlob(file: File, maxWidth: number = 1600): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new window.Image();
-    const url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      let w = img.width;
-      let h = img.height;
-      if (w > maxWidth) {
-        h = Math.round(h * (maxWidth / w));
-        w = maxWidth;
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return reject(new Error('Canvas not supported'));
-      ctx.drawImage(img, 0, 0, w, h);
-      canvas.toBlob(
-        (blob) => blob ? resolve(blob) : reject(new Error('Blob conversion failed')),
-        'image/jpeg',
-        0.85
-      );
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image load failed')); };
-    img.src = url;
-  });
 }
 
 export default function PlanFromTextPage() {
@@ -211,7 +183,7 @@ export default function PlanFromTextPage() {
     setOcrStatus('Preparando imagen…');
 
     try {
-      const resizedBlob = await resizeImageBlob(file, 1600);
+      const resizedBlob = await compressImage(file, 1600, 0.85, 'image/jpeg');
       setOcrStatus('Cargando motor OCR…');
       setOcrProgress(5);
 

@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 import { COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
+import { BatchImageUploadModal } from '@/components/batch-image-upload';
+import { InlineImageUpload } from '@/components/inline-image-upload';
 
 type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs' | 'library';
 
@@ -1379,6 +1381,7 @@ interface LibRecipe {
   createdBy: string | null;
   ownerNutritionistId: string | null;
   dataComplete: boolean | null;
+  image?: string | null;
 }
 
 function getIngredientWarnings(ingredients: any[]): string[] {
@@ -1412,8 +1415,14 @@ function LibraryTab() {
   const [countryFilter, setCountryFilter] = useState('ALL');
   const [ownerFilter, setOwnerFilter] = useState<'ALL' | 'ADMIN' | 'B2B'>('ALL');
   const [warningsOnly, setWarningsOnly] = useState(false);
+  const [noImageOnly, setNoImageOnly] = useState(false);
   const [page, setPage] = useState(0);
   const [detailRecipe, setDetailRecipe] = useState<LibRecipe | null>(null);
+  const [showBatchUpload, setShowBatchUpload] = useState(false);
+
+  const handleImageUpdated = (recipeId: string, objectPath: string) => {
+    setRecipes(prev => prev.map(r => r.id === recipeId ? { ...r, image: objectPath } : r));
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -1435,13 +1444,16 @@ function LibraryTab() {
       const w = getIngredientWarnings(r.ingredients || []);
       if (w.length === 0) return false;
     }
+    if (noImageOnly && r.image) return false;
     return true;
   });
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const paginated = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
-  useEffect(() => { setPage(0); }, [searchQuery, countryFilter, ownerFilter, warningsOnly]);
+  useEffect(() => { setPage(0); }, [searchQuery, countryFilter, ownerFilter, warningsOnly, noImageOnly]);
+
+  const noImageCount = recipes.filter(r => !r.image).length;
 
   const countryCounts = recipes.reduce<Record<string, number>>((acc, r) => {
     const c = r.country || 'GLOBAL';
@@ -1499,13 +1511,22 @@ function LibraryTab() {
           </h2>
           <p className="text-xs text-muted-foreground">{recipes.length} recetas totales · QA de ingredientes por país</p>
         </div>
-        <button
-          onClick={handleExportCsv}
-          className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 hover:bg-primary/20 text-primary text-sm rounded-xl transition-colors"
-          data-testid="button-export-csv"
-        >
-          <Download className="w-4 h-4" /> Exportar CSV ({filtered.length})
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowBatchUpload(true)}
+            className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 hover:bg-primary/20 text-primary text-sm rounded-xl transition-colors"
+            data-testid="button-batch-upload"
+          >
+            <ImageIcon className="w-4 h-4" /> Imágenes ({noImageCount} sin)
+          </button>
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-1.5 px-3 py-2 bg-primary/10 hover:bg-primary/20 text-primary text-sm rounded-xl transition-colors"
+            data-testid="button-export-csv"
+          >
+            <Download className="w-4 h-4" /> CSV ({filtered.length})
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2 items-center bg-card border border-border rounded-xl p-3">
@@ -1553,6 +1574,19 @@ function LibraryTab() {
           </span>
         </label>
 
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={noImageOnly}
+            onChange={e => setNoImageOnly(e.target.checked)}
+            className="rounded accent-primary"
+            data-testid="checkbox-no-image-only"
+          />
+          <span className="text-xs text-blue-400 flex items-center gap-1">
+            <ImageIcon className="w-3 h-3" /> Sin imagen ({noImageCount})
+          </span>
+        </label>
+
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input
@@ -1575,6 +1609,7 @@ function LibraryTab() {
         <table className="w-full text-xs" data-testid="table-recipes-library">
           <thead>
             <tr className="bg-muted/50 border-b border-border">
+              <th className="text-center px-2 py-2 font-medium text-muted-foreground whitespace-nowrap w-8">📷</th>
               <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">País</th>
               <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap">Tipo</th>
               <th className="text-left px-3 py-2 font-medium text-muted-foreground whitespace-nowrap min-w-[200px]">Receta</th>
@@ -1597,6 +1632,19 @@ function LibraryTab() {
               const hasWarnings = warnings.length > 0;
               return (
                 <tr key={r.id} className={`border-b border-border/50 hover:bg-muted/30 transition-colors ${hasWarnings ? 'bg-amber-500/5' : ''}`} data-testid={`row-recipe-${r.id}`}>
+                  <td className="px-2 py-2 text-center">
+                    {r.image ? (
+                      <span className="text-green-400 text-[10px]" title="Tiene imagen">✓</span>
+                    ) : (
+                      <InlineImageUpload
+                        recipeId={r.id}
+                        recipeName={r.name}
+                        hasImage={!!r.image}
+                        onImageUpdated={handleImageUpdated}
+                        compact
+                      />
+                    )}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span title={r.country || 'GLOBAL'}>{getCountryFlag(r.country)}</span>
                   </td>
@@ -1636,6 +1684,15 @@ function LibraryTab() {
                   </td>
                   <td className="px-3 py-2 text-center">
                     <div className="flex items-center gap-1 justify-center">
+                      {r.image && (
+                        <InlineImageUpload
+                          recipeId={r.id}
+                          recipeName={r.name}
+                          hasImage={!!r.image}
+                          onImageUpdated={handleImageUpdated}
+                          compact
+                        />
+                      )}
                       <button
                         onClick={() => setDetailRecipe(r)}
                         className="p-1 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
@@ -1695,6 +1752,14 @@ function LibraryTab() {
 
       {detailRecipe && (
         <RecipeDetailDrawer recipe={detailRecipe} onClose={() => setDetailRecipe(null)} />
+      )}
+
+      {showBatchUpload && (
+        <BatchImageUploadModal
+          recipes={recipes.map(r => ({ id: r.id, name: r.name, image: r.image }))}
+          onClose={() => setShowBatchUpload(false)}
+          onImageUpdated={handleImageUpdated}
+        />
       )}
     </div>
   );

@@ -15,6 +15,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { RECIPE_TAG_LABELS, RECIPE_TAG_KEYS, type RecipeTags, MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, COUNTRY_OPTIONS, type RecipeIngredient, INGREDIENT_FOOD_GROUPS, type RecipeLocalReplacement, type RecipePathologyChecks, PATHOLOGY_CHECK_LABELS, PATHOLOGY_CHECK_KEYS, MEAL_SLOTS, DIFFICULTY_LEVELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
 import { Plus as PlusIcon, Trash2 } from 'lucide-react';
 import IngredientAutocomplete from '@/components/ingredient-autocomplete';
+import { compressImage } from '@/lib/image-utils';
 
 interface FoodGroup {
   id: string;
@@ -142,7 +143,7 @@ export default function RecipeNew() {
     return cal > 0 && prot > 0 && carbs > 0 && fat > 0;
   }, [formData.calories, formData.protein, formData.carbs, formData.fat]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
@@ -150,9 +151,16 @@ export default function RecipeNew() {
       e.target.value = '';
       return;
     }
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-    setImageUrl('');
+    try {
+      const compressed = await compressImage(file, 800, 0.80, 'image/jpeg');
+      setImageFile(compressed);
+      setImagePreview(URL.createObjectURL(compressed));
+      setImageUrl('');
+    } catch {
+      setImageFile(file);
+      setImagePreview(URL.createObjectURL(file));
+      setImageUrl('');
+    }
   };
 
   const removeImage = () => {

@@ -6,10 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2, UtensilsCrossed, ImageIcon } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { RECIPE_TAG_LABELS, type RecipeTags, COUNTRY_OPTIONS, getCountryFlag, getMacroTypeLabel } from '@shared/schema';
+import { BatchImageUploadModal } from '@/components/batch-image-upload';
+import { InlineImageUpload } from '@/components/inline-image-upload';
 
 interface Condition {
   id: string;
@@ -48,6 +50,11 @@ export default function RecipesPage() {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('ALL');
   const [loading, setLoading] = useState(true);
   const [duplicating, setDuplicating] = useState<string | null>(null);
+  const [showBatchUpload, setShowBatchUpload] = useState(false);
+
+  const handleImageUpdated = (recipeId: string, objectPath: string) => {
+    setRecipes(prev => prev.map(r => r.id === recipeId ? { ...r, image: objectPath } : r));
+  };
 
   const [, setLocation] = useLocation();
 
@@ -170,6 +177,15 @@ export default function RecipesPage() {
                 <Download size={16} className="mr-1" /> Backup
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full border-zinc-700"
+              onClick={() => setShowBatchUpload(true)}
+              data-testid="button-batch-images"
+            >
+              <ImageIcon size={16} className="mr-1" /> Imágenes
+            </Button>
             <Button
               size="sm"
               variant="outline"
@@ -343,11 +359,18 @@ export default function RecipesPage() {
                   <div className="text-muted-foreground">P: {recipe.protein}g</div>
                   <div className="text-muted-foreground">C: {recipe.carbs}g</div>
                   <div className="text-muted-foreground">G: {recipe.fat}g</div>
-                  {recipe.country && recipe.country !== 'GLOBAL' && (
-                    <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
+                  {canEdit && (
+                    <span className="ml-auto" onClick={e => e.stopPropagation()}>
+                      <InlineImageUpload
+                        recipeId={recipe.id}
+                        recipeName={recipe.name}
+                        hasImage={!!recipe.image}
+                        onImageUpdated={handleImageUpdated}
+                      />
+                    </span>
                   )}
-                  {(!recipe.country || recipe.country === 'GLOBAL') && (
-                    <span className="ml-auto text-[10px] text-white/40"></span>
+                  {!canEdit && recipe.country && recipe.country !== 'GLOBAL' && (
+                    <span className="ml-auto text-sm">{getCountryFlag(recipe.country)}</span>
                   )}
                 </div>
 
