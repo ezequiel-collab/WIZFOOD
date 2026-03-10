@@ -423,6 +423,14 @@ export default function RecipesPage() {
           </div>
         )}
       </div>
+
+      {showBatchUpload && (
+        <BatchImageUploadModal
+          recipes={recipes.map(r => ({ id: r.id, name: r.name, image: r.image }))}
+          onClose={() => setShowBatchUpload(false)}
+          onImageUpdated={handleImageUpdated}
+        />
+      )}
     </div>
   );
 }
