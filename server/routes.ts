@@ -1587,12 +1587,28 @@ export async function registerRoutes(
         return res.status(200).json({ plan: null, warnings: result.warnings });
       }
 
+      const enrichPlanResponse = async (planObj: any) => {
+        const fullPlan = await store.getPlanById(planObj.id);
+        if (!fullPlan) return planObj;
+        const allRecipes = await store.getAllRecipes();
+        const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+        const latestVersion = fullPlan.versions.sort((a, b) => b.version - a.version)[0];
+        const enrichedMeals = latestVersion
+          ? (latestVersion.meals as any[]).map(m => ({
+              ...m,
+              recipe: recipeMap.get(m.recipeId) || null,
+            }))
+          : [];
+        return { ...planObj, enrichedMeals };
+      };
+
       if (mode === "supervised") {
         const user = planUser;
         if (!user?.coachId) {
           const fallbackPlan = await store.updatePlanStatus(result.plan.id, "APPROVED");
           log(`Supervised requested but no coach. Falling back to instant.`, "plans");
-          return res.status(201).json({ plan: fallbackPlan, warnings: [...result.warnings, "No tienes nutricionista asignado. El plan fue generado como instantáneo."], macrosApprox: result.macrosApprox, fallbackToInstant: true });
+          const enriched = await enrichPlanResponse(fallbackPlan);
+          return res.status(201).json({ plan: enriched, warnings: [...result.warnings, "No tienes nutricionista asignado. El plan fue generado como instantáneo."], macrosApprox: result.macrosApprox, fallbackToInstant: true });
         }
         const updatedPlan = await store.updatePlanStatus(result.plan.id, "PENDING_REVIEW");
         await store.createReviewTask({
@@ -1603,11 +1619,13 @@ export async function registerRoutes(
           type: "PLAN_REVIEW",
         });
         log(`Plan submitted for review (supervised mode), coachId=${user.coachId}`, "plans");
-        return res.status(201).json({ plan: updatedPlan, warnings: result.warnings, macrosApprox: result.macrosApprox });
+        const enriched = await enrichPlanResponse(updatedPlan);
+        return res.status(201).json({ plan: enriched, warnings: result.warnings, macrosApprox: result.macrosApprox });
       } else {
         const updatedPlan = await store.updatePlanStatus(result.plan.id, "APPROVED");
         log(`Plan generated with ${warnings.length} warning(s) (instant mode)`, "plans");
-        return res.status(201).json({ plan: updatedPlan, warnings: result.warnings, macrosApprox: result.macrosApprox });
+        const enriched = await enrichPlanResponse(updatedPlan);
+        return res.status(201).json({ plan: enriched, warnings: result.warnings, macrosApprox: result.macrosApprox });
       }
     } catch (err: any) {
       log(`Plan generation error: ${err.message}`, "plans");
