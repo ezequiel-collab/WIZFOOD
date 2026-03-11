@@ -13,7 +13,8 @@ import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { trackEvent } from '@/lib/analytics';
 import MealBottomSheet from '@/components/meal-bottom-sheet';
-import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS, scaleNutrition, computeDelta } from '@shared/schema';
+import { GENERAL_TIPS, CYCLE_PHASE_TIPS, getLevelForXp, LEVEL_THRESHOLDS, XP_ACTIONS, CHALLENGE_RULE_LABELS, scaleNutrition, computeDelta, getMacroTypeLabel, getCountryFlag } from '@shared/schema';
+import { Badge } from '@/components/ui/badge';
 
 const FIELD_LABELS: Record<string, string> = {
   country: 'País',
@@ -701,75 +702,103 @@ export default function TodayPage() {
           ) : (
             todayMeals.map((meal: any, idx: number) => {
               const isCompleted = meal.tracking?.completed;
+              const recipe = meal.recipe;
+              const hasPrescribedMacros = meal.prescribedKcal != null;
+              const g = meal.prescribedGrams || recipe?.servingGrams || 100;
+              const macros = hasPrescribedMacros
+                ? { calories: meal.prescribedKcal, protein: meal.prescribedProteinG, carbs: meal.prescribedCarbsG, fat: meal.prescribedFatG }
+                : recipe ? scaleNutrition(recipe, g) : null;
+
               return (
                 <Card
                   key={idx}
-                  className={`bg-card border border-border cursor-pointer transition-all active:scale-[0.98] ${
+                  className={`bg-card border border-border overflow-hidden cursor-pointer transition-all active:scale-[0.98] ${
                     isCompleted ? 'ring-1 ring-primary/30' : ''
                   }`}
                   onClick={() => { setSelectedMeal(meal); setSheetOpen(true); }}
                   data-testid={`card-today-meal-${idx}`}
                 >
-                  <CardContent className="p-4">
-                    <div className="flex items-center gap-3">
-                      <RecipeThumbnail image={meal.recipe?.image} name={meal.recipe?.name} isCompleted={isCompleted} idx={idx} />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="text-[10px] uppercase tracking-wider text-primary font-bold">{meal.type}</span>
-                          {meal.tracking?.feedback === 'like' && <ThumbsUp className="w-3 h-3 text-green-400" />}
-                          {meal.tracking?.feedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
-                          {meal.originalRecipeId && (
-                            <span className="text-[9px] bg-secondary/15 text-secondary px-1.5 py-0.5 rounded-full">sustituido</span>
-                          )}
-                        </div>
-                        <div className="font-medium text-sm truncate">{meal.recipe?.name || 'Sin receta'}</div>
-                        {meal.recipe && (
-                          <div className="flex flex-wrap gap-2 text-[10px] text-muted-foreground mt-0.5">
-                            {(() => {
-                              const hasPrescribedMacros = meal.prescribedKcal != null;
-                              if (hasPrescribedMacros) {
-                                return (
-                                  <>
-                                    <span>{meal.prescribedKcal} kcal</span>
-                                    <span>P:{meal.prescribedProteinG}g</span>
-                                    <span>C:{meal.prescribedCarbsG}g</span>
-                                    <span>G:{meal.prescribedFatG}g</span>
-                                    {meal.prescribedGrams && (
-                                      <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
-                                    )}
-                                  </>
-                                );
-                              }
-                              const g = meal.prescribedGrams || meal.recipe.servingGrams || 100;
-                              const scaled = scaleNutrition(meal.recipe, g);
-                              return (
-                                <>
-                                  <span>{scaled.calories} kcal</span>
-                                  <span>P:{scaled.protein}g</span>
-                                  <span>C:{scaled.carbs}g</span>
-                                  <span>G:{scaled.fat}g</span>
-                                  {meal.prescribedGrams && (
-                                    <span className="text-primary font-semibold">{meal.prescribedGrams}g</span>
-                                  )}
-                                </>
-                              );
-                            })()}
-                            {meal.recipe.ingredients && meal.recipe.ingredients.length > 0 && (
-                              <span className="text-muted-foreground" data-testid={`text-today-ingredient-count-${idx}`}>
-                                · {meal.recipe.ingredients.length} ingr.
-                              </span>
-                            )}
-                          </div>
-                        )}
-                        {isCompleted && meal.tracking?.gramsConsumed && meal.prescribedGrams && (
-                          (() => {
-                            const delta = computeDelta(meal.prescribedGrams, meal.tracking.gramsConsumed);
-                            const color = delta.severity === 'ok' ? 'text-green-400' : delta.severity === 'warn' ? 'text-yellow-400' : 'text-red-400';
-                            return <div className={`text-[10px] font-medium mt-0.5 ${color}`} data-testid={`text-delta-${idx}`}>{delta.label}</div>;
-                          })()
+                  <MealCardImage image={recipe?.image} name={recipe?.name} isCompleted={isCompleted} idx={idx} />
+
+                  <CardContent className="p-4 space-y-2.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] uppercase tracking-wider text-primary font-bold">{meal.type}</span>
+                      {recipe?.macroType && (
+                        <Badge className="text-[10px] py-0 px-1.5 bg-primary/15 text-primary border-none font-medium">
+                          {getMacroTypeLabel(recipe.macroType)}
+                        </Badge>
+                      )}
+                      {recipe?.country && recipe.country !== 'GLOBAL' && (
+                        <Badge className="text-[10px] py-0 px-1.5 bg-blue-500/15 text-blue-400 border-none">
+                          {getCountryFlag(recipe.country)} {recipe.country}
+                        </Badge>
+                      )}
+                      {(!recipe?.country || recipe.country === 'GLOBAL') && (
+                        <Badge className="text-[10px] py-0 px-1.5 bg-white/10 text-muted-foreground border-none">
+                          🌐 Global
+                        </Badge>
+                      )}
+                      {meal.originalRecipeId && (
+                        <Badge className="text-[10px] py-0 px-1.5 bg-secondary/15 text-secondary border-none">sustituido</Badge>
+                      )}
+                      {meal.tracking?.feedback === 'like' && <ThumbsUp className="w-3 h-3 text-green-400" />}
+                      {meal.tracking?.feedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
+                    </div>
+
+                    <div>
+                      <h3 className="font-bold text-base leading-tight">{recipe?.name || 'Sin receta'}</h3>
+                      {recipe?.description && (
+                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{recipe.description}</p>
+                      )}
+                    </div>
+
+                    {macros && (
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="text-primary font-semibold">{macros.calories} kcal</span>
+                        <span className="text-muted-foreground">P: {macros.protein}g</span>
+                        <span className="text-muted-foreground">C: {macros.carbs}g</span>
+                        <span className="text-muted-foreground">G: {macros.fat}g</span>
+                        {meal.prescribedGrams && (
+                          <span className="ml-auto text-primary font-semibold text-[11px]">{meal.prescribedGrams}g</span>
                         )}
                       </div>
-                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+                    )}
+
+                    {recipe?.tags && Object.entries(recipe.tags).some(([, v]: any) => v) && (
+                      <div className="flex gap-1 flex-wrap">
+                        {recipe.tags.glutenFree && <Badge className="text-[9px] py-0 px-1 bg-orange-500/15 text-orange-400 border-none">Sin gluten</Badge>}
+                        {recipe.tags.dairyFree && <Badge className="text-[9px] py-0 px-1 bg-orange-500/15 text-orange-400 border-none">Sin lácteos</Badge>}
+                        {recipe.tags.nutFree && <Badge className="text-[9px] py-0 px-1 bg-orange-500/15 text-orange-400 border-none">Sin frutos secos</Badge>}
+                        {recipe.tags.eggFree && <Badge className="text-[9px] py-0 px-1 bg-orange-500/15 text-orange-400 border-none">Sin huevo</Badge>}
+                        {recipe.tags.pork && <Badge className="text-[9px] py-0 px-1 bg-red-500/15 text-red-400 border-none">Cerdo</Badge>}
+                        {recipe.tags.redMeat && <Badge className="text-[9px] py-0 px-1 bg-red-500/15 text-red-400 border-none">Carne roja</Badge>}
+                        {recipe.tags.isKosher && <Badge className="text-[9px] py-0 px-1 bg-blue-500/15 text-blue-400 border-none">Kosher</Badge>}
+                      </div>
+                    )}
+
+                    {isCompleted && meal.tracking?.gramsConsumed && meal.prescribedGrams && (
+                      (() => {
+                        const delta = computeDelta(meal.prescribedGrams, meal.tracking.gramsConsumed);
+                        const color = delta.severity === 'ok' ? 'text-green-400' : delta.severity === 'warn' ? 'text-yellow-400' : 'text-red-400';
+                        return <div className={`text-[10px] font-medium ${color}`} data-testid={`text-delta-${idx}`}>{delta.label}</div>;
+                      })()
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      {isCompleted ? (
+                        <div className="flex items-center gap-1.5 text-primary text-xs font-medium">
+                          <CheckCircle2 className="w-4 h-4" /> Completada
+                        </div>
+                      ) : (
+                        <button
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-xs font-medium transition-colors"
+                          onClick={(e) => { e.stopPropagation(); setSelectedMeal(meal); setSheetOpen(true); }}
+                          data-testid={`button-change-meal-${idx}`}
+                        >
+                          Cambiar
+                        </button>
+                      )}
+                      <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 ml-auto" />
                     </div>
                   </CardContent>
                 </Card>
@@ -859,32 +888,35 @@ export default function TodayPage() {
   );
 }
 
-function RecipeThumbnail({ image, name, isCompleted, idx }: { image?: string | null; name?: string; isCompleted: boolean; idx: number }) {
+function MealCardImage({ image, name, isCompleted, idx }: { image?: string | null; name?: string; isCompleted: boolean; idx: number }) {
   const [failed, setFailed] = useState(false);
   const showImage = image && !failed;
 
   return (
-    <div className="relative w-12 h-12 rounded-xl shrink-0 overflow-hidden" data-testid={`thumbnail-recipe-${idx}`}>
+    <div className="relative w-full h-36 overflow-hidden" data-testid={`thumbnail-recipe-${idx}`}>
       {showImage ? (
-        <img
-          src={image}
-          alt={name || ''}
-          className="w-full h-full object-cover"
-          onError={() => setFailed(true)}
-          data-testid={`img-recipe-${idx}`}
-        />
+        <>
+          <img
+            src={image}
+            alt={name || ''}
+            className="w-full h-full object-cover"
+            onError={() => setFailed(true)}
+            data-testid={`img-recipe-${idx}`}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent" />
+        </>
       ) : (
-        <div className={`w-full h-full flex items-center justify-center ${isCompleted ? 'bg-primary/20' : 'bg-muted/50'}`}>
+        <div className={`w-full h-full flex flex-col items-center justify-center gap-1.5 ${isCompleted ? 'bg-primary/10' : 'bg-muted/30'}`}>
           {isCompleted ? (
-            <CheckCircle2 className="w-5 h-5 text-primary" />
+            <CheckCircle2 className="w-8 h-8 text-primary/60" />
           ) : (
-            <UtensilsCrossed className="w-5 h-5 text-muted-foreground/50" />
+            <UtensilsCrossed className="w-8 h-8 text-muted-foreground/30" />
           )}
         </div>
       )}
-      {isCompleted && showImage && (
-        <div className="absolute inset-0 bg-primary/30 flex items-center justify-center">
-          <CheckCircle2 className="w-5 h-5 text-white" />
+      {isCompleted && (
+        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary/90 text-primary-foreground text-[10px] font-semibold">
+          <CheckCircle2 className="w-3 h-3" /> Hecha
         </div>
       )}
     </div>
