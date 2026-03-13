@@ -1119,6 +1119,9 @@ export async function registerRoutes(
       const original = await store.getRecipeById(req.params.id as string);
       if (!original) return res.status(404).json({ message: "Receta no encontrada" });
 
+      const targetCountry = req.body?.country || original.country || null;
+      const copyImage = req.body?.copyImage !== false;
+
       const copy = await store.createRecipe({
         name: `${original.name} (copia)`,
         description: original.description,
@@ -1127,7 +1130,7 @@ export async function registerRoutes(
         carbs: original.carbs,
         fat: original.fat,
         macroType: original.macroType,
-        image: original.image || undefined,
+        image: copyImage ? (original.image || undefined) : undefined,
         foodGroupIds: original.foodGroupIds || [],
         contraindicatedConditionIds: original.contraindicatedConditionIds || [],
         createdBy: req.userId,
@@ -1136,7 +1139,7 @@ export async function registerRoutes(
         createdByRole: user.role,
         tags: (original.tags as Record<string, boolean>) || {},
         micronutrients: original.micronutrients || {},
-        country: original.country || null,
+        country: targetCountry,
         ingredients: original.ingredients || [],
         servingGrams: original.servingGrams || 100,
         nutriSource: original.nutriSource || null,

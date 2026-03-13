@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Search, Filter, Edit2, Loader2, Upload, Copy, Globe, User, Download, Trash2, UtensilsCrossed, ImageIcon } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -51,6 +53,7 @@ export default function RecipesPage() {
   const [loading, setLoading] = useState(true);
   const [duplicating, setDuplicating] = useState<string | null>(null);
   const [showBatchUpload, setShowBatchUpload] = useState(false);
+  const [cloneDialog, setCloneDialog] = useState<{ open: boolean; recipe: Recipe | null; country: string; copyImage: boolean }>({ open: false, recipe: null, country: '', copyImage: true });
 
   const handleImageUpdated = (recipeId: string, objectPath: string) => {
     setRecipes(prev => prev.map(r => r.id === recipeId ? { ...r, image: objectPath } : r));
@@ -106,17 +109,31 @@ export default function RecipesPage() {
     }
   };
 
-  const handleDuplicate = async (recipeId: string) => {
+  const handleDuplicate = (recipe: Recipe) => {
+    if (isAdmin) {
+      setCloneDialog({ open: true, recipe, country: recipe.country || 'GLOBAL', copyImage: true });
+    } else {
+      executeDuplicate(recipe.id);
+    }
+  };
+
+  const executeDuplicate = async (recipeId: string, country?: string, copyImage?: boolean) => {
     setDuplicating(recipeId);
     try {
-      const res = await apiRequest('POST', `/api/recipes/${recipeId}/duplicate`);
+      const body: Record<string, any> = {};
+      if (country) body.country = country;
+      if (copyImage !== undefined) body.copyImage = copyImage;
+      const res = await apiRequest('POST', `/api/recipes/${recipeId}/duplicate`, body);
       const copy = await res.json();
       setRecipes(prev => [copy, ...prev]);
-      toast({ title: 'Receta duplicada', description: `"${copy.name}" creada en tus recetas.` });
+      const countryOpt = COUNTRY_OPTIONS.find(c => c.code === (copy.country || 'GLOBAL'));
+      const countryLabel = countryOpt ? `${countryOpt.flag} ${countryOpt.label}` : '';
+      toast({ title: 'Receta clonada', description: `"${copy.name}" creada${countryLabel ? ` para ${countryLabel}` : ''}.` });
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Error', description: err.message || 'No se pudo duplicar la receta.' });
     } finally {
       setDuplicating(null);
+      setCloneDialog({ open: false, recipe: null, country: '', copyImage: true });
     }
   };
 
@@ -283,7 +300,7 @@ export default function RecipesPage() {
           const isOwned = !recipe.isGlobal && recipe.ownerNutritionistId === user?.id;
           const isAdminEditable = isAdmin && (recipe.isGlobal || isOwned || (!recipe.ownerNutritionistId));
           const canEdit = isAdminEditable || isOwned;
-          const showDuplicate = isB2B && recipe.isGlobal;
+          const showDuplicate = (isB2B && recipe.isGlobal) || isAdmin;
 
           return (
             <Card key={recipe.id} className="bg-card border border-border hover-elevate overflow-hidden cursor-pointer" data-testid={`card-recipe-${recipe.id}`}>
@@ -311,11 +328,11 @@ export default function RecipesPage() {
                         className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleDuplicate(recipe.id);
+                          handleDuplicate(recipe);
                         }}
                         disabled={duplicating === recipe.id}
                         data-testid={`button-duplicate-recipe-${recipe.id}`}
-                        title="Duplicar y personalizar"
+                        title={isAdmin ? "Clonar a otro país" : "Duplicar y personalizar"}
                       >
                         {duplicating === recipe.id ? <Loader2 size={16} className="animate-spin" /> : <Copy size={16} />}
                       </Button>
@@ -431,6 +448,82 @@ export default function RecipesPage() {
           onImageUpdated={handleImageUpdated}
         />
       )}
+
+      <Dialog open={cloneDialog.open} onOpenChange={(open) => !open && setCloneDialog(prev => ({ ...prev, open: false }))}>
+        <DialogContent className="bg-card border-border max-w-md">
+          <DialogHeader>
+            <DialogTitle>Clonar receta a otro país</DialogTitle>
+          </DialogHeader>
+          {cloneDialog.recipe && (
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm text-muted-foreground mb-1">Receta original:</p>
+                <p className="font-semibold">{cloneDialog.recipe.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  País actual: {getCountryFlag(cloneDialog.recipe.country)} {COUNTRY_OPTIONS.find(c => c.code === (cloneDialog.recipe?.country || 'GLOBAL'))?.label || 'Global'}
+                </p>
+              </div>
+
+              <div>
+                <Label className="text-sm mb-2 block">País destino</Label>
+                <div className="grid grid-cols-3 gap-2 max-h-48 overflow-y-auto">
+                  {COUNTRY_OPTIONS.map(c => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs border transition-colors ${
+                        cloneDialog.country === c.code
+                          ? 'border-primary bg-primary/10 text-primary'
+                          : 'border-border bg-muted/30 text-muted-foreground hover:border-primary/40'
+                      }`}
+                      onClick={() => setCloneDialog(prev => ({ ...prev, country: c.code }))}
+                      data-testid={`clone-country-${c.code.toLowerCase()}`}
+                    >
+                      <span>{c.flag}</span>
+                      <span className="truncate">{c.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {cloneDialog.recipe.image && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="copyImage"
+                    checked={cloneDialog.copyImage}
+                    onCheckedChange={(checked) => setCloneDialog(prev => ({ ...prev, copyImage: !!checked }))}
+                    data-testid="checkbox-copy-image"
+                  />
+                  <Label htmlFor="copyImage" className="text-sm cursor-pointer">Copiar imagen de la receta</Label>
+                </div>
+              )}
+
+              <p className="text-[11px] text-muted-foreground">
+                Se creará una copia independiente. Podés editarla luego para ajustar ingredientes y terminología local.
+              </p>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              className="rounded-xl border-border"
+              onClick={() => setCloneDialog(prev => ({ ...prev, open: false }))}
+              data-testid="button-cancel-clone"
+            >
+              Cancelar
+            </Button>
+            <Button
+              className="rounded-xl"
+              disabled={!cloneDialog.country || duplicating !== null}
+              onClick={() => cloneDialog.recipe && executeDuplicate(cloneDialog.recipe.id, cloneDialog.country, cloneDialog.copyImage)}
+              data-testid="button-confirm-clone"
+            >
+              {duplicating ? <Loader2 size={16} className="animate-spin mr-2" /> : <Copy size={16} className="mr-2" />}
+              Clonar receta
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
