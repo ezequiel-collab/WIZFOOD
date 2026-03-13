@@ -2344,7 +2344,8 @@ function IngredientsAuditTab() {
         toast({ variant: 'destructive', title: 'Error', description: data.message || 'No se pudo renombrar.' });
         return;
       }
-      toast({ title: 'Ingrediente renombrado', description: `"${renaming.oldName}" → "${renaming.newName.trim()}" en ${data.updated} receta${data.updated !== 1 ? 's' : ''}.` });
+      const mergeNote = data.merged > 0 ? ` (${data.merged} unificada${data.merged !== 1 ? 's' : ''})` : '';
+      toast({ title: data.merged > 0 ? 'Ingredientes unificados' : 'Ingrediente renombrado', description: `"${renaming.oldName}" → "${renaming.newName.trim()}" en ${data.updated} receta${data.updated !== 1 ? 's' : ''}${mergeNote}.` });
       setRenaming(null);
       setExpandedIngredient(null);
       await reloadIngredients();
@@ -2517,46 +2518,78 @@ function IngredientsAuditTab() {
       {renaming && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setRenaming(null)}>
           <div className="bg-card border border-border rounded-2xl p-6 max-w-md w-full space-y-4" onClick={e => e.stopPropagation()} data-testid="dialog-rename-ingredient">
-            <h3 className="font-bold text-lg">Renombrar ingrediente</h3>
-            <p className="text-sm text-muted-foreground">
-              Esto renombrará <strong>"{renaming.oldName}"</strong> en todas las recetas donde aparece.
-            </p>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Nombre actual</label>
-              <input
-                type="text"
-                value={renaming.oldName}
-                disabled
-                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm opacity-60"
-              />
-            </div>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Nuevo nombre</label>
-              <input
-                type="text"
-                value={renaming.newName}
-                onChange={e => setRenaming(prev => prev ? { ...prev, newName: e.target.value } : null)}
-                className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
-                autoFocus
-                data-testid="input-rename-new-name"
-              />
-            </div>
-            <div className="flex items-center gap-2 pt-2">
-              <button
-                onClick={() => setRenaming(null)}
-                className="flex-1 px-4 py-2.5 bg-muted text-muted-foreground rounded-xl text-sm hover:bg-muted/80 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleRename}
-                disabled={renameLoading || !renaming.newName.trim() || renaming.newName.trim() === renaming.oldName}
-                className="flex-1 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
-                data-testid="button-confirm-rename"
-              >
-                {renameLoading ? <Loader2 size={14} className="animate-spin mx-auto" /> : 'Renombrar en todas las recetas'}
-              </button>
-            </div>
+            {(() => {
+              const normFn = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+              const newNorm = normFn(renaming.newName);
+              const oldNorm = normFn(renaming.oldName);
+              const existingTarget = newNorm && newNorm !== oldNorm
+                ? ingredients.find(i => normFn(i.name) === newNorm)
+                : null;
+              const willMerge = !!existingTarget;
+
+              return (
+                <>
+                  <h3 className="font-bold text-lg">{willMerge ? 'Unificar ingredientes' : 'Renombrar ingrediente'}</h3>
+                  <p className="text-sm text-muted-foreground">
+                    {willMerge
+                      ? <>Se unificará <strong>"{renaming.oldName}"</strong> con <strong>"{existingTarget!.name}"</strong>. Las recetas que tengan ambos quedarán solo con <strong>"{renaming.newName.trim()}"</strong>.</>
+                      : <>Esto renombrará <strong>"{renaming.oldName}"</strong> en todas las recetas donde aparece.</>
+                    }
+                  </p>
+                  {willMerge && (
+                    <div className="flex items-center gap-2 px-3 py-2 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+                      <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+                      <span className="text-xs text-amber-300">
+                        "{existingTarget!.name}" ya existe ({existingTarget!.recipeCount} receta{existingTarget!.recipeCount !== 1 ? 's' : ''}). Ambos se fusionarán en uno solo.
+                      </span>
+                    </div>
+                  )}
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-muted-foreground">Nombre actual</label>
+                    <input
+                      type="text"
+                      value={renaming.oldName}
+                      disabled
+                      className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm opacity-60"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-muted-foreground">Nuevo nombre</label>
+                    <input
+                      type="text"
+                      value={renaming.newName}
+                      onChange={e => setRenaming(prev => prev ? { ...prev, newName: e.target.value } : null)}
+                      className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      autoFocus
+                      data-testid="input-rename-new-name"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      onClick={() => setRenaming(null)}
+                      className="flex-1 px-4 py-2.5 bg-muted text-muted-foreground rounded-xl text-sm hover:bg-muted/80 transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={handleRename}
+                      disabled={renameLoading || !renaming.newName.trim() || renaming.newName.trim() === renaming.oldName}
+                      className={`flex-1 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 ${
+                        willMerge
+                          ? 'bg-amber-500 text-black hover:bg-amber-400'
+                          : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      }`}
+                      data-testid="button-confirm-rename"
+                    >
+                      {renameLoading
+                        ? <Loader2 size={14} className="animate-spin mx-auto" />
+                        : willMerge ? 'Unificar ingredientes' : 'Renombrar en todas las recetas'
+                      }
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

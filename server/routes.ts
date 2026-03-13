@@ -4827,34 +4827,57 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       if (!oldName || !newName || typeof oldName !== 'string' || typeof newName !== 'string') {
         return res.status(400).json({ message: "oldName y newName son requeridos" });
       }
+      const trimmedNew = newName.trim();
+      if (!trimmedNew) {
+        return res.status(400).json({ message: "El nuevo nombre no puede estar vacío." });
+      }
+      const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const oldNormalized = norm(oldName);
+      const newNormalized = norm(trimmedNew);
+      if (oldNormalized === newNormalized) {
+        return res.status(400).json({ message: "El nuevo nombre es igual al actual (sin diferencia significativa)." });
+      }
+
       const allRecipes = await store.getAllRecipes();
-      const oldNormalized = oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       let updatedCount = 0;
+      let mergedCount = 0;
+
       for (const recipe of allRecipes) {
         const ingredients = (recipe.ingredients as any[]) || [];
         if (!Array.isArray(ingredients) || ingredients.length === 0) continue;
-        let changed = false;
-        const updatedIngredients = ingredients.map(ing => {
-          if (!ing || typeof ing !== 'object') return ing;
-          const ingName = typeof ing.name === 'string' ? ing.name : '';
-          if (!ingName) return ing;
-          const normalized = ingName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          if (normalized === oldNormalized) {
-            changed = true;
-            return { ...ing, name: newName.trim() };
-          }
-          return ing;
-        });
-        if (changed) {
-          await store.updateRecipeIngredients(recipe.id, updatedIngredients);
-          updatedCount++;
+
+        const hasOld = ingredients.some(ing => ing && typeof ing.name === 'string' && norm(ing.name) === oldNormalized);
+        if (!hasOld) continue;
+
+        const hasNew = ingredients.some(ing => ing && typeof ing.name === 'string' && norm(ing.name) === newNormalized);
+
+        let updatedIngredients: any[];
+        if (hasNew) {
+          updatedIngredients = ingredients.filter(ing => {
+            if (!ing || typeof ing.name !== 'string') return true;
+            return norm(ing.name) !== oldNormalized;
+          });
+          mergedCount++;
+        } else {
+          updatedIngredients = ingredients.map(ing => {
+            if (!ing || typeof ing.name !== 'string') return ing;
+            if (norm(ing.name) === oldNormalized) {
+              return { ...ing, name: trimmedNew };
+            }
+            return ing;
+          });
         }
+
+        await store.updateRecipeIngredients(recipe.id, updatedIngredients);
+        updatedCount++;
       }
-      log(`Admin renamed ingredient "${oldName}" -> "${newName}" in ${updatedCount} recipes`, "admin");
-      res.json({ updated: updatedCount, oldName, newName });
+
+      const action = mergedCount > 0 ? 'merged' : 'renamed';
+      log(`Admin ${action} ingredient "${oldName}" -> "${trimmedNew}" in ${updatedCount} recipes (${mergedCount} merged)`, "admin");
+      res.json({ updated: updatedCount, merged: mergedCount, oldName, newName: trimmedNew });
     } catch (err: any) {
       log(`Admin rename ingredient error: ${err.message}`, "admin");
-      res.status(500).json({ message: "Error al renombrar ingrediente" });
+      res.status(500).json({ message: "Error al renombrar ingrediente: " + (err.message || "error desconocido") });
     }
   });
 
