@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wizfood-v6';
+const CACHE_NAME = 'wizfood-v7';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',

@@ -78,7 +78,6 @@ export default function ResetPassword() {
           <div className="mb-6">
             <WizfoodLogo size="lg" />
           </div>
-          <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nueva contraseña</p>
         </div>
 

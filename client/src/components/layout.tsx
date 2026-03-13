@@ -23,7 +23,6 @@ function NutritionistLogo({ url, name }: { url: string; name?: string | null }) 
     return (
       <>
         <WizfoodLogo size="sm" />
-        <span>Wizfood</span>
       </>
     );
   }
@@ -142,7 +141,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
         ) : (
           <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
             <WizfoodLogo size="sm" />
-            <span>Wizfood</span>
             {isB2B && <span className="text-[10px] bg-primary/15 text-primary px-2 py-0.5 rounded-full font-semibold">PRO</span>}
             {isAdmin && <span className="text-[10px] bg-amber-500/15 text-amber-400 px-2 py-0.5 rounded-full font-semibold">ADMIN</span>}
           </div>

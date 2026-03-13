@@ -74,7 +74,6 @@ export default function AdminPanel() {
       <header className="sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 py-4 flex justify-between items-center">
         <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
           <WizfoodLogo size="sm" />
-          <span>Wizfood</span>
           <span className="text-[10px] bg-red-500/15 text-red-400 px-2 py-0.5 rounded-full font-semibold">ADMIN</span>
         </div>
         <div className="flex items-center gap-3">

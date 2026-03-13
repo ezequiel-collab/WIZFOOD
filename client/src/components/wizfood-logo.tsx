@@ -13,15 +13,16 @@ export function WizfoodLogo({ size = 'sm', className = '', overrideLogoUrl }: Wi
   const [imgError, setImgError] = useState(false);
 
   const effectiveUrl = (!imgError && overrideLogoUrl) ? overrideLogoUrl : brandingLogoUrl;
+  const isCustomLogo = !!effectiveUrl;
   const logoSrc = effectiveUrl || defaultLogo;
 
   if (size === 'lg') {
     return (
-      <div className={`w-16 h-16 rounded-2xl mx-auto flex items-center justify-center ${className}`} data-testid="wizfood-logo-lg">
+      <div className={`mx-auto flex items-center justify-center ${isCustomLogo ? 'w-16 h-16 rounded-2xl' : 'w-48 h-14'} ${className}`} data-testid="wizfood-logo-lg">
         <img
           src={logoSrc}
           alt="WizFood"
-          className="w-full h-full object-contain rounded-2xl"
+          className={`object-contain ${isCustomLogo ? 'w-full h-full rounded-2xl' : 'max-w-full max-h-full'}`}
           onError={() => setImgError(true)}
         />
       </div>
@@ -29,11 +30,11 @@ export function WizfoodLogo({ size = 'sm', className = '', overrideLogoUrl }: Wi
   }
 
   return (
-    <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${className}`} data-testid="wizfood-logo-sm">
+    <div className={`flex items-center justify-center shrink-0 ${isCustomLogo ? 'w-8 h-8 rounded-lg' : 'w-28 h-7'} ${className}`} data-testid="wizfood-logo-sm">
       <img
         src={logoSrc}
         alt="WizFood"
-        className="w-full h-full object-contain rounded-lg"
+        className={`object-contain ${isCustomLogo ? 'w-full h-full rounded-lg' : 'max-w-full max-h-full'}`}
         onError={() => setImgError(true)}
       />
     </div>

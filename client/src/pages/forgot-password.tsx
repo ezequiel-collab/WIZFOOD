@@ -60,7 +60,6 @@ export default function ForgotPassword() {
           <div className="mb-6">
             <WizfoodLogo size="lg" />
           </div>
-          <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Recupera tu acceso</p>
         </div>
 

@@ -79,7 +79,6 @@ export default function AuthPage() {
               <WizfoodLogo size="lg" />
             )}
           </div>
-          <h1 className="text-4xl font-bold tracking-tighter">Wizfood</h1>
           <p className="text-muted-foreground">Nutrición inteligente y adaptable</p>
         </div>
 
