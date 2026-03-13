@@ -131,7 +131,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
         </div>
       )}
-      <header className={`sticky top-0 z-50 bg-card/95 backdrop-blur-sm border-b border-border px-6 ${hasNutritionistLogo ? 'py-5 grid grid-cols-[40px_1fr_40px] items-center' : 'py-3 flex justify-between items-center'}`}>
+      <header className={`sticky top-0 z-50 bg-secondary/95 backdrop-blur-sm border-b border-border px-6 ${hasNutritionistLogo ? 'py-5 grid grid-cols-[40px_1fr_40px] items-center' : 'py-3 flex justify-between items-center'}`}>
         {hasNutritionistLogo ? (
           <>
             <div />
@@ -234,7 +234,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </>
       )}
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-card/95 backdrop-blur-sm border-t border-border safe-area-bottom z-30">
+      <nav className="fixed bottom-0 left-0 right-0 bg-secondary/95 backdrop-blur-sm border-t border-border safe-area-bottom z-30">
         <div className="flex justify-around items-center h-[72px] max-w-md mx-auto px-4">
           {navItems.map((item) => {
             if (item.href === '__more__') {

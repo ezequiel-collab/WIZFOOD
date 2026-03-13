@@ -191,7 +191,7 @@ export default function AuthPage() {
 
               <Button
                 type="submit"
-                className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
+                className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-brand-hover text-primary-foreground"
                 data-testid="button-submit-auth"
                 disabled={submitting}
               >
@@ -207,7 +207,7 @@ export default function AuthPage() {
               <div className="mt-4 text-center">
                 <button
                   onClick={() => setLocation('/auth/forgot')}
-                  className="text-sm text-[#C9CDD3] hover:text-white hover:underline transition-colors"
+                  className="text-sm text-muted-foreground hover:text-foreground hover:underline transition-colors"
                   data-testid="button-forgot-password"
                 >
                   ¿Olvidaste tu contraseña?
@@ -218,7 +218,7 @@ export default function AuthPage() {
             <div className="mt-4 text-center">
               <button 
                 onClick={() => { setIsLogin(!isLogin); setError(null); }}
-                className="text-sm text-[#C9CDD3] hover:text-white hover:underline transition-colors"
+                className="text-sm text-muted-foreground hover:text-foreground hover:underline transition-colors"
                 data-testid="button-toggle-auth"
               >
                 {isLogin ? '¿No tienes cuenta? Regístrate' : '¿Ya tienes cuenta? Inicia sesión'}

@@ -4,11 +4,15 @@
 Wizfood is a full-stack nutrition management application for B2C (patients) and B2B (nutritionists) users. It provides tools for meal planning, progress tracking, and gamified engagement for individuals. For nutrition professionals, it offers client management, plan templating, and risk assessment features. The platform aims to revolutionize dietary health management and personalized nutrition care.
 
 ## User Preferences
-- Dark premium theme with soft green (#4ade80) primary, no neon glow effects
-- Plus Jakarta Sans typography
+- Dark premium theme with brand green (#5ACB99) primary, no neon glow effects
+- Inter typography (Google Fonts)
+- Design system: background #101614, secondary #16221E, elevated #1B2C26, surface #1F352E, surface-hover #28473D
+- Brand: primary #5ACB99, hover #45B887, pressed #349E73, accent #1FA56E, accent-soft #2BBF83
+- Text hierarchy: main #F2F5F4, primary #DDE5E2, secondary #A8B5B0, tertiary #7F8F89, disabled #5C6B66
+- Focus/ring: #7FE0B6, border/divider: #0E2019
 - Clean card borders (bg-card border-border), no glass-morphism
 - Bottom navigation (role-specific tabs)
-- Large rounded borders (1rem)
+- Large rounded borders (0.875rem)
 - Spanish language UI
 
 ## System Architecture

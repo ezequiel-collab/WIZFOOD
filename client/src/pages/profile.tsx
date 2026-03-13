@@ -631,7 +631,7 @@ export default function Profile() {
           <Button 
             onClick={handleSave} 
             disabled={saving}
-            className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_20px_rgba(163,230,53,0.4)]"
+            className="w-full h-14 rounded-xl text-lg font-semibold bg-primary hover:bg-brand-hover text-primary-foreground"
             data-testid="button-save-profile"
           >
             {saving ? (
