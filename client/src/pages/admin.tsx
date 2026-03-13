@@ -2347,25 +2347,23 @@ function IngredientsAuditTab() {
 
   return (
     <div className="space-y-4" data-testid="admin-ingredients-tab">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="font-bold text-lg">Auditoría de Ingredientes</h3>
-          <p className="text-sm text-muted-foreground">
-            {ingredients.length} ingredientes únicos en {totalRecipes} recetas
-            {showDuplicatesOnly && ` · ${filtered.length} posibles duplicados`}
-          </p>
-        </div>
+      <div>
+        <h3 className="font-bold text-lg">Auditoría de Ingredientes</h3>
+        <p className="text-sm text-muted-foreground">
+          {ingredients.length} ingredientes únicos en {totalRecipes} recetas
+          {showDuplicatesOnly && ` · ${filtered.length} posibles duplicados`}
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2 items-center">
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
           <input
             type="text"
             placeholder="Buscar ingrediente..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            className="w-full pl-10 pr-4 py-2.5 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
             data-testid="input-ingredient-search"
           />
         </div>
@@ -2373,7 +2371,7 @@ function IngredientsAuditTab() {
         <select
           value={countryFilter}
           onChange={e => setCountryFilter(e.target.value)}
-          className="px-3 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          className="px-3 py-2.5 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           data-testid="select-ingredient-country"
         >
           <option value="ALL">Todos los países</option>
@@ -2385,16 +2383,16 @@ function IngredientsAuditTab() {
         <select
           value={sortBy}
           onChange={e => setSortBy(e.target.value as 'frequency' | 'name')}
-          className="px-3 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          className="px-3 py-2.5 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
           data-testid="select-ingredient-sort"
         >
-          <option value="frequency">Ordenar por frecuencia</option>
-          <option value="name">Ordenar por nombre</option>
+          <option value="frequency">Por frecuencia</option>
+          <option value="name">Por nombre</option>
         </select>
 
         <button
           onClick={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition-colors ${
+          className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-sm border transition-colors ${
             showDuplicatesOnly
               ? 'border-amber-500/50 bg-amber-500/10 text-amber-400'
               : 'border-border bg-card text-muted-foreground hover:text-foreground'
@@ -2402,95 +2400,99 @@ function IngredientsAuditTab() {
           data-testid="button-toggle-duplicates"
         >
           <AlertOctagon size={14} />
-          Posibles duplicados
+          Duplicados
         </button>
       </div>
 
-      <div className="border border-border rounded-xl overflow-hidden">
-        <div className="grid grid-cols-[1fr_80px_80px_auto] gap-2 px-4 py-2.5 bg-muted/30 border-b border-border text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-          <span>Ingrediente</span>
-          <span className="text-center">Recetas</span>
-          <span className="text-center">Usos</span>
-          <span className="text-center">Acciones</span>
-        </div>
+      <div className="max-h-[70vh] overflow-y-auto space-y-1.5">
+        {sorted.length === 0 ? (
+          <div className="p-8 text-center text-muted-foreground text-sm border border-border rounded-xl">
+            No se encontraron ingredientes con estos filtros.
+          </div>
+        ) : sorted.map(ing => {
+          const isDuplicate = duplicateNormalized.has(ing.normalizedName);
+          const isExpanded = expandedIngredient === ing.normalizedName;
 
-        <div className="max-h-[60vh] overflow-y-auto divide-y divide-border">
-          {sorted.length === 0 ? (
-            <div className="p-8 text-center text-muted-foreground text-sm">
-              No se encontraron ingredientes con estos filtros.
-            </div>
-          ) : sorted.map(ing => {
-            const isDuplicate = duplicateNormalized.has(ing.normalizedName);
-            const isExpanded = expandedIngredient === ing.normalizedName;
-
-            return (
-              <div key={ing.normalizedName} className={`${isDuplicate ? 'bg-amber-500/5' : ''}`}>
-                <div
-                  className="grid grid-cols-[1fr_80px_80px_auto] gap-2 px-4 py-2.5 items-center cursor-pointer hover:bg-muted/20 transition-colors"
-                  onClick={() => setExpandedIngredient(isExpanded ? null : ing.normalizedName)}
-                  data-testid={`row-ingredient-${ing.normalizedName}`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
+          return (
+            <div
+              key={ing.normalizedName}
+              className={`border rounded-xl overflow-hidden transition-colors ${
+                isDuplicate ? 'border-amber-500/30 bg-amber-500/5' : 'border-border bg-card'
+              }`}
+            >
+              <div
+                className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-muted/20 transition-colors"
+                onClick={() => setExpandedIngredient(isExpanded ? null : ing.normalizedName)}
+                data-testid={`row-ingredient-${ing.normalizedName}`}
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {isDuplicate && <AlertTriangle size={14} className="text-amber-400 shrink-0" />}
-                    <span className="text-sm font-medium truncate">{ing.name}</span>
+                    <span className="text-sm font-medium break-words">{ing.name}</span>
                     {ing.countries.length > 0 && (
-                      <span className="text-[10px] text-muted-foreground shrink-0">
+                      <span className="text-xs text-muted-foreground shrink-0">
                         {ing.countries.map(c => getCountryFlag(c)).join(' ')}
                       </span>
                     )}
                   </div>
-                  <span className="text-sm text-center text-muted-foreground">{ing.recipeCount}</span>
-                  <span className="text-sm text-center text-muted-foreground">{ing.count}</span>
-                  <div className="flex items-center gap-1 justify-center">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRenaming({ oldName: ing.name, newName: ing.name });
-                      }}
-                      className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-                      title="Renombrar ingrediente"
-                      data-testid={`button-rename-${ing.normalizedName}`}
-                    >
-                      <Edit2 size={14} />
-                    </button>
-                    <ChevronDown size={14} className={`text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                  <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+                    <span>{ing.recipeCount} receta{ing.recipeCount !== 1 ? 's' : ''}</span>
+                    <span className="w-px h-3 bg-border" />
+                    <span>{ing.count} uso{ing.count !== 1 ? 's' : ''}</span>
                   </div>
                 </div>
 
-                {isExpanded && (
-                  <div className="px-4 pb-3 space-y-2">
-                    {isDuplicate && (
-                      <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/10 border border-amber-500/20 rounded-lg">
-                        <AlertTriangle size={12} className="text-amber-400" />
-                        <span className="text-[10px] text-amber-300">Posible duplicado. Variantes similares detectadas con la misma raíz.</span>
-                      </div>
-                    )}
-                    <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Aparece en {ing.recipeCount} receta(s):</p>
-                    <div className="space-y-1">
-                      {ing.recipes.map(r => (
-                        <a
-                          key={r.id}
-                          href={`/recipes/${r.id}/edit`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 text-xs text-foreground/80 hover:text-primary transition-colors group"
-                          data-testid={`link-recipe-${r.id}-${ing.normalizedName}`}
-                        >
-                          <ArrowRight size={10} className="text-muted-foreground group-hover:text-primary" />
-                          <span className="truncate">{r.name}</span>
-                          {r.country && (
-                            <span className="text-[10px] text-muted-foreground shrink-0">{getCountryFlag(r.country)}</span>
-                          )}
-                          <ExternalLink size={10} className="text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRenaming({ oldName: ing.name, newName: ing.name });
+                    }}
+                    className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                    title="Renombrar ingrediente"
+                    data-testid={`button-rename-${ing.normalizedName}`}
+                  >
+                    <Edit2 size={16} />
+                  </button>
+                  <ChevronDown size={16} className={`text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                </div>
               </div>
-            );
-          })}
-        </div>
+
+              {isExpanded && (
+                <div className="px-4 pb-3 pt-0 space-y-2 border-t border-border/50">
+                  {isDuplicate && (
+                    <div className="flex items-center gap-2 px-3 py-2 mt-2 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+                      <AlertTriangle size={12} className="text-amber-400 shrink-0" />
+                      <span className="text-xs text-amber-300">Posible duplicado — variantes similares con la misma raíz.</span>
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider pt-2">
+                    Aparece en {ing.recipeCount} receta{ing.recipeCount !== 1 ? 's' : ''}:
+                  </p>
+                  <div className="space-y-1">
+                    {ing.recipes.map(r => (
+                      <a
+                        key={r.id}
+                        href={`/recipes/${r.id}/edit`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-foreground/80 hover:text-primary hover:bg-muted/30 transition-colors group"
+                        data-testid={`link-recipe-${r.id}-${ing.normalizedName}`}
+                      >
+                        <ArrowRight size={12} className="text-muted-foreground group-hover:text-primary shrink-0" />
+                        <span className="break-words flex-1">{r.name}</span>
+                        {r.country && (
+                          <span className="text-xs text-muted-foreground shrink-0">{getCountryFlag(r.country)}</span>
+                        )}
+                        <ExternalLink size={12} className="text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {renaming && (
