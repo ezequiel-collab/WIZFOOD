@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wizfood-v7';
+const CACHE_NAME = 'wizfood-v8';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -33,19 +33,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   const dest = event.request.destination;
-  if (['style', 'script', 'font', 'image'].includes(dest)) {
+  if (['script', 'style', 'font', 'image'].includes(dest)) {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        cache.match(event.request).then((cached) => {
-          const fetched = fetch(event.request).then((response) => {
-            if (response.ok) {
-              cache.put(event.request, response.clone());
-            }
-            return response;
-          }).catch(() => cached);
-          return cached || fetched;
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
         })
-      )
+        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(event.request)))
     );
   }
 });
