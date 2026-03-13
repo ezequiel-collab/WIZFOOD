@@ -1314,7 +1314,7 @@ export default function ClientDetail() {
           )}
         </Button>
 
-        {user?.featureFlags?.enablePlanFromText !== false && (
+        {user?.featureFlags?.planFromText !== false && (
           <Button
             variant="outline"
             className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
@@ -1325,7 +1325,7 @@ export default function ClientDetail() {
           </Button>
         )}
 
-        {user?.featureFlags?.enableTemplates !== false && (
+        {user?.featureFlags?.templates !== false && (
           <Button
             variant="outline"
             className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"

@@ -5,14 +5,16 @@ import { identifyUser, resetAnalytics, trackEvent } from '@/lib/analytics';
 export type Role = 'B2C' | 'B2B' | 'ADMIN';
 
 export interface FeatureFlags {
-  enableTemplates?: boolean;
-  enablePlanFromText?: boolean;
-  enablePlanFromVoice?: boolean;
-  enablePlanFromImage?: boolean;
-  enableMealPhoto?: boolean;
-  enableFridgeScan?: boolean;
-  enableCsvImport?: boolean;
-  enableAnalytics?: boolean;
+  templates?: boolean;
+  planFromText?: boolean;
+  planFromVoice?: boolean;
+  planFromImage?: boolean;
+  mealPhoto?: boolean;
+  fridgeScan?: boolean;
+  csvImport?: boolean;
+  analytics?: boolean;
+  customLogo?: boolean;
+  draftReview?: boolean;
   maxClients?: number;
   maxRecipes?: number;
   maxTemplates?: number;

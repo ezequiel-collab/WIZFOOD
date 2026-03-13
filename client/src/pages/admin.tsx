@@ -962,30 +962,40 @@ function FeatureFlagsPanel({ nutritionistId }: { nutritionistId: string }) {
     <div className="pt-3 border-t border-border space-y-4" data-testid={`flags-panel-${nutritionistId}`}>
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-foreground flex items-center gap-1.5"><Sliders size={12} /> Funciones y límites</p>
-        {flags?.preset && (
-          <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
-            {FEATURE_FLAG_PRESETS[flags.preset as FeatureFlagPreset]?.label || flags.preset}
-          </span>
-        )}
+        {flags?.preset && (() => {
+          const presetDef = FEATURE_FLAG_PRESETS[flags.preset as FeatureFlagPreset];
+          const label = presetDef?.label || flags.preset;
+          const isInternal = presetDef && !presetDef.commercial;
+          return (
+            <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${isInternal ? 'bg-orange-500/10 text-orange-400' : 'bg-primary/10 text-primary'}`}>
+              {label}
+            </span>
+          );
+        })()}
       </div>
 
       <div className="flex flex-wrap gap-1.5">
-        {FEATURE_FLAG_PRESET_KEYS.map(preset => (
-          <button
-            key={preset}
-            onClick={() => handlePreset(preset)}
-            disabled={saving}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors border ${
-              flags?.preset === preset
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
-            } disabled:opacity-50`}
-            data-testid={`button-preset-${preset}-${nutritionistId}`}
-          >
-            <Zap size={10} className="inline mr-1" />
-            {FEATURE_FLAG_PRESETS[preset].label}
-          </button>
-        ))}
+        {FEATURE_FLAG_PRESET_KEYS.map(preset => {
+          const p = FEATURE_FLAG_PRESETS[preset];
+          const isActive = flags?.preset === preset;
+          const isInternal = !p.commercial;
+          return (
+            <button
+              key={preset}
+              onClick={() => handlePreset(preset)}
+              disabled={saving}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors border ${
+                isActive
+                  ? isInternal ? 'border-orange-500/50 bg-orange-500/10 text-orange-400' : 'border-primary bg-primary/10 text-primary'
+                  : isInternal ? 'border-dashed border-orange-500/30 bg-background text-orange-400/60 hover:text-orange-400 hover:border-orange-500/50' : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
+              } disabled:opacity-50`}
+              data-testid={`button-preset-${preset}-${nutritionistId}`}
+            >
+              <Zap size={10} className="inline mr-1" />
+              {p.label}
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
