@@ -12,7 +12,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 
 const TASK_TYPE_CONFIG: Record<string, { label: string; icon: typeof Phone; color: string }> = {
-  CALL: { label: 'Llamada', icon: Phone, color: 'text-blue-400' },
+  CALL: { label: 'Llamada', icon: Phone, color: 'text-primary' },
   FOLLOW_UP: { label: 'Seguimiento', icon: UserCheck, color: 'text-emerald-400' },
   ADJUSTMENT: { label: 'Ajuste', icon: Settings2, color: 'text-amber-400' },
 };
@@ -339,14 +339,14 @@ export default function B2BAlerts() {
         {/* Upcoming tasks */}
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-2" data-testid="text-section-upcoming-tasks">
-            <CalendarClock size={14} className="text-blue-400" />
+            <CalendarClock size={14} className="text-primary" />
             Próximas 24h ({upcomingTasks.length})
           </h3>
 
           {upcomingTasks.length === 0 ? (
             <Card className="bg-card border border-border">
               <CardContent className="p-5 text-center space-y-2">
-                <CalendarClock className="w-8 h-8 text-blue-400/20 mx-auto" />
+                <CalendarClock className="w-8 h-8 text-primary/20 mx-auto" />
                 <p className="text-sm text-muted-foreground" data-testid="text-no-upcoming-tasks">Sin tareas próximas</p>
               </CardContent>
             </Card>
@@ -364,10 +364,10 @@ export default function B2BAlerts() {
             Alertas de riesgo ({pendingOldAlerts.length})
           </h3>
           {pendingOldAlerts.map(a => (
-            <Card key={a.id} className={`bg-card border border-border ${a.severity === 'warning' ? 'bg-amber-500/5' : 'bg-blue-500/5'}`} data-testid={`card-alert-${a.id}`}>
+            <Card key={a.id} className={`bg-card border border-border ${a.severity === 'warning' ? 'bg-amber-500/5' : 'bg-primary/5'}`} data-testid={`card-alert-${a.id}`}>
               <CardContent className="p-3">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-blue-400'}`} />
+                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-primary'}`} />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium">{a.title}</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5">{a.message}</div>
@@ -519,7 +519,7 @@ function TaskCard({ task, onMarkDone, onReschedule, markingDoneId, variant }: {
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-blue-400 hover:bg-blue-500/10 text-[11px]"
+              className="h-7 px-2 text-primary hover:bg-primary/10 text-[11px]"
               onClick={() => onReschedule(task)}
               data-testid={`button-reschedule-${task.id}`}
             >

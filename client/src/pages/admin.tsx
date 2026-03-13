@@ -1637,7 +1637,7 @@ function LogsTab() {
   }, [autoRefresh, levelFilter]);
 
   const levelColors: Record<string, string> = {
-    info: 'text-cyan-400',
+    info: 'text-primary',
     warn: 'text-yellow-400',
     error: 'text-red-400',
   };
@@ -1941,7 +1941,7 @@ function LibraryTab() {
             className="rounded accent-primary"
             data-testid="checkbox-no-image-only"
           />
-          <span className="text-xs text-blue-400 flex items-center gap-1">
+          <span className="text-xs text-muted-foreground flex items-center gap-1">
             <ImageIcon className="w-3 h-3" /> Sin imagen ({noImageCount})
           </span>
         </label>
@@ -2026,7 +2026,7 @@ function LibraryTab() {
                     {r.active === false && <span className="ml-1.5 text-[9px] bg-red-500/15 text-red-400 px-1 py-0.5 rounded font-medium">Inactiva</span>}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">
-                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${r.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-blue-500/10 text-blue-400'}`}>
+                    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${r.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-primary/10 text-primary'}`}>
                       {r.ownerRole === 'ADMIN' ? 'Admin' : r.ownerName}
                     </span>
                   </td>
@@ -2170,7 +2170,7 @@ function RecipeDetailDrawer({ recipe, onClose }: { recipe: LibRecipe; onClose: (
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <span className={`text-[10px] px-2 py-0.5 rounded-full ${recipe.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-blue-500/10 text-blue-400'}`}>
+          <span className={`text-[10px] px-2 py-0.5 rounded-full ${recipe.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-primary/10 text-primary'}`}>
             {recipe.ownerRole === 'ADMIN' ? 'Admin / Sistema' : `B2B: ${recipe.ownerName}`}
           </span>
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">

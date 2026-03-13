@@ -1453,7 +1453,7 @@ export default function ClientDetail() {
                     <span className="flex items-center gap-2"><UserCheck size={14} className="text-emerald-400" /> Seguimiento</span>
                   </SelectItem>
                   <SelectItem value="CALL">
-                    <span className="flex items-center gap-2"><Phone size={14} className="text-blue-400" /> Llamada</span>
+                    <span className="flex items-center gap-2"><Phone size={14} className="text-primary" /> Llamada</span>
                   </SelectItem>
                   <SelectItem value="ADJUSTMENT">
                     <span className="flex items-center gap-2"><Settings2 size={14} className="text-amber-400" /> Ajuste</span>
@@ -1860,7 +1860,7 @@ function ClientTargetsPanel({ clientId }: { clientId: string }) {
           <p className="text-xs text-muted-foreground mb-2">Distribución de macros</p>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
-              <p className="text-lg font-bold text-blue-400" data-testid="text-target-protein">{targets.proteinG || 0}g</p>
+              <p className="text-lg font-bold text-red-400" data-testid="text-target-protein">{targets.proteinG || 0}g</p>
               <p className="text-[10px] text-muted-foreground">Proteína</p>
             </div>
             <div>

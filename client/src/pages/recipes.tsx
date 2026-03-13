@@ -312,7 +312,7 @@ export default function RecipesPage() {
                       {getMacroTypeLabel(recipe.macroType)}
                     </Badge>
                     {recipe.isGlobal && (
-                      <Badge className="bg-blue-500/20 text-blue-400 border-none text-[10px]">
+                      <Badge className="bg-primary/10 text-muted-foreground border-none text-[10px]">
                         <Globe size={10} className="mr-0.5" /> Global
                       </Badge>
                     )}
@@ -325,7 +325,7 @@ export default function RecipesPage() {
                       <Button 
                         variant="ghost" 
                         size="icon" 
-                        className="h-8 w-8 text-muted-foreground hover:text-blue-400 hover:bg-blue-500/10"
+                        className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDuplicate(recipe);
@@ -411,7 +411,7 @@ export default function RecipesPage() {
                       <Badge className="text-[10px] py-0 px-1 bg-orange-600/20 text-orange-500 border-none">Picante</Badge>
                     )}
                     {recipe.tags?.isKosher && (
-                      <Badge className="text-[10px] py-0 px-1 bg-blue-500/20 text-blue-400 border-none">Kosher</Badge>
+                      <Badge className="text-[10px] py-0 px-1 bg-primary/10 text-primary border-none">Kosher</Badge>
                     )}
                     {recipe.ingredients?.some((ing: any) => ing.availability === 'rare') && (
                       <Badge className="text-[10px] py-0 px-1 bg-amber-500/20 text-amber-400 border-none">
@@ -548,7 +548,7 @@ function RecipeCardImage({ recipe }: { recipe: any }) {
           {getMacroTypeLabel(recipe.macroType)}
         </Badge>
         {recipe.isGlobal && (
-          <Badge className="bg-blue-500/20 text-blue-400 backdrop-blur-sm border-none text-[10px]">
+          <Badge className="bg-primary/10 text-muted-foreground backdrop-blur-sm border-none text-[10px]">
             <Globe size={10} className="mr-0.5" /> Global
           </Badge>
         )}

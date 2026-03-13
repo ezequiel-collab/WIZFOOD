@@ -308,16 +308,16 @@ export default function TodayPage() {
       )}
 
       {data?.weeklyReminderDue && (
-        <Card className="bg-amber-500/10 border border-amber-500/30 rounded-xl" data-testid="banner-weekly-shopping">
+        <Card className="bg-card border border-primary/20 rounded-xl" data-testid="banner-weekly-shopping">
           <CardContent className="p-3 flex items-center gap-3">
-            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
+            <ShieldAlert className="w-5 h-5 text-primary shrink-0" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-amber-300">Generá la lista de compras de esta semana</p>
-              <p className="text-[11px] text-amber-400/70">Tu plan tiene más de 7 días. Revisá tu lista o generá un plan nuevo.</p>
+              <p className="text-sm font-medium text-card-foreground">Generá la lista de compras de esta semana</p>
+              <p className="text-[11px] text-muted-foreground">Tu plan tiene más de 7 días. Revisá tu lista o generá un plan nuevo.</p>
             </div>
             <Button
               size="sm"
-              className="shrink-0 rounded-xl bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 border-0 text-xs"
+              className="shrink-0 rounded-xl bg-primary/15 text-primary hover:bg-primary/25 border-0 text-xs font-medium"
               onClick={() => setLocation('/shopping-list')}
               data-testid="button-goto-shopping"
             >
@@ -490,7 +490,7 @@ export default function TodayPage() {
               <div className="text-xl font-bold" data-testid="text-consumed-protein">{consumed.protein}g</div>
               <div className="text-[10px] text-muted-foreground">de {targets.proteinG || '—'}g</div>
               <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
-                <div className="h-full bg-secondary rounded-full transition-all duration-500" style={{ width: `${proteinPct}%` }} />
+                <div className="h-full bg-red-400 rounded-full transition-all duration-500" style={{ width: `${proteinPct}%` }} />
               </div>
             </CardContent>
           </Card>
@@ -510,13 +510,13 @@ export default function TodayPage() {
           <Card className="bg-card border border-border">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-2">
-                <Droplets className="w-4 h-4 text-blue-400" />
+                <Droplets className="w-4 h-4 text-primary/70" />
                 <span className="text-xs font-medium text-muted-foreground">Grasas</span>
               </div>
               <div className="text-lg font-bold">{consumed.fat}g</div>
               <div className="text-[10px] text-muted-foreground">de {targets.fatG || '—'}g</div>
               <div className="mt-2 h-1.5 bg-muted/50 rounded-full overflow-hidden">
-                <div className="h-full bg-blue-400 rounded-full transition-all duration-500" style={{ width: `${fatPct}%` }} />
+                <div className="h-full bg-primary/60 rounded-full transition-all duration-500" style={{ width: `${fatPct}%` }} />
               </div>
             </CardContent>
           </Card>
@@ -527,13 +527,13 @@ export default function TodayPage() {
         <CardContent className="p-4">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <Droplet className="w-4 h-4 text-cyan-400" />
+              <Droplet className="w-4 h-4 text-primary" />
               <span className="font-semibold text-sm">Agua</span>
             </div>
             <span className="text-xs text-muted-foreground">{water.glasses}/{water.goal} vasos</span>
           </div>
           <div className="h-2 bg-muted/50 rounded-full overflow-hidden mb-3">
-            <div className="h-full bg-cyan-400 rounded-full transition-all duration-500" style={{ width: `${waterPct}%` }} />
+            <div className="h-full bg-primary/70 rounded-full transition-all duration-500" style={{ width: `${waterPct}%` }} />
           </div>
           <div className="flex items-center justify-center gap-4">
             <Button
@@ -550,7 +550,7 @@ export default function TodayPage() {
                 <div
                   key={i}
                   className={`w-3 h-6 rounded-sm transition-all duration-300 ${
-                    i < water.glasses ? 'bg-cyan-400' : 'bg-muted/50'
+                    i < water.glasses ? 'bg-primary/70' : 'bg-muted/50'
                   }`}
                 />
               ))}
@@ -745,7 +745,7 @@ export default function TodayPage() {
                         </Badge>
                       )}
                       {recipe?.country && recipe.country !== 'GLOBAL' && (
-                        <Badge className="text-[10px] py-0 px-1.5 bg-blue-500/15 text-blue-400 border-none">
+                        <Badge className="text-[10px] py-0 px-1.5 bg-primary/10 text-muted-foreground border-none">
                           {getCountryFlag(recipe.country)} {recipe.country}
                         </Badge>
                       )}
@@ -755,7 +755,7 @@ export default function TodayPage() {
                         </Badge>
                       )}
                       {meal.originalRecipeId && (
-                        <Badge className="text-[10px] py-0 px-1.5 bg-secondary/15 text-secondary border-none">sustituido</Badge>
+                        <Badge className="text-[10px] py-0 px-1.5 bg-muted text-muted-foreground border-none">sustituido</Badge>
                       )}
                       {meal.tracking?.feedback === 'like' && <ThumbsUp className="w-3 h-3 text-green-400" />}
                       {meal.tracking?.feedback === 'dislike' && <ThumbsDown className="w-3 h-3 text-red-400" />}
@@ -788,7 +788,7 @@ export default function TodayPage() {
                         {recipe.tags.eggFree && <Badge className="text-[9px] py-0 px-1 bg-orange-500/15 text-orange-400 border-none">Sin huevo</Badge>}
                         {recipe.tags.pork && <Badge className="text-[9px] py-0 px-1 bg-red-500/15 text-red-400 border-none">Cerdo</Badge>}
                         {recipe.tags.redMeat && <Badge className="text-[9px] py-0 px-1 bg-red-500/15 text-red-400 border-none">Carne roja</Badge>}
-                        {recipe.tags.isKosher && <Badge className="text-[9px] py-0 px-1 bg-blue-500/15 text-blue-400 border-none">Kosher</Badge>}
+                        {recipe.tags.isKosher && <Badge className="text-[9px] py-0 px-1 bg-primary/10 text-primary border-none">Kosher</Badge>}
                       </div>
                     )}
 

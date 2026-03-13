@@ -360,7 +360,7 @@ export default function MealPhotoPage() {
                   <div className="space-y-2">
                     <MacroRow icon={<Beef className="w-3.5 h-3.5 text-red-400" />} label="Proteína" value={proteinG} unit="g" editable={editMode} onChange={setProteinG} testId="protein" />
                     <MacroRow icon={<Wheat className="w-3.5 h-3.5 text-amber-400" />} label="Carbos" value={carbsG} unit="g" editable={editMode} onChange={setCarbsG} testId="carbs" />
-                    <MacroRow icon={<Droplets className="w-3.5 h-3.5 text-blue-400" />} label="Grasas" value={fatG} unit="g" editable={editMode} onChange={setFatG} testId="fat" />
+                    <MacroRow icon={<Droplets className="w-3.5 h-3.5 text-primary/70" />} label="Grasas" value={fatG} unit="g" editable={editMode} onChange={setFatG} testId="fat" />
                   </div>
                 </div>
               </div>

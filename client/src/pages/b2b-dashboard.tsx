@@ -140,7 +140,7 @@ export default function B2BDashboard() {
             <Card key={a.id} className="bg-card border border-border bg-white/[0.02]" data-testid={`card-alert-${a.id}`}>
               <CardContent className="p-3">
                 <div className="flex items-start gap-2">
-                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-blue-400'}`} />
+                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-primary'}`} />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{a.title}</div>
                     <div className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{a.message}</div>

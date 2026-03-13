@@ -134,7 +134,7 @@ export default function InsightsPage() {
         </Card>
         <Card className="bg-card border border-border">
           <CardContent className="p-4 text-center">
-            <div className={`text-2xl font-bold ${weekly.avgKcalDeviation >= 0 ? 'text-orange-400' : 'text-cyan-400'}`} data-testid="text-avg-deviation">
+            <div className={`text-2xl font-bold ${weekly.avgKcalDeviation >= 0 ? 'text-orange-400' : 'text-primary'}`} data-testid="text-avg-deviation">
               {weekly.avgKcalDeviation > 0 ? '+' : ''}{weekly.avgKcalDeviation}
             </div>
             <div className="text-[10px] text-muted-foreground mt-1">Desv. kcal/día</div>
@@ -230,7 +230,7 @@ export default function InsightsPage() {
                       C:{d.consumedCarbs}g
                     </span>
                     <span className="flex items-center gap-1">
-                      <Droplets className="w-3 h-3 text-blue-400" />
+                      <Droplets className="w-3 h-3 text-primary/70" />
                       G:{d.consumedFat}g
                     </span>
                     <span className="flex items-center gap-1">

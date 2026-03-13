@@ -282,7 +282,7 @@ export default function B2BTemplates() {
               <div className="flex items-center gap-2">
                 <span className="font-semibold truncate">{t.name}</span>
                 {isAssigned && (
-                  <Badge className="text-[9px] bg-blue-500/15 text-blue-400 border-none shrink-0">
+                  <Badge className="text-[9px] bg-primary/10 text-primary border-none shrink-0">
                     Asignada
                   </Badge>
                 )}

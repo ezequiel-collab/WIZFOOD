@@ -13,7 +13,7 @@ import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 
 const TASK_TYPE_CONFIG: Record<string, { label: string; icon: typeof Phone; color: string; bg: string }> = {
-  CALL: { label: 'Llamada', icon: Phone, color: 'text-blue-400', bg: 'bg-blue-500/10' },
+  CALL: { label: 'Llamada', icon: Phone, color: 'text-primary', bg: 'bg-primary/10' },
   FOLLOW_UP: { label: 'Seguimiento', icon: UserCheck, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
   ADJUSTMENT: { label: 'Ajuste', icon: Settings2, color: 'text-amber-400', bg: 'bg-amber-500/10' },
 };
@@ -307,7 +307,7 @@ export default function B2BAgenda() {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  className="h-7 px-2 text-blue-400 hover:bg-blue-500/10 text-[11px]"
+                                  className="h-7 px-2 text-primary hover:bg-primary/10 text-[11px]"
                                   onClick={() => openReschedule(task)}
                                   data-testid={`button-reschedule-${task.id}`}
                                 >

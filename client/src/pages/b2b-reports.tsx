@@ -207,7 +207,7 @@ function ReportView({ report }: { report: any }) {
       {weightProgression.length > 0 && (
         <Card className="bg-card border border-border">
           <CardContent className="p-4">
-            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Scale className="w-4 h-4 text-cyan-400" /> Evolución de Peso</h3>
+            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Scale className="w-4 h-4 text-primary" /> Evolución de Peso</h3>
             <div className="grid grid-cols-3 gap-3 text-center mb-3">
               <div>
                 <div className="text-lg font-bold">{weightProgression[0]?.weight} kg</div>

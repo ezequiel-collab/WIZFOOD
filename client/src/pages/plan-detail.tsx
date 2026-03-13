@@ -410,7 +410,7 @@ export default function PlanDetailPage() {
                                 C: {cG}g
                               </span>
                               <span className="flex items-center gap-1">
-                                <Droplets size={12} className="text-blue-400" />
+                                <Droplets size={12} className="text-primary/70" />
                                 G: {fG}g
                               </span>
                             </>

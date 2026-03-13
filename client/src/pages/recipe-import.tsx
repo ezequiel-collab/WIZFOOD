@@ -49,7 +49,7 @@ const MEAL_SLOT_LABELS: Record<string, string> = {
 
 const MEAL_SLOT_COLORS: Record<string, string> = {
   desayuno: 'bg-amber-500/20 text-amber-400',
-  almuerzo: 'bg-blue-500/20 text-blue-400',
+  almuerzo: 'bg-primary/15 text-primary',
   cena: 'bg-purple-500/20 text-purple-400',
   merienda: 'bg-green-500/20 text-green-400',
 };
@@ -309,8 +309,8 @@ export default function RecipeImportPage() {
                 )}
 
                 {preview.rows.some(r => r.ingredientsNormalized) && (
-                  <div className="bg-blue-500/10 border border-blue-500/30 rounded-lg p-2">
-                    <div className="flex items-center gap-2 text-xs text-blue-400">
+                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-2">
+                    <div className="flex items-center gap-2 text-xs text-primary">
                       <Info className="w-3 h-3 shrink-0" />
                       <span>{preview.rows.filter(r => r.ingredientsNormalized).length} receta(s) con ingredientes separados automáticamente (estaban en una sola celda)</span>
                     </div>
@@ -356,7 +356,7 @@ export default function RecipeImportPage() {
                           </Badge>
                         )}
                         {row.ingredientsNormalized && (
-                          <Badge className="text-[10px] bg-blue-500/20 text-blue-400" data-testid={`badge-normalized-${row.rowNumber}`}>
+                          <Badge className="text-[10px] bg-primary/10 text-primary" data-testid={`badge-normalized-${row.rowNumber}`}>
                             Ingredientes separados
                           </Badge>
                         )}

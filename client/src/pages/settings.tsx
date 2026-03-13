@@ -191,7 +191,7 @@ export default function SettingsPage() {
       <Card className="bg-card border border-border" data-testid="card-water-goal">
         <CardContent className="p-4 space-y-3">
           <div className="flex items-center gap-2 mb-1">
-            <Droplet className="w-4 h-4 text-cyan-400" />
+            <Droplet className="w-4 h-4 text-primary" />
             <h3 className="font-semibold text-sm">Meta de agua diaria</h3>
           </div>
           <div className="flex items-center gap-4">
@@ -205,7 +205,7 @@ export default function SettingsPage() {
               <span className="text-lg font-bold">−</span>
             </Button>
             <div className="text-center">
-              <div className="text-3xl font-bold text-cyan-400" data-testid="text-water-goal">{waterGoal}</div>
+              <div className="text-3xl font-bold text-primary" data-testid="text-water-goal">{waterGoal}</div>
               <div className="text-xs text-muted-foreground">vasos/día</div>
             </div>
             <Button
