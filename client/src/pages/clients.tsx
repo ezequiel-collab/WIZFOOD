@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { QRCodeSVG } from 'qrcode.react';
+import * as XLSX from 'xlsx';
 
 interface BatchRow {
   nombre: string;
@@ -42,30 +43,38 @@ interface BatchSummary {
 
 type BatchStep = 'upload' | 'preview' | 'importing' | 'results';
 
-function parseCsvText(text: string): BatchRow[] {
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length < 2) return [];
+const HEADER_ALIASES: Record<string, string[]> = {
+  nombre: ['nombre', 'name', 'first_name', 'firstname', 'primer nombre', 'nombres'],
+  apellido: ['apellido', 'lastname', 'last_name', 'surname', 'segundo nombre', 'apellidos'],
+  email: ['email', 'correo', 'mail', 'e-mail', 'correo electronico', 'correo electrónico'],
+};
 
-  const headerLine = lines[0].toLowerCase().replace(/['"]/g, '');
-  const separators = [',', ';', '\t'];
-  let sep = ',';
-  for (const s of separators) {
-    if (headerLine.includes(s)) { sep = s; break; }
+function matchHeader(raw: string): string | null {
+  const h = raw.toLowerCase().trim().replace(/['"]/g, '');
+  for (const [field, aliases] of Object.entries(HEADER_ALIASES)) {
+    if (aliases.includes(h)) return field;
+  }
+  return null;
+}
+
+function rowsFromRecords(records: Record<string, any>[]): BatchRow[] {
+  if (records.length === 0) return [];
+  const keys = Object.keys(records[0]);
+  const mapping: Record<string, string | null> = {};
+  for (const k of keys) {
+    mapping[k] = matchHeader(k);
   }
 
-  const headers = headerLine.split(sep).map(h => h.trim());
-  const nameIdx = headers.findIndex(h => ['nombre', 'name', 'first_name', 'firstname'].includes(h));
-  const lastIdx = headers.findIndex(h => ['apellido', 'lastname', 'last_name', 'surname'].includes(h));
-  const emailIdx = headers.findIndex(h => ['email', 'correo', 'mail', 'e-mail'].includes(h));
+  const nameKey = keys.find(k => mapping[k] === 'nombre');
+  const lastKey = keys.find(k => mapping[k] === 'apellido');
+  const emailKey = keys.find(k => mapping[k] === 'email');
 
-  if (emailIdx === -1 || nameIdx === -1) return [];
+  if (!nameKey || !emailKey) return [];
 
-  const rows: BatchRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(sep).map(c => c.trim().replace(/^["']|["']$/g, ''));
-    const nombre = cols[nameIdx] || '';
-    const apellido = lastIdx >= 0 ? (cols[lastIdx] || '') : '';
-    const email = cols[emailIdx] || '';
+  return records.map(rec => {
+    const nombre = String(rec[nameKey] ?? '').trim();
+    const apellido = lastKey ? String(rec[lastKey] ?? '').trim() : '';
+    const email = String(rec[emailKey] ?? '').trim();
 
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
     let error: string | undefined;
@@ -73,9 +82,38 @@ function parseCsvText(text: string): BatchRow[] {
     else if (!email) error = 'Email vacío';
     else if (!emailValid) error = 'Email inválido';
 
-    rows.push({ nombre, apellido, email, valid: !error, error });
+    return { nombre, apellido, email, valid: !error, error };
+  }).filter(r => r.nombre || r.email);
+}
+
+function parseExcelBuffer(buffer: ArrayBuffer): BatchRow[] {
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const sheetName = wb.SheetNames[0];
+  if (!sheetName) return [];
+  const records = XLSX.utils.sheet_to_json<Record<string, any>>(wb.Sheets[sheetName]);
+  return rowsFromRecords(records);
+}
+
+function parseCsvText(text: string): BatchRow[] {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+
+  const headerLine = lines[0].replace(/['"]/g, '');
+  const separators = [',', ';', '\t'];
+  let sep = ',';
+  for (const s of separators) {
+    if (headerLine.includes(s)) { sep = s; break; }
   }
-  return rows;
+
+  const headers = headerLine.split(sep).map(h => h.trim());
+  const records: Record<string, string>[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(sep).map(c => c.trim().replace(/^["']|["']$/g, ''));
+    const rec: Record<string, string> = {};
+    headers.forEach((h, idx) => { rec[h] = cols[idx] || ''; });
+    records.push(rec);
+  }
+  return rowsFromRecords(records);
 }
 
 export default function ClientsPage() {
@@ -169,24 +207,40 @@ export default function ClientsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.name.match(/\.(csv|txt|tsv)$/i)) {
-      setBatchParseError('El archivo debe ser CSV, TSV o TXT.');
+    const isExcel = /\.(xlsx?|xls)$/i.test(file.name);
+    const isCsv = /\.(csv|txt|tsv)$/i.test(file.name);
+
+    if (!isExcel && !isCsv) {
+      setBatchParseError('Formato no soportado. Usá archivos CSV, XLS o XLSX.');
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const text = ev.target?.result as string;
-      const rows = parseCsvText(text);
-      if (rows.length === 0) {
-        setBatchParseError('No se detectaron datos válidos. Verificá que el archivo tenga columnas "nombre", "apellido" (opcional) y "email".');
-        return;
+      try {
+        let rows: BatchRow[];
+        if (isExcel) {
+          rows = parseExcelBuffer(ev.target?.result as ArrayBuffer);
+        } else {
+          rows = parseCsvText(ev.target?.result as string);
+        }
+        if (rows.length === 0) {
+          setBatchParseError('No se detectaron datos válidos. Verificá que el archivo tenga columnas "nombre" y "email" (y opcionalmente "apellido").');
+          return;
+        }
+        setBatchParseError(null);
+        setBatchRows(rows);
+        setBatchStep('preview');
+      } catch (err) {
+        setBatchParseError('No se pudo leer el archivo. Verificá que no esté dañado o protegido.');
       }
-      setBatchParseError(null);
-      setBatchRows(rows);
-      setBatchStep('preview');
     };
-    reader.readAsText(file);
+
+    if (isExcel) {
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.readAsText(file);
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -502,7 +556,7 @@ export default function ClientsPage() {
           {batchStep === 'upload' && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Subí un archivo CSV con tus pacientes. Solo necesitás 3 columnas: <strong>nombre</strong>, <strong>apellido</strong> y <strong>email</strong>. 
+                Subí un archivo Excel o CSV con tus pacientes. Solo necesitás 3 columnas: <strong>nombre</strong>, <strong>apellido</strong> y <strong>email</strong>. 
                 Cada paciente recibirá una invitación para registrarse y completar sus datos.
               </p>
 
@@ -510,7 +564,7 @@ export default function ClientsPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv,.txt,.tsv"
+                  accept=".csv,.txt,.tsv,.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   className="hidden"
                   onChange={handleFileUpload}
                   data-testid="input-batch-file"
@@ -520,12 +574,12 @@ export default function ClientsPage() {
                   variant="outline"
                   className="rounded-xl border-border"
                   onClick={() => fileInputRef.current?.click()}
-                  data-testid="button-select-csv"
+                  data-testid="button-select-file"
                 >
-                  Seleccionar archivo CSV
+                  Seleccionar archivo
                 </Button>
                 <p className="text-[11px] text-muted-foreground mt-2">
-                  Formatos: CSV, TSV, TXT (separado por comas, punto y coma o tabulación)
+                  Formatos: Excel (XLS, XLSX), CSV, TSV o TXT
                 </p>
               </div>
 
@@ -539,13 +593,13 @@ export default function ClientsPage() {
               <div className="bg-muted/30 rounded-xl p-4">
                 <p className="text-xs font-semibold text-foreground mb-2">Formato esperado:</p>
                 <div className="font-mono text-[11px] text-muted-foreground space-y-0.5 bg-background rounded-lg p-3 border border-border">
-                  <p>nombre,apellido,email</p>
-                  <p>María,López,maria@email.com</p>
-                  <p>Juan,Pérez,juan@email.com</p>
-                  <p>Ana,,ana@email.com</p>
+                  <p className="font-semibold text-foreground/70">nombre | apellido | email</p>
+                  <p>María | López | maria@email.com</p>
+                  <p>Juan | Pérez | juan@email.com</p>
+                  <p>Ana | | ana@email.com</p>
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-2">
-                  El apellido es opcional. El encabezado puede usar: nombre/name, apellido/lastname, email/correo.
+                  El apellido es opcional. Funciona con Excel (XLS/XLSX) y CSV. Los encabezados pueden ser: nombre/name, apellido/lastname, email/correo.
                 </p>
               </div>
             </div>
