@@ -355,6 +355,10 @@ export async function updateRecipe(id: string, data: {
   return getRecipeById(id);
 }
 
+export async function updateRecipeIngredients(id: string, ingredients: any[]) {
+  await db.update(recipes).set({ ingredients }).where(eq(recipes.id, id));
+}
+
 export async function updateRecipeImage(id: string, image: string) {
   await db.update(recipes).set({ image }).where(eq(recipes.id, id));
   return getRecipeById(id);

@@ -4828,13 +4828,17 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
         return res.status(400).json({ message: "oldName y newName son requeridos" });
       }
       const allRecipes = await store.getAllRecipes();
+      const oldNormalized = oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       let updatedCount = 0;
       for (const recipe of allRecipes) {
         const ingredients = (recipe.ingredients as any[]) || [];
+        if (!Array.isArray(ingredients) || ingredients.length === 0) continue;
         let changed = false;
         const updatedIngredients = ingredients.map(ing => {
-          const normalized = (ing.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          const oldNormalized = oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          if (!ing || typeof ing !== 'object') return ing;
+          const ingName = typeof ing.name === 'string' ? ing.name : '';
+          if (!ingName) return ing;
+          const normalized = ingName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
           if (normalized === oldNormalized) {
             changed = true;
             return { ...ing, name: newName.trim() };
@@ -4842,7 +4846,7 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
           return ing;
         });
         if (changed) {
-          await store.updateRecipe(recipe.id, { ingredients: updatedIngredients } as any);
+          await store.updateRecipeIngredients(recipe.id, updatedIngredients);
           updatedCount++;
         }
       }

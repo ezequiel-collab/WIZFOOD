@@ -2316,21 +2316,40 @@ function IngredientsAuditTab() {
     return a.name.localeCompare(b.name, 'es');
   });
 
+  const reloadIngredients = async () => {
+    try {
+      const res = await fetch('/api/admin/ingredients', {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('wizfood_token')}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setIngredients(data.ingredients || []);
+        setTotalRecipes(data.totalRecipes || 0);
+      }
+    } catch {}
+  };
+
   const handleRename = async () => {
     if (!renaming || !renaming.newName.trim()) return;
     setRenameLoading(true);
     try {
-      const res = await apiRequest('PATCH', '/api/admin/ingredients/rename', { oldName: renaming.oldName, newName: renaming.newName.trim() });
+      const token = localStorage.getItem('wizfood_token');
+      const res = await fetch('/api/admin/ingredients/rename', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ oldName: renaming.oldName, newName: renaming.newName.trim() }),
+      });
       const data = await res.json();
-      toast({ title: 'Ingrediente renombrado', description: `"${renaming.oldName}" → "${renaming.newName.trim()}" en ${data.updated} recetas.` });
-      setIngredients(prev => prev.map(ing =>
-        ing.normalizedName === renaming.oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
-          ? { ...ing, name: renaming.newName.trim(), normalizedName: renaming.newName.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') }
-          : ing
-      ));
+      if (!res.ok) {
+        toast({ variant: 'destructive', title: 'Error', description: data.message || 'No se pudo renombrar.' });
+        return;
+      }
+      toast({ title: 'Ingrediente renombrado', description: `"${renaming.oldName}" → "${renaming.newName.trim()}" en ${data.updated} receta${data.updated !== 1 ? 's' : ''}.` });
       setRenaming(null);
-    } catch {
-      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo renombrar el ingrediente.' });
+      setExpandedIngredient(null);
+      await reloadIngredients();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err?.message || 'No se pudo renombrar el ingrediente.' });
     } finally {
       setRenameLoading(false);
     }
