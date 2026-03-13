@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useBranding } from '@/hooks/use-branding';
-import defaultLogo from '@assets/2d2c3de3-a0a2-42cc-88f8-289efb4f29b1_1773440029034.jpeg';
+import defaultLogo from '@assets/image_1773412040327.png';
 
 interface WizfoodLogoProps {
   size?: 'sm' | 'lg';
