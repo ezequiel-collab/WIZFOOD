@@ -7,10 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils, Mic, LayoutTemplate } from 'lucide-react';
+import { ArrowLeft, FileText, ChevronRight, Loader2, Pencil, Save, X, Wand2, CalendarHeart, MessageSquare, Plus, Trash2, Phone, Flag, Star, Settings2, BarChart3, Globe, AlertTriangle, Trophy, ChevronDown, ShieldCheck, ShieldAlert, CalendarPlus, UserCheck, Target, TrendingDown, TrendingUp, Minus, History, Zap, Utensils, Mic, LayoutTemplate, Ban, Power } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS, MACRO_TYPES, MACRO_TYPE_LABELS } from '@shared/schema';
+import { COUNTRY_OPTIONS, CHALLENGE_RULE_LABELS, MACRO_TYPES, MACRO_TYPE_LABELS, RECOMMENDATION_TEMPLATES } from '@shared/schema';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 
@@ -57,6 +57,83 @@ interface ConditionItem {
   name: string;
 }
 
+function PlanRecommendationsBox({ planId, initialRecommendations }: { planId: string; initialRecommendations: string }) {
+  const { toast } = useToast();
+  const [text, setText] = useState(initialRecommendations);
+  const [saving, setSaving] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const hasChanges = text !== initialRecommendations;
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await apiRequest('PATCH', `/api/b2b/plans/${planId}/recommendations`, { recommendations: text });
+      toast({ title: 'Guardado', description: 'Recomendaciones actualizadas.' });
+    } catch {
+      toast({ title: 'Error', description: 'No se pudieron guardar', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="border-t border-border pt-2" onClick={e => e.stopPropagation()}>
+      <button
+        onClick={() => setExpanded(!expanded)}
+        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full text-left"
+        data-testid={`button-toggle-recommendations-${planId}`}
+      >
+        <MessageSquare size={12} />
+        <span>Recomendaciones {text ? '(editadas)' : ''}</span>
+        <ChevronDown size={12} className={`ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
+      </button>
+      {expanded && (
+        <div className="mt-2 space-y-2">
+          <div className="flex flex-wrap gap-1">
+            {RECOMMENDATION_TEMPLATES.map(t => (
+              <button
+                key={t.key}
+                onClick={() => setText(prev => prev ? prev + '\n\n' + t.text : t.text)}
+                className="text-[10px] px-2 py-1 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors"
+                data-testid={`button-template-${t.key}-${planId}`}
+              >
+                + {t.label}
+              </button>
+            ))}
+          </div>
+          <Textarea
+            value={text}
+            onChange={e => setText(e.target.value)}
+            placeholder="Escribe recomendaciones generales para este plan..."
+            className="min-h-[80px] text-xs bg-background border-border"
+            data-testid={`textarea-recommendations-${planId}`}
+          />
+          <div className="flex items-center justify-end gap-2">
+            {text && (
+              <button
+                onClick={() => setText('')}
+                className="text-[10px] text-muted-foreground hover:text-foreground"
+              >
+                Limpiar
+              </button>
+            )}
+            <Button
+              size="sm"
+              disabled={!hasChanges || saving}
+              onClick={handleSave}
+              className="h-7 text-xs rounded-lg"
+              data-testid={`button-save-recommendations-${planId}`}
+            >
+              {saving ? <Loader2 size={12} className="animate-spin mr-1" /> : <Save size={12} className="mr-1" />}
+              Guardar
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProfileField({ label, value, testId }: { label: string; value: string; testId: string }) {
   return (
     <div className="flex flex-col" data-testid={testId}>
@@ -88,6 +165,28 @@ export default function ClientDetail() {
   const [applyingTemplate, setApplyingTemplate] = useState(false);
   const [clientProfileComplete, setClientProfileComplete] = useState(false);
   const [conditionsList, setConditionsList] = useState<ConditionItem[]>([]);
+
+  const [disablingClient, setDisablingClient] = useState(false);
+
+  const handleToggleDisable = async () => {
+    setDisablingClient(true);
+    try {
+      const isDisabled = client?.disabled;
+      if (isDisabled) {
+        await apiRequest('POST', `/api/b2b/clients/${id}/enable`);
+        setClient((prev: any) => prev ? { ...prev, disabled: false, disabledReason: null } : prev);
+        toast({ title: 'Habilitado', description: 'Paciente habilitado correctamente.' });
+      } else {
+        await apiRequest('POST', `/api/b2b/clients/${id}/disable`, { reason: 'Deshabilitado por nutricionista' });
+        setClient((prev: any) => prev ? { ...prev, disabled: true, disabledReason: 'Deshabilitado por nutricionista' } : prev);
+        toast({ title: 'Deshabilitado', description: 'Paciente deshabilitado correctamente.' });
+      }
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo cambiar el estado', variant: 'destructive' });
+    } finally {
+      setDisablingClient(false);
+    }
+  };
 
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [taskType, setTaskType] = useState<'FOLLOW_UP' | 'CALL' | 'ADJUSTMENT'>('FOLLOW_UP');
@@ -453,8 +552,36 @@ export default function ClientDetail() {
               <CalendarPlus size={14} className="mr-1" /> Nueva tarea
             </Button>
           )}
+          {!editing && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={client?.disabled
+                ? "border-green-500/30 text-green-400 hover:bg-green-500/10"
+                : "border-red-500/30 text-red-400 hover:bg-red-500/10"
+              }
+              onClick={handleToggleDisable}
+              disabled={disablingClient}
+              data-testid="button-toggle-disable-client"
+            >
+              {disablingClient ? <Loader2 size={14} className="mr-1 animate-spin" /> : client?.disabled ? <Power size={14} className="mr-1" /> : <Ban size={14} className="mr-1" />}
+              {client?.disabled ? 'Habilitar' : 'Deshabilitar'}
+            </Button>
+          )}
         </div>
       </div>
+
+      {client?.disabled && (
+        <Card className="bg-red-500/5 border border-red-500/20" data-testid="card-client-disabled">
+          <CardContent className="p-4 flex items-start gap-3">
+            <Ban className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-red-400">Paciente deshabilitado</p>
+              {client.disabledReason && <p className="text-xs text-muted-foreground mt-1">{client.disabledReason}</p>}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {editing && (
         <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
@@ -1074,18 +1201,21 @@ export default function ClientDetail() {
           <p className="text-muted-foreground text-sm text-center py-4">Este cliente no tiene planes aún.</p>
         ) : (
           plans.map(plan => (
-            <Card key={plan.id} className="bg-card border border-border hover-elevate cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
-              <CardContent className="p-4 flex items-center justify-between">
-                <div>
-                  <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{plan.name}</div>
-                  <div className="text-xs text-muted-foreground mt-1">{plan.createdAt ? new Date(plan.createdAt).toLocaleDateString() : ''}</div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`}>
-                    {plan.status}
+            <Card key={plan.id} className="bg-card border border-border" data-testid={`card-plan-${plan.id}`}>
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between cursor-pointer group" onClick={() => setLocation(`/b2b/plans/${plan.id}`)}>
+                  <div>
+                    <div className="font-semibold text-foreground group-hover:text-primary transition-colors">{plan.name}</div>
+                    <div className="text-xs text-muted-foreground mt-1">{plan.createdAt ? new Date(plan.createdAt).toLocaleDateString() : ''}</div>
                   </div>
-                  <ChevronRight size={18} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                  <div className="flex items-center gap-3">
+                    <div className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${plan.status === 'DRAFT' ? 'bg-secondary/20 text-secondary' : 'bg-primary/20 text-primary'}`}>
+                      {plan.status}
+                    </div>
+                    <ChevronRight size={18} className="text-muted-foreground group-hover:text-primary transition-colors" />
+                  </div>
                 </div>
+                <PlanRecommendationsBox planId={plan.id} initialRecommendations={plan.recommendations || ''} />
               </CardContent>
             </Card>
           ))
@@ -1184,39 +1314,43 @@ export default function ClientDetail() {
           )}
         </Button>
 
-        <Button
-          variant="outline"
-          className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
-          onClick={() => setLocation(`/clients/${id}/plan-from-text`)}
-          data-testid="button-plan-from-text"
-        >
-          <Mic className="w-4 h-4 mr-2" /> Crear Plan desde Texto / Voz
-        </Button>
+        {user?.featureFlags?.enablePlanFromText !== false && (
+          <Button
+            variant="outline"
+            className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
+            onClick={() => setLocation(`/clients/${id}/plan-from-text`)}
+            data-testid="button-plan-from-text"
+          >
+            <Mic className="w-4 h-4 mr-2" /> Crear Plan desde Texto / Voz
+          </Button>
+        )}
 
-        <Button
-          variant="outline"
-          className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
-          onClick={async () => {
-            setTemplateDialogOpen(true);
-            if (templatesList.length === 0) {
-              setLoadingTemplates(true);
-              try {
-                const res = await apiRequest('GET', '/api/b2b/templates');
-                const tData = await res.json();
-                if (Array.isArray(tData)) {
-                  setTemplatesList(tData);
-                } else if (tData && tData.own) {
-                  setTemplatesList([...(tData.own || []), ...(tData.assigned || [])]);
-                } else {
-                  setTemplatesList([]);
-                }
-              } catch {} finally { setLoadingTemplates(false); }
-            }
-          }}
-          data-testid="button-apply-template-client"
-        >
-          <LayoutTemplate className="w-4 h-4 mr-2" /> Aplicar Plantilla
-        </Button>
+        {user?.featureFlags?.enableTemplates !== false && (
+          <Button
+            variant="outline"
+            className="w-full h-11 rounded-xl border-primary/30 text-primary hover:bg-primary/10"
+            onClick={async () => {
+              setTemplateDialogOpen(true);
+              if (templatesList.length === 0) {
+                setLoadingTemplates(true);
+                try {
+                  const res = await apiRequest('GET', '/api/b2b/templates');
+                  const tData = await res.json();
+                  if (Array.isArray(tData)) {
+                    setTemplatesList(tData);
+                  } else if (tData && tData.own) {
+                    setTemplatesList([...(tData.own || []), ...(tData.assigned || [])]);
+                  } else {
+                    setTemplatesList([]);
+                  }
+                } catch {} finally { setLoadingTemplates(false); }
+              }
+            }}
+            data-testid="button-apply-template-client"
+          >
+            <LayoutTemplate className="w-4 h-4 mr-2" /> Aplicar Plantilla
+          </Button>
+        )}
 
         <Button
           variant="outline"

@@ -4,7 +4,7 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, UserPlus, ChevronRight, Loader2, Copy, Check, Link2, QrCode, Mail, AlertTriangle } from 'lucide-react';
+import { Search, UserPlus, ChevronRight, Loader2, Copy, Check, Link2, QrCode, Mail, AlertTriangle, Ban } from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -139,23 +139,27 @@ export default function ClientsPage() {
             filtered.map(client => {
               const status = client.planCount > 0 ? 'Activo' : 'Sin plan';
               return (
-                <Card key={client.id} className="bg-card border border-border hover-elevate cursor-pointer group" onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
+                <Card key={client.id} className={`bg-card border hover-elevate cursor-pointer group ${client.disabled ? 'border-red-500/30 opacity-75' : 'border-border'}`} onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-secondary/20 flex items-center justify-center text-secondary font-bold group-hover:bg-secondary/30 transition-colors">
-                        {client.name?.charAt(0)?.toUpperCase() || '?'}
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${client.disabled ? 'bg-red-500/20 text-red-400' : 'bg-secondary/20 text-secondary group-hover:bg-secondary/30'}`}>
+                        {client.disabled ? <Ban size={16} /> : client.name?.charAt(0)?.toUpperCase() || '?'}
                       </div>
                       <div>
-                        <div className="font-semibold text-foreground group-hover:text-secondary transition-colors">{client.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground group-hover:text-secondary transition-colors">{client.name}</span>
+                          {client.disabled && <span className="text-[9px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium">Deshabilitado</span>}
+                        </div>
                         <div className="text-xs text-muted-foreground line-clamp-1">{client.email}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        client.disabled ? 'bg-red-500/20 text-red-400' :
                         status === 'Activo' ? 'bg-primary/20 text-primary' : 
                         'bg-muted text-muted-foreground'
                       }`}>
-                        {status}
+                        {client.disabled ? 'Deshabilitado' : status}
                       </div>
                       <ChevronRight size={18} className="text-muted-foreground group-hover:text-secondary transition-colors" />
                     </div>

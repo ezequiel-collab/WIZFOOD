@@ -21,6 +21,9 @@ export const users = pgTable("users", {
   inviteToken: text("invite_token"),
   logoUrl: text("logo_url"),
   passwordChangedAt: timestamp("password_changed_at"),
+  disabled: boolean("disabled").default(false),
+  disabledAt: timestamp("disabled_at"),
+  disabledReason: text("disabled_reason"),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
@@ -335,6 +338,7 @@ export const recipes = pgTable("recipes", {
   localReplacements: jsonb("local_replacements").$type<RecipeLocalReplacement[]>().default([]),
   pathologyChecks: jsonb("pathology_checks").$type<RecipePathologyChecks>().default({}),
   mealSlot: text("meal_slot").$type<MealSlot>(),
+  active: boolean("active").notNull().default(true),
 });
 export type Recipe = typeof recipes.$inferSelect;
 
@@ -384,6 +388,7 @@ export const plans = pgTable("plans", {
   proteinTolerancePct: integer("protein_tolerance_pct").default(10),
   carbTolerancePct: integer("carb_tolerance_pct").default(15),
   fatTolerancePct: integer("fat_tolerance_pct").default(15),
+  recommendations: text("recommendations"),
 });
 export type Plan = typeof plans.$inferSelect;
 export type PlanStatus = "DRAFT" | "PENDING_REVIEW" | "APPROVED" | "REJECTED";
@@ -1227,6 +1232,135 @@ export const AWAY_OPTIONS_BY_COUNTRY: Record<string, AwayOption[]> = {
 // ═══════════════════════════════════════════════
 // B2B PRO FEATURES
 // ═══════════════════════════════════════════════
+
+// ─── NUTRITIONIST FEATURE FLAGS & LIMITS ───
+export const nutritionistFeatureFlags = pgTable("nutritionist_feature_flags", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  nutritionistId: varchar("nutritionist_id").notNull().unique(),
+  templates: boolean("templates").notNull().default(true),
+  planFromText: boolean("plan_from_text").notNull().default(true),
+  planFromVoice: boolean("plan_from_voice").notNull().default(true),
+  planFromImage: boolean("plan_from_image").notNull().default(true),
+  mealPhoto: boolean("meal_photo").notNull().default(true),
+  fridgeScan: boolean("fridge_scan").notNull().default(true),
+  csvImport: boolean("csv_import").notNull().default(true),
+  analytics: boolean("analytics").notNull().default(true),
+  maxClients: integer("max_clients").notNull().default(10),
+  maxRecipes: integer("max_recipes").notNull().default(50),
+  maxTemplates: integer("max_templates").notNull().default(5),
+  maxPlansPerWeek: integer("max_plans_per_week").notNull().default(10),
+  maxMealPhotosPerPatientPerDay: integer("max_meal_photos_per_patient_per_day").notNull().default(5),
+  preset: text("preset"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export type NutritionistFeatureFlags = typeof nutritionistFeatureFlags.$inferSelect;
+
+export const FEATURE_FLAG_PRESETS = {
+  STARTER: {
+    label: "Starter",
+    flags: {
+      templates: false,
+      planFromText: true,
+      planFromVoice: false,
+      planFromImage: false,
+      mealPhoto: true,
+      fridgeScan: false,
+      csvImport: false,
+      analytics: false,
+      maxClients: 5,
+      maxRecipes: 20,
+      maxTemplates: 0,
+      maxPlansPerWeek: 5,
+      maxMealPhotosPerPatientPerDay: 3,
+    },
+  },
+  PRO: {
+    label: "Pro",
+    flags: {
+      templates: true,
+      planFromText: true,
+      planFromVoice: true,
+      planFromImage: false,
+      mealPhoto: true,
+      fridgeScan: true,
+      csvImport: true,
+      analytics: true,
+      maxClients: 25,
+      maxRecipes: 100,
+      maxTemplates: 15,
+      maxPlansPerWeek: 20,
+      maxMealPhotosPerPatientPerDay: 5,
+    },
+  },
+  PREMIUM: {
+    label: "Premium",
+    flags: {
+      templates: true,
+      planFromText: true,
+      planFromVoice: true,
+      planFromImage: true,
+      mealPhoto: true,
+      fridgeScan: true,
+      csvImport: true,
+      analytics: true,
+      maxClients: 100,
+      maxRecipes: 500,
+      maxTemplates: 50,
+      maxPlansPerWeek: 50,
+      maxMealPhotosPerPatientPerDay: 10,
+    },
+  },
+  BETA: {
+    label: "Beta",
+    flags: {
+      templates: true,
+      planFromText: true,
+      planFromVoice: true,
+      planFromImage: true,
+      mealPhoto: true,
+      fridgeScan: true,
+      csvImport: true,
+      analytics: true,
+      maxClients: 999,
+      maxRecipes: 9999,
+      maxTemplates: 999,
+      maxPlansPerWeek: 999,
+      maxMealPhotosPerPatientPerDay: 99,
+    },
+  },
+} as const;
+
+export type FeatureFlagPreset = keyof typeof FEATURE_FLAG_PRESETS;
+export const FEATURE_FLAG_PRESET_KEYS = Object.keys(FEATURE_FLAG_PRESETS) as FeatureFlagPreset[];
+
+export const FEATURE_FLAG_LABELS: Record<string, string> = {
+  templates: "Plantillas",
+  planFromText: "Plan desde texto",
+  planFromVoice: "Plan desde voz",
+  planFromImage: "Plan desde imagen",
+  mealPhoto: "Foto de comida",
+  fridgeScan: "Escanear heladera",
+  csvImport: "Importar CSV",
+  analytics: "Analytics / Reportes",
+};
+
+export const FEATURE_LIMIT_LABELS: Record<string, string> = {
+  maxClients: "Clientes activos",
+  maxRecipes: "Recetas privadas",
+  maxTemplates: "Plantillas",
+  maxPlansPerWeek: "Planes por semana",
+  maxMealPhotosPerPatientPerDay: "Fotos por paciente/día",
+};
+
+// ─── RECOMMENDATION TEMPLATES ───
+export const RECOMMENDATION_TEMPLATES: { key: string; label: string; text: string }[] = [
+  { key: "hydration", label: "Hidratación", text: "Tomar al menos 2 litros de agua al día, distribuidos a lo largo de la jornada. Evitar bebidas azucaradas y gaseosas." },
+  { key: "meal_timing", label: "Horarios de comida", text: "Respetar los horarios de cada comida. No saltear comidas ni pasar más de 4 horas sin comer. La cena debe ser al menos 2 horas antes de dormir." },
+  { key: "portions", label: "Control de porciones", text: "Servir las porciones indicadas en el plan. Utilizar platos más pequeños para controlar las cantidades. Comer despacio y masticar bien." },
+  { key: "cooking", label: "Métodos de cocción", text: "Preferir cocciones al horno, vapor, plancha o hervido. Minimizar frituras y rebozados. Usar aceite de oliva en cantidades moderadas." },
+  { key: "supplements", label: "Suplementos", text: "Consultar antes de incorporar cualquier suplemento. Los suplementos no reemplazan una alimentación equilibrada." },
+  { key: "activity", label: "Actividad física", text: "Complementar el plan con actividad física regular. Al menos 30 minutos de ejercicio moderado, 5 veces por semana." },
+];
 
 // ─── PLAN TEMPLATES ───
 export const planTemplates = pgTable("plan_templates", {

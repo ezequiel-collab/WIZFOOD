@@ -8,7 +8,7 @@ import { authMiddleware, requireRole, hashPassword, comparePassword, generateTok
 import * as store from "./storage";
 import { log } from "./index";
 import { parseCsvBatch } from "./csv-import";
-import { isValidCountryCode, getIngredientName } from "@shared/schema";
+import { isValidCountryCode, getIngredientName, FEATURE_FLAG_PRESETS, FEATURE_FLAG_PRESET_KEYS, type FeatureFlagPreset } from "@shared/schema";
 import { analyzeIngredients } from "./fridge-vision";
 import { analyzeMealPhoto } from "./meal-vision";
 import { openai } from "./replit_integrations/image/client";
@@ -275,6 +275,11 @@ export async function registerRoutes(
       if (!user) return res.status(401).json({ message: "No existe una cuenta con ese email. ¿Quieres registrarte?" });
       if (!comparePassword(password, user.password)) return res.status(401).json({ message: "Contraseña incorrecta" });
 
+      if (user.disabled) {
+        const reason = user.disabledReason ? `: ${user.disabledReason}` : "";
+        return res.status(403).json({ message: `Tu cuenta está deshabilitada${reason}`, code: "ACCOUNT_DISABLED" });
+      }
+
       const token = generateToken(user.id, user.role);
       res.json({
         token,
@@ -283,6 +288,7 @@ export async function registerRoutes(
           adminVerified: user.adminVerified ?? false,
           staffVerified: user.staffVerified ?? false,
           logoUrl: user.logoUrl || null,
+          disabled: user.disabled ?? false,
         },
       });
     } catch (err: any) {
@@ -314,6 +320,11 @@ export async function registerRoutes(
         }
       }
 
+      let featureFlags = null;
+      if (user.role === "B2B") {
+        featureFlags = await store.getFeatureFlags(user.id);
+      }
+
       res.json({
         id: user.id, email: user.email, name: user.name, role: user.role,
         profileComplete: !!profile?.age,
@@ -321,12 +332,14 @@ export async function registerRoutes(
         coachId: user.coachId || null,
         staffVerified: user.staffVerified ?? false,
         adminVerified: user.adminVerified ?? false,
+        disabled: user.disabled ?? false,
         createdAt: user.createdAt ? user.createdAt.toISOString() : null,
         trialDeadline,
         accessExpired,
         logoUrl: user.logoUrl || null,
         nutritionistLogoUrl,
         nutritionistName,
+        featureFlags,
       });
     } catch (err: any) {
       res.status(500).json({ message: "Error" });
@@ -2133,6 +2146,7 @@ export async function registerRoutes(
               status: plan.status,
               macroType: plan.macroType,
               submittedAt: plan.submittedAt,
+              recommendations: plan.recommendations || null,
               pendingReview: true,
             };
           } else {
@@ -2161,6 +2175,7 @@ export async function registerRoutes(
                 name: plan.name,
                 status: plan.status,
                 macroType: plan.macroType,
+                recommendations: plan.recommendations || null,
                 totalDays: new Set(allMeals.map((m: any) => m.day)).size,
                 totalMealsPerDay: todayMeals.length,
                 allMeals: allMeals.map(m => ({
@@ -2694,6 +2709,8 @@ export async function registerRoutes(
           coachId: c.coachId,
           isOrphaned,
           isMine,
+          disabled: c.disabled || false,
+          disabledReason: c.disabledReason || null,
         };
       }));
       res.json(result);
@@ -3207,6 +3224,22 @@ export async function registerRoutes(
       res.json(newVersion);
     } catch (err: any) {
       res.status(500).json({ message: "Error al editar plan" });
+    }
+  });
+
+  app.patch("/api/b2b/plans/:id/recommendations", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { recommendations } = req.body;
+      if (typeof recommendations !== "string") {
+        return res.status(400).json({ message: "recommendations debe ser un string" });
+      }
+      const plan = await store.getPlanById(req.params.id as string);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      const updated = await store.updatePlanRecommendations(req.params.id as string, recommendations);
+      res.json(updated);
+    } catch (err: any) {
+      log(`B2B update plan recommendations error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al actualizar recomendaciones" });
     }
   });
 
@@ -5087,6 +5120,8 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
           createdAt: c.createdAt,
           hoursRemaining: hoursRemaining !== null ? Math.round(hoursRemaining * 10) / 10 : null,
           expired: hoursRemaining !== null && hoursRemaining <= 0 && !c.staffVerified,
+          disabled: c.disabled || false,
+          disabledReason: c.disabledReason || null,
         };
       }));
       res.json(result);
@@ -5167,6 +5202,168 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
     } catch (err: any) {
       log(`Admin reset password error: ${err.message}`, "admin");
       res.status(500).json({ message: "Error al resetear contraseña" });
+    }
+  });
+
+  // ─── DISABLE / ENABLE USER (ADMIN) ───
+  app.post("/api/admin/users/:id/disable", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { reason } = req.body || {};
+      const user = await store.getUserById(req.params.id);
+      if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
+      if (user.role === "ADMIN") return res.status(400).json({ message: "No se puede deshabilitar un administrador" });
+      const updated = await store.disableUser(user.id, reason);
+      log(`Admin disabled user ${user.email}, reason: ${reason || "none"}`, "admin");
+      res.json(updated);
+    } catch (err: any) {
+      log(`Admin disable user error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al deshabilitar usuario" });
+    }
+  });
+
+  app.post("/api/admin/users/:id/enable", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const user = await store.getUserById(req.params.id);
+      if (!user) return res.status(404).json({ message: "Usuario no encontrado" });
+      const updated = await store.enableUser(user.id);
+      log(`Admin enabled user ${user.email}`, "admin");
+      res.json(updated);
+    } catch (err: any) {
+      log(`Admin enable user error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al habilitar usuario" });
+    }
+  });
+
+  // ─── DISABLE / ENABLE USER (B2B - own clients only) ───
+  app.post("/api/b2b/clients/:clientId/disable", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { reason } = req.body || {};
+      const client = await store.getUserById(req.params.clientId);
+      if (!client || client.role !== "B2C" || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const updated = await store.disableUser(client.id, reason);
+      log(`B2B ${req.userId} disabled client ${client.email}`, "b2b");
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al deshabilitar cliente" });
+    }
+  });
+
+  app.post("/api/b2b/clients/:clientId/enable", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const client = await store.getUserById(req.params.clientId);
+      if (!client || client.role !== "B2C" || client.coachId !== req.userId) {
+        return res.status(404).json({ message: "Cliente no encontrado" });
+      }
+      const updated = await store.enableUser(client.id);
+      log(`B2B ${req.userId} enabled client ${client.email}`, "b2b");
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al habilitar cliente" });
+    }
+  });
+
+  // ─── FEATURE FLAGS (ADMIN) ───
+  app.get("/api/admin/feature-flags/:nutritionistId", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const flags = await store.getFeatureFlags(req.params.nutritionistId);
+      res.json(flags || null);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener feature flags" });
+    }
+  });
+
+  app.put("/api/admin/feature-flags/:nutritionistId", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const flags = await store.upsertFeatureFlags(req.params.nutritionistId, req.body);
+      log(`Admin updated feature flags for nutritionist ${req.params.nutritionistId}`, "admin");
+      res.json(flags);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al actualizar feature flags" });
+    }
+  });
+
+  app.post("/api/admin/feature-flags/:nutritionistId/preset", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { preset } = req.body;
+      if (!preset || !FEATURE_FLAG_PRESET_KEYS.includes(preset)) {
+        return res.status(400).json({ message: "Preset inválido" });
+      }
+      const flags = await store.applyFeatureFlagPreset(req.params.nutritionistId, preset as FeatureFlagPreset);
+      log(`Admin applied preset ${preset} for nutritionist ${req.params.nutritionistId}`, "admin");
+      res.json(flags);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al aplicar preset" });
+    }
+  });
+
+  // ─── FEATURE FLAGS (B2B reads own) ───
+  app.get("/api/b2b/my-feature-flags", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const flags = await store.getFeatureFlags(req.userId!);
+      res.json(flags || null);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener feature flags" });
+    }
+  });
+
+  // ─── RECIPE ACTIVE TOGGLE (ADMIN) ───
+  app.post("/api/admin/recipes/:id/toggle-active", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { active } = req.body;
+      if (typeof active !== "boolean") return res.status(400).json({ message: "active debe ser boolean" });
+      const recipe = await store.toggleRecipeActive(req.params.id, active);
+      if (!recipe) return res.status(404).json({ message: "Receta no encontrada" });
+      log(`Admin toggled recipe ${recipe.name} active=${active}`, "admin");
+      res.json(recipe);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al cambiar estado de receta" });
+    }
+  });
+
+  // ─── RECIPE ACTIVE TOGGLE (B2B - own recipes) ───
+  app.post("/api/b2b/recipes/:id/toggle-active", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { active } = req.body;
+      if (typeof active !== "boolean") return res.status(400).json({ message: "active debe ser boolean" });
+      const allRecipes = await store.getAllRecipes();
+      const recipe = allRecipes.find(r => r.id === req.params.id);
+      if (!recipe || recipe.ownerNutritionistId !== req.userId) {
+        return res.status(404).json({ message: "Receta no encontrada o no eres el dueño" });
+      }
+      const updated = await store.toggleRecipeActive(req.params.id, active);
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al cambiar estado de receta" });
+    }
+  });
+
+  // ─── PLAN RECOMMENDATIONS ───
+  app.put("/api/plans/:id/recommendations", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { recommendations } = req.body;
+      const plan = await store.updatePlanRecommendations(req.params.id, recommendations || null);
+      if (!plan) return res.status(404).json({ message: "Plan no encontrado" });
+      res.json(plan);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al guardar recomendaciones" });
+    }
+  });
+
+  // ─── LIMITS USAGE (ADMIN view) ───
+  app.get("/api/admin/usage/:nutritionistId", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const nId = req.params.nutritionistId;
+      const [clients, recipes, templates, plansWeek] = await Promise.all([
+        store.countActiveClientsByCoach(nId),
+        store.countRecipesByNutritionist(nId),
+        store.countTemplatesByCoach(nId),
+        store.countPlansThisWeekByCoach(nId),
+      ]);
+      res.json({ clients, recipes, templates, plansWeek });
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener uso" });
     }
   });
 

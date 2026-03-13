@@ -29,9 +29,9 @@ export interface AuthRequest extends Request {
   userRole?: string;
 }
 
-let _getUserById: ((id: string) => Promise<{ role: string; passwordChangedAt?: Date | null } | undefined>) | null = null;
+let _getUserById: ((id: string) => Promise<{ role: string; passwordChangedAt?: Date | null; disabled?: boolean | null; disabledReason?: string | null } | undefined>) | null = null;
 
-export function setUserLookup(fn: (id: string) => Promise<{ role: string; passwordChangedAt?: Date | null } | undefined>) {
+export function setUserLookup(fn: (id: string) => Promise<{ role: string; passwordChangedAt?: Date | null; disabled?: boolean | null; disabledReason?: string | null } | undefined>) {
   _getUserById = fn;
 }
 
@@ -55,6 +55,10 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
       const dbUser = await _getUserById(decoded.userId);
       if (dbUser) {
         req.userRole = dbUser.role;
+        if (dbUser.disabled) {
+          const reason = dbUser.disabledReason ? `: ${dbUser.disabledReason}` : "";
+          return res.status(403).json({ message: `Tu cuenta está deshabilitada${reason}`, code: "ACCOUNT_DISABLED" });
+        }
         if (dbUser.passwordChangedAt && decoded.iat) {
           const changedAtSec = Math.floor(dbUser.passwordChangedAt.getTime() / 1000);
           if (decoded.iat < changedAtSec) {

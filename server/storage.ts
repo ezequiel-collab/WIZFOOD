@@ -13,6 +13,8 @@ import {
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   taskEvents, weeklyCheckins, planAdjustments, invitations,
   ingredientCatalog,
+  nutritionistFeatureFlags,
+  FEATURE_FLAG_PRESETS, type FeatureFlagPreset,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Invitation,
   type Recipe, type Plan, type PlanVersion, type PlanMealData,
@@ -34,6 +36,7 @@ import {
   type TaskEvent, type InsertTaskEvent, type TaskEventType, type TaskEventStatus,
   type WeeklyCheckin, type InsertWeeklyCheckin, type PlanAdjustment,
   type IngredientCatalogEntry,
+  type NutritionistFeatureFlags,
   photoMealLogs, type PhotoMealLog, type InsertPhotoMealLog,
 } from "@shared/schema";
 
@@ -208,9 +211,9 @@ export async function getRecipesForNutritionist(nutritionistId: string) {
 
 export async function getRecipesForPatient(coachId: string | null) {
   const whereClause = coachId
-    ? or(eq(recipes.ownerNutritionistId, coachId), eq(recipes.isGlobal, true))
-    : eq(recipes.isGlobal, true);
-  const allRecipes = await db.select().from(recipes).where(whereClause);
+    ? and(eq(recipes.active, true), or(eq(recipes.ownerNutritionistId, coachId), eq(recipes.isGlobal, true)))
+    : and(eq(recipes.active, true), eq(recipes.isGlobal, true));
+  const allRecipes = await db.select().from(recipes).where(whereClause!);
   const allRfg = await db.select().from(recipeFoodGroups);
   const allRc = await db.select().from(recipeConditions);
 
@@ -1585,4 +1588,112 @@ export async function countPhotoMealLogsToday(userId: string): Promise<number> {
   const rows = await db.select({ id: photoMealLogs.id }).from(photoMealLogs)
     .where(and(eq(photoMealLogs.userId, userId), gte(photoMealLogs.createdAt, todayStart)));
   return rows.length;
+}
+
+// ─── DISABLE / ENABLE USERS ───
+export async function disableUser(userId: string, reason?: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    disabled: true,
+    disabledAt: new Date(),
+    disabledReason: reason || null,
+  }).where(eq(users.id, userId)).returning();
+  return user;
+}
+
+export async function enableUser(userId: string): Promise<User | undefined> {
+  const [user] = await db.update(users).set({
+    disabled: false,
+    disabledAt: null,
+    disabledReason: null,
+  }).where(eq(users.id, userId)).returning();
+  return user;
+}
+
+// ─── NUTRITIONIST FEATURE FLAGS ───
+export async function getFeatureFlags(nutritionistId: string): Promise<NutritionistFeatureFlags | undefined> {
+  const [row] = await db.select().from(nutritionistFeatureFlags)
+    .where(eq(nutritionistFeatureFlags.nutritionistId, nutritionistId));
+  return row;
+}
+
+export async function upsertFeatureFlags(nutritionistId: string, data: Partial<Omit<NutritionistFeatureFlags, 'id' | 'nutritionistId' | 'updatedAt'>>): Promise<NutritionistFeatureFlags> {
+  const existing = await getFeatureFlags(nutritionistId);
+  if (existing) {
+    const [updated] = await db.update(nutritionistFeatureFlags)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(nutritionistFeatureFlags.nutritionistId, nutritionistId))
+      .returning();
+    return updated;
+  }
+  const [created] = await db.insert(nutritionistFeatureFlags)
+    .values({ nutritionistId, ...data })
+    .returning();
+  return created;
+}
+
+export async function applyFeatureFlagPreset(nutritionistId: string, preset: FeatureFlagPreset): Promise<NutritionistFeatureFlags> {
+  const presetData = FEATURE_FLAG_PRESETS[preset];
+  return upsertFeatureFlags(nutritionistId, { ...presetData.flags, preset });
+}
+
+// ─── RECIPE ACTIVE TOGGLE ───
+export async function toggleRecipeActive(recipeId: string, active: boolean): Promise<Recipe | undefined> {
+  const [recipe] = await db.update(recipes)
+    .set({ active })
+    .where(eq(recipes.id, recipeId))
+    .returning();
+  return recipe;
+}
+
+export async function getActiveRecipes() {
+  const allRecipes = await db.select().from(recipes).where(eq(recipes.active, true));
+  const allRfg = await db.select().from(recipeFoodGroups);
+  const allRc = await db.select().from(recipeConditions);
+  return allRecipes.map(r => ({
+    ...r,
+    foodGroupIds: allRfg.filter(fg => fg.recipeId === r.id).map(fg => fg.foodGroupId),
+    contraindicatedConditionIds: allRc.filter(rc => rc.recipeId === r.id).map(rc => rc.conditionId),
+  }));
+}
+
+// ─── PLAN RECOMMENDATIONS ───
+export async function updatePlanRecommendations(planId: string, recommendations: string | null): Promise<Plan | undefined> {
+  const [plan] = await db.update(plans)
+    .set({ recommendations })
+    .where(eq(plans.id, planId))
+    .returning();
+  return plan;
+}
+
+// ─── COUNTS FOR LIMIT ENFORCEMENT ───
+export async function countActiveClientsByCoach(coachId: string): Promise<number> {
+  const rows = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.coachId, coachId), eq(users.role, "B2C"), or(eq(users.disabled, false), sql`${users.disabled} IS NULL`)));
+  return rows.length;
+}
+
+export async function countRecipesByNutritionist(nutritionistId: string): Promise<number> {
+  const rows = await db.select({ id: recipes.id }).from(recipes)
+    .where(eq(recipes.ownerNutritionistId, nutritionistId));
+  return rows.length;
+}
+
+export async function countTemplatesByCoach(coachId: string): Promise<number> {
+  const rows = await db.select({ id: planTemplates.id }).from(planTemplates)
+    .where(eq(planTemplates.coachId, coachId));
+  return rows.length;
+}
+
+export async function countPlansThisWeekByCoach(coachId: string): Promise<number> {
+  const now = new Date();
+  const weekStart = new Date(now);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  weekStart.setHours(0, 0, 0, 0);
+  const clientRows = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.coachId, coachId), eq(users.role, "B2C")));
+  const clientIds = clientRows.map(r => r.id);
+  if (clientIds.length === 0) return 0;
+  const planRows = await db.select({ id: plans.id }).from(plans)
+    .where(and(inArray(plans.userId, clientIds), gte(plans.createdAt, weekStart)));
+  return planRows.length;
 }

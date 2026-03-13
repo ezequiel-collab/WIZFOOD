@@ -55,6 +55,7 @@ interface PlanDetail {
   macroType: string;
   createdAt: string;
   enrichedMeals: EnrichedMeal[];
+  recommendations?: string | null;
 }
 
 export default function PlanDetailPage() {
@@ -276,6 +277,20 @@ export default function PlanDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      {plan.recommendations && (
+        <Card className="bg-primary/5 border border-primary/20" data-testid="card-recommendations">
+          <CardContent className="p-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-primary">Recomendaciones de tu nutricionista</p>
+                <p className="text-sm text-foreground whitespace-pre-line">{plan.recommendations}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card
         className="bg-card border border-border cursor-pointer transition-all active:scale-[0.98] hover:ring-1 hover:ring-primary/20"

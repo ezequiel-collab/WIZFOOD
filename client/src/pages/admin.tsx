@@ -8,10 +8,15 @@ import {
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
   AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText,
-  BookOpen, Download, ExternalLink, Filter,
+  BookOpen, Download, ExternalLink, Filter, Ban, Power, Sliders, Zap,
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
-import { COUNTRY_OPTIONS, getCountryFlag } from '@shared/schema';
+import {
+  COUNTRY_OPTIONS, getCountryFlag,
+  FEATURE_FLAG_PRESETS, FEATURE_FLAG_PRESET_KEYS,
+  FEATURE_FLAG_LABELS, FEATURE_LIMIT_LABELS,
+  type FeatureFlagPreset, type NutritionistFeatureFlags,
+} from '@shared/schema';
 import { BatchImageUploadModal } from '@/components/batch-image-upload';
 import { InlineImageUpload } from '@/components/inline-image-upload';
 
@@ -24,6 +29,9 @@ interface Nutritionist {
   adminVerified: boolean;
   adminVerifiedAt: string | null;
   createdAt: string | null;
+  disabled?: boolean;
+  disabledAt?: string | null;
+  disabledReason?: string | null;
 }
 
 interface PendingPlan {
@@ -123,6 +131,8 @@ interface AdminClient {
   createdAt: string | null;
   hoursRemaining: number | null;
   expired: boolean;
+  disabled?: boolean;
+  disabledReason?: string | null;
 }
 
 interface B2BOption {
@@ -217,6 +227,37 @@ function ClientsTab() {
     }
   };
 
+  const [disableClientId, setDisableClientId] = useState<string | null>(null);
+  const [disableClientReason, setDisableClientReason] = useState('');
+
+  const handleDisableClient = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/users/${id}/disable`, { reason: disableClientReason || 'Deshabilitado por administrador' });
+      toast({ title: 'Deshabilitado', description: 'Cliente deshabilitado correctamente.' });
+      setDisableClientId(null);
+      setDisableClientReason('');
+      fetchClients();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo deshabilitar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleEnableClient = async (id: string) => {
+    setActionLoading(id);
+    try {
+      await apiRequest('POST', `/api/admin/users/${id}/enable`);
+      toast({ title: 'Habilitado', description: 'Cliente habilitado correctamente.' });
+      fetchClients();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo habilitar', variant: 'destructive' });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   const [lastResetResult, setLastResetResult] = useState<{ email: string; password: string } | null>(null);
 
   const generateTempPassword = () => {
@@ -276,16 +317,19 @@ function ClientsTab() {
         <div className="space-y-3">
           <p className="text-xs text-muted-foreground">{clients.length} cliente{clients.length !== 1 ? 's' : ''}</p>
           {clients.map(c => (
-            <div key={c.id} className="bg-card border border-border rounded-xl p-4 space-y-3" data-testid={`card-client-${c.id}`}>
+            <div key={c.id} className={`bg-card border rounded-xl p-4 space-y-3 ${c.disabled ? 'border-red-500/30 opacity-75' : 'border-border'}`} data-testid={`card-client-${c.id}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold shrink-0 ${
-                    c.staffVerified ? 'bg-primary/10 text-primary' : c.expired ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-500'
+                    c.disabled ? 'bg-red-500/10 text-red-400' : c.staffVerified ? 'bg-primary/10 text-primary' : c.expired ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-500'
                   }`}>
-                    {c.name?.charAt(0).toUpperCase() || '?'}
+                    {c.disabled ? <Ban size={16} /> : c.name?.charAt(0).toUpperCase() || '?'}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate" data-testid={`text-client-name-${c.id}`}>{c.name || '—'}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium truncate" data-testid={`text-client-name-${c.id}`}>{c.name || '—'}</p>
+                      {c.disabled && <span className="text-[10px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium">Deshabilitado</span>}
+                    </div>
                     <p className="text-xs text-muted-foreground truncate" data-testid={`text-client-email-${c.id}`}>{c.email}</p>
                     <div className="flex flex-wrap items-center gap-2 mt-1">
                       {c.staffVerified ? (
@@ -359,8 +403,53 @@ function ClientsTab() {
                       Validar
                     </button>
                   )}
+                  {c.disabled ? (
+                    <button
+                      onClick={() => handleEnableClient(c.id)}
+                      disabled={actionLoading === c.id}
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20 transition-colors disabled:opacity-50"
+                      data-testid={`button-enable-client-${c.id}`}
+                    >
+                      {actionLoading === c.id ? <Loader2 size={11} className="animate-spin" /> : <Power size={11} />}
+                      Habilitar
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setDisableClientId(disableClientId === c.id ? null : c.id)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 transition-colors"
+                      data-testid={`button-disable-client-toggle-${c.id}`}
+                    >
+                      <Ban size={11} /> Deshabilitar
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {disableClientId === c.id && (
+                <div className="flex items-center gap-2 pt-2 border-t border-red-500/20" data-testid={`disable-form-${c.id}`}>
+                  <input
+                    type="text"
+                    placeholder="Razón (opcional)..."
+                    value={disableClientReason}
+                    onChange={e => setDisableClientReason(e.target.value)}
+                    className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-red-500"
+                    data-testid={`input-disable-reason-${c.id}`}
+                  />
+                  <button
+                    onClick={() => handleDisableClient(c.id)}
+                    disabled={actionLoading === c.id}
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:opacity-50 transition-colors"
+                    data-testid={`button-confirm-disable-client-${c.id}`}
+                  >
+                    {actionLoading === c.id ? <Loader2 size={11} className="animate-spin" /> : <Ban size={11} />}
+                    Confirmar
+                  </button>
+                </div>
+              )}
+
+              {c.disabled && c.disabledReason && (
+                <p className="text-[10px] text-red-400/70 italic pt-1">Razón: {c.disabledReason}</p>
+              )}
 
               {assigningId === c.id && (
                 <div className="flex items-center gap-2 pt-2 border-t border-border" data-testid={`assign-form-${c.id}`}>
@@ -538,6 +627,7 @@ function NutritionistsTab() {
               onApprove={() => approve(n.id)}
               onReject={() => reject(n.id)}
               loading={actionLoading === n.id}
+              onRefresh={fetchData}
             />
           ))}
           {filter === 'all' && approved.length > 0 && (
@@ -550,6 +640,7 @@ function NutritionistsTab() {
                   onApprove={() => approve(n.id)}
                   onReject={() => reject(n.id)}
                   loading={actionLoading === n.id}
+                  onRefresh={fetchData}
                 />
               ))}
             </>
@@ -560,16 +651,21 @@ function NutritionistsTab() {
   );
 }
 
-function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
+function NutritionistCard({ nutritionist: n, onApprove, onReject, loading, onRefresh }: {
   nutritionist: Nutritionist;
   onApprove: () => void;
   onReject: () => void;
   loading: boolean;
+  onRefresh: () => void;
 }) {
   const { toast } = useToast();
   const [showReset, setShowReset] = useState(false);
+  const [showFlags, setShowFlags] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [resetting, setResetting] = useState(false);
+  const [disableReason, setDisableReason] = useState('');
+  const [showDisableInput, setShowDisableInput] = useState(false);
+  const [toggling, setToggling] = useState(false);
 
   const [lastResetPwd, setLastResetPwd] = useState<string | null>(null);
 
@@ -599,18 +695,46 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
     }
   };
 
+  const handleToggleDisable = async () => {
+    setToggling(true);
+    try {
+      if (n.disabled) {
+        await apiRequest('POST', `/api/admin/users/${n.id}/enable`);
+        toast({ title: 'Habilitado', description: `${n.name} fue habilitado.` });
+      } else {
+        await apiRequest('POST', `/api/admin/users/${n.id}/disable`, { reason: disableReason || undefined });
+        toast({ title: 'Deshabilitado', description: `${n.name} fue deshabilitado.` });
+      }
+      setShowDisableInput(false);
+      setDisableReason('');
+      onRefresh();
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo cambiar el estado', variant: 'destructive' });
+    } finally {
+      setToggling(false);
+    }
+  };
+
   return (
-    <div className="bg-card border border-border rounded-xl p-4 space-y-3" data-testid={`card-nutritionist-${n.id}`}>
+    <div className={`bg-card border rounded-xl p-4 space-y-3 ${n.disabled ? 'border-red-500/30 opacity-75' : 'border-border'}`} data-testid={`card-nutritionist-${n.id}`}>
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold ${
-            n.adminVerified ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-500'
+            n.disabled ? 'bg-red-500/10 text-red-400' : n.adminVerified ? 'bg-primary/10 text-primary' : 'bg-amber-500/10 text-amber-500'
           }`}>
-            {n.name?.charAt(0).toUpperCase() || 'N'}
+            {n.disabled ? <Ban size={16} /> : n.name?.charAt(0).toUpperCase() || 'N'}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium truncate" data-testid={`text-nutritionist-name-${n.id}`}>{n.name}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-sm font-medium truncate" data-testid={`text-nutritionist-name-${n.id}`}>{n.name}</p>
+              {n.disabled && (
+                <span className="text-[10px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium" data-testid={`badge-disabled-${n.id}`}>
+                  Deshabilitado
+                </span>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground truncate">{n.email}</p>
+            {n.disabledReason && <p className="text-[11px] text-red-400/80 truncate">{n.disabledReason}</p>}
             {n.createdAt && (
               <p className="text-[11px] text-muted-foreground/60 flex items-center gap-1 mt-0.5">
                 <Clock size={10} />
@@ -619,15 +743,45 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
-            onClick={() => setShowReset(!showReset)}
+            onClick={() => { setShowFlags(!showFlags); setShowReset(false); }}
+            className={`flex items-center gap-1 px-2 py-1.5 text-xs rounded-lg transition-colors ${
+              showFlags ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+            }`}
+            title="Funciones y límites"
+            data-testid={`button-flags-toggle-${n.id}`}
+          >
+            <Sliders size={12} />
+          </button>
+          <button
+            onClick={() => { setShowReset(!showReset); setShowFlags(false); }}
             className="flex items-center gap-1 px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
             title="Resetear contraseña"
             data-testid={`button-reset-pwd-toggle-${n.id}`}
           >
             <KeyRound size={12} />
           </button>
+          {n.disabled ? (
+            <button
+              onClick={handleToggleDisable}
+              disabled={toggling}
+              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors disabled:opacity-50"
+              data-testid={`button-enable-${n.id}`}
+            >
+              {toggling ? <Loader2 size={12} className="animate-spin" /> : <Power size={12} />}
+              Habilitar
+            </button>
+          ) : (
+            <button
+              onClick={() => setShowDisableInput(!showDisableInput)}
+              className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium bg-red-500/10 text-red-400 rounded-lg hover:bg-red-500/20 transition-colors"
+              title="Deshabilitar"
+              data-testid={`button-disable-toggle-${n.id}`}
+            >
+              <Ban size={12} />
+            </button>
+          )}
           {n.adminVerified ? (
             <span className="flex items-center gap-1 text-xs text-primary bg-primary/10 px-2.5 py-1 rounded-full font-medium" data-testid={`badge-verified-${n.id}`}>
               <ShieldCheck size={12} />
@@ -656,6 +810,31 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
         )}
         </div>
       </div>
+
+      {showDisableInput && !n.disabled && (
+        <div className="flex items-center gap-2 pt-2 border-t border-border">
+          <input
+            type="text"
+            placeholder="Motivo (opcional, ej: falta de pago)"
+            value={disableReason}
+            onChange={e => setDisableReason(e.target.value)}
+            className="flex-1 bg-background border border-border rounded-lg px-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-red-400"
+            data-testid={`input-disable-reason-${n.id}`}
+          />
+          <button
+            onClick={handleToggleDisable}
+            disabled={toggling}
+            className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+            data-testid={`button-confirm-disable-${n.id}`}
+          >
+            {toggling ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />}
+            Confirmar
+          </button>
+        </div>
+      )}
+
+      {showFlags && <FeatureFlagsPanel nutritionistId={n.id} />}
+
       {showReset && (
         <div className="space-y-2 pt-2 border-t border-border" data-testid={`reset-pwd-form-${n.id}`}>
           <div className="flex items-center gap-2">
@@ -707,6 +886,157 @@ function NutritionistCard({ nutritionist: n, onApprove, onReject, loading }: {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function FeatureFlagsPanel({ nutritionistId }: { nutritionistId: string }) {
+  const { toast } = useToast();
+  const [flags, setFlags] = useState<NutritionistFeatureFlags | null>(null);
+  const [usage, setUsage] = useState<{ clients: number; recipes: number; templates: number; plansWeek: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const fetchFlags = async () => {
+    try {
+      setLoading(true);
+      const [flagsRes, usageRes] = await Promise.all([
+        apiRequest('GET', `/api/admin/feature-flags/${nutritionistId}`),
+        apiRequest('GET', `/api/admin/usage/${nutritionistId}`),
+      ]);
+      const f = await flagsRes.json();
+      setFlags(f);
+      setUsage(await usageRes.json());
+    } catch {} finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchFlags(); }, [nutritionistId]);
+
+  const handleToggleFlag = async (key: string, value: boolean) => {
+    setSaving(true);
+    try {
+      const res = await apiRequest('PUT', `/api/admin/feature-flags/${nutritionistId}`, { [key]: value, preset: null });
+      setFlags(await res.json());
+    } catch {
+      toast({ title: 'Error', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLimitChange = async (key: string, value: number) => {
+    setSaving(true);
+    try {
+      const res = await apiRequest('PUT', `/api/admin/feature-flags/${nutritionistId}`, { [key]: value, preset: null });
+      setFlags(await res.json());
+    } catch {
+      toast({ title: 'Error', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePreset = async (preset: string) => {
+    setSaving(true);
+    try {
+      const res = await apiRequest('POST', `/api/admin/feature-flags/${nutritionistId}/preset`, { preset });
+      setFlags(await res.json());
+      toast({ title: 'Preset aplicado', description: `Se aplicó el preset ${FEATURE_FLAG_PRESETS[preset as FeatureFlagPreset]?.label}` });
+    } catch {
+      toast({ title: 'Error', variant: 'destructive' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="flex justify-center py-4 border-t border-border"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>;
+  }
+
+  const boolFlags = Object.entries(FEATURE_FLAG_LABELS);
+  const limits = Object.entries(FEATURE_LIMIT_LABELS);
+
+  return (
+    <div className="pt-3 border-t border-border space-y-4" data-testid={`flags-panel-${nutritionistId}`}>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold text-foreground flex items-center gap-1.5"><Sliders size={12} /> Funciones y límites</p>
+        {flags?.preset && (
+          <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-medium">
+            {FEATURE_FLAG_PRESETS[flags.preset as FeatureFlagPreset]?.label || flags.preset}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {FEATURE_FLAG_PRESET_KEYS.map(preset => (
+          <button
+            key={preset}
+            onClick={() => handlePreset(preset)}
+            disabled={saving}
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors border ${
+              flags?.preset === preset
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-border bg-background text-muted-foreground hover:text-foreground hover:border-primary/40'
+            } disabled:opacity-50`}
+            data-testid={`button-preset-${preset}-${nutritionistId}`}
+          >
+            <Zap size={10} className="inline mr-1" />
+            {FEATURE_FLAG_PRESETS[preset].label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {boolFlags.map(([key, label]) => {
+          const val = flags ? (flags as any)[key] : true;
+          return (
+            <button
+              key={key}
+              onClick={() => handleToggleFlag(key, !val)}
+              disabled={saving}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors border ${
+                val
+                  ? 'border-primary/30 bg-primary/10 text-primary'
+                  : 'border-border bg-muted/30 text-muted-foreground'
+              } disabled:opacity-50`}
+              data-testid={`flag-${key}-${nutritionistId}`}
+            >
+              <div className={`w-3 h-3 rounded-full ${val ? 'bg-primary' : 'bg-muted-foreground/30'}`} />
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {limits.map(([key, label]) => {
+          const val = flags ? (flags as any)[key] : 10;
+          const usageKey = key === 'maxClients' ? 'clients' : key === 'maxRecipes' ? 'recipes' : key === 'maxTemplates' ? 'templates' : key === 'maxPlansPerWeek' ? 'plansWeek' : null;
+          const usageVal = usageKey && usage ? (usage as any)[usageKey] : null;
+          return (
+            <div key={key} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-muted/20 border border-border">
+              <div>
+                <p className="text-xs font-medium text-foreground">{label}</p>
+                {usageVal !== null && (
+                  <p className={`text-[10px] ${usageVal >= val ? 'text-red-400' : 'text-muted-foreground'}`}>
+                    Uso: {usageVal} / {val}
+                  </p>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                value={val}
+                onChange={e => handleLimitChange(key, Math.max(0, parseInt(e.target.value) || 0))}
+                className="w-16 bg-background border border-border rounded-lg px-2 py-1 text-xs text-right text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                data-testid={`limit-${key}-${nutritionistId}`}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -1382,6 +1712,7 @@ interface LibRecipe {
   ownerNutritionistId: string | null;
   dataComplete: boolean | null;
   image?: string | null;
+  active?: boolean;
 }
 
 function getIngredientWarnings(ingredients: any[]): string[] {
@@ -1419,9 +1750,24 @@ function LibraryTab() {
   const [page, setPage] = useState(0);
   const [detailRecipe, setDetailRecipe] = useState<LibRecipe | null>(null);
   const [showBatchUpload, setShowBatchUpload] = useState(false);
+  const [inactiveOnly, setInactiveOnly] = useState(false);
+  const [togglingActive, setTogglingActive] = useState<string | null>(null);
 
   const handleImageUpdated = (recipeId: string, objectPath: string) => {
     setRecipes(prev => prev.map(r => r.id === recipeId ? { ...r, image: objectPath } : r));
+  };
+
+  const handleToggleRecipeActive = async (recipeId: string, currentActive: boolean) => {
+    setTogglingActive(recipeId);
+    try {
+      await apiRequest('PATCH', `/api/admin/recipes/${recipeId}/toggle-active`);
+      setRecipes(prev => prev.map(r => r.id === recipeId ? { ...r, active: !currentActive } : r));
+      toast({ title: currentActive ? 'Receta desactivada' : 'Receta activada' });
+    } catch {
+      toast({ title: 'Error', description: 'No se pudo cambiar el estado', variant: 'destructive' });
+    } finally {
+      setTogglingActive(null);
+    }
   };
 
   useEffect(() => {
@@ -1445,13 +1791,14 @@ function LibraryTab() {
       if (w.length === 0) return false;
     }
     if (noImageOnly && r.image) return false;
+    if (inactiveOnly && r.active !== false) return false;
     return true;
   });
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const paginated = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
-  useEffect(() => { setPage(0); }, [searchQuery, countryFilter, ownerFilter, warningsOnly, noImageOnly]);
+  useEffect(() => { setPage(0); }, [searchQuery, countryFilter, ownerFilter, warningsOnly, noImageOnly, inactiveOnly]);
 
   const noImageCount = recipes.filter(r => !r.image).length;
 
@@ -1587,6 +1934,19 @@ function LibraryTab() {
           </span>
         </label>
 
+        <label className="flex items-center gap-1.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={inactiveOnly}
+            onChange={e => setInactiveOnly(e.target.checked)}
+            className="rounded accent-primary"
+            data-testid="checkbox-inactive-only"
+          />
+          <span className="text-xs text-red-400 flex items-center gap-1">
+            <Ban className="w-3 h-3" /> Inactivas ({recipes.filter(r => r.active === false).length})
+          </span>
+        </label>
+
         <div className="relative flex-1 min-w-[180px]">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input
@@ -1649,7 +2009,10 @@ function LibraryTab() {
                     <span title={r.country || 'GLOBAL'}>{getCountryFlag(r.country)}</span>
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap text-muted-foreground capitalize">{r.mealSlot || '—'}</td>
-                  <td className="px-3 py-2 font-medium max-w-[220px] truncate" title={r.name}>{r.name}</td>
+                  <td className="px-3 py-2 font-medium max-w-[220px] truncate" title={r.name}>
+                    <span className={r.active === false ? 'line-through text-muted-foreground' : ''}>{r.name}</span>
+                    {r.active === false && <span className="ml-1.5 text-[9px] bg-red-500/15 text-red-400 px-1 py-0.5 rounded font-medium">Inactiva</span>}
+                  </td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] ${r.ownerRole === 'ADMIN' ? 'bg-red-500/10 text-red-400' : 'bg-blue-500/10 text-blue-400'}`}>
                       {r.ownerRole === 'ADMIN' ? 'Admin' : r.ownerName}
@@ -1684,6 +2047,15 @@ function LibraryTab() {
                   </td>
                   <td className="px-3 py-2 text-center">
                     <div className="flex items-center gap-1 justify-center">
+                      <button
+                        onClick={() => handleToggleRecipeActive(r.id, r.active !== false)}
+                        disabled={togglingActive === r.id}
+                        className={`p-1 rounded transition-colors ${r.active === false ? 'text-green-400 hover:bg-green-500/10' : 'text-red-400 hover:bg-red-500/10'}`}
+                        title={r.active === false ? 'Activar receta' : 'Desactivar receta'}
+                        data-testid={`button-toggle-active-${r.id}`}
+                      >
+                        {togglingActive === r.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : r.active === false ? <Power className="w-3.5 h-3.5" /> : <Ban className="w-3.5 h-3.5" />}
+                      </button>
                       {r.image && (
                         <InlineImageUpload
                           recipeId={r.id}

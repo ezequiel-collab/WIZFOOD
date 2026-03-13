@@ -16,7 +16,7 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 
 **Key Architectural and Feature Specifications:**
 - **User Management:** Supports B2C, B2B, and ADMIN roles with robust JWT authentication, including password change invalidation and role-based access control. Unverified B2C and B2B users have gated access until approval.
-- **Admin Panel:** Provides ADMIN users with comprehensive tools for managing users, approving/rejecting B2B accounts, assigning nutritionists, and configuring global branding and application settings.
+- **Admin Panel:** Provides ADMIN users with comprehensive tools for managing users, approving/rejecting B2B accounts, assigning nutritionists, configuring global branding, and admin control features (disable users, manage feature flags, toggle recipe active state).
 - **Global Branding:** Allows ADMINs to upload a custom SVG logo for the entire application. B2C users with an assigned nutritionist will see their nutritionist's logo.
 - **Profile Management:** Users can track body composition and specify cultural/regional dietary preferences. A complete profile is required for meal plan generation.
 - **Meal Planning:** Supports dynamic plan generation in instant (AI) or supervised (nutritionist review) modes. Plans have statuses (DRAFT, PENDING_REVIEW, APPROVED, REJECTED). Includes TDEE and macro calculation engine with tolerance levels, prescribed grams, local units, and country-specific ingredient aliases. Macro types: KETO, LOW_CARB, BALANCED, HIGH_CARB, HIGH_PROTEIN, HIGH_FAT, HIGH_FIBER, MEDITERRANEAN, VEGETARIAN, VEGAN (centralized in `shared/schema.ts` as `MACRO_TYPES`, `MACRO_TYPE_LABELS`, `getMacroTypeLabel()`).
@@ -32,6 +32,10 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
     - **Target Control & Adjustments:** Nutritionists can view and adjust client targets with audit trails and simplify plans.
     - **Dashboard:** B2B-specific dashboard with risk scoring and compliance summaries.
     - **Logo Upload:** B2B users can upload their own logo, which appears in their dashboard and client-facing elements.
+- **Nutritionist Feature Flags:** ADMINs can configure per-nutritionist feature flags and limits via `nutritionistFeatureFlags` table. Boolean flags control access to templates, plan-from-text/voice/image, meal photo, fridge scan, CSV import, and analytics. Numeric limits for maxClients, maxRecipes, maxTemplates, maxPlansPerWeek, maxMealPhotosPerPatientPerDay. Presets: STARTER, PRO, PREMIUM, BETA. B2B UI conditionally hides features based on flags from `/api/me`.
+- **Disable Users:** ADMIN (and B2B for their patients) can disable/enable users. Disabled users get 403 with `ACCOUNT_DISABLED` code on login and all authenticated requests. Fields: `disabled`, `disabledAt`, `disabledReason` on users table. UI shows disabled badge and reason.
+- **Disable Recipes:** ADMIN can toggle `active` on recipes. Inactive recipes are excluded from plan generation (filtered in `getRecipesForPatient`). Library tab shows inactive badge and filter.
+- **Plan Recommendations:** B2B nutritionists can add general recommendations text to client plans. `recommendations` field on plans table. Templates: `RECOMMENDATION_TEMPLATES` in schema. Patient sees recommendations in Today dashboard and plan-detail page.
 - **Weekly Check-ins & Auto-Adjust:** B2C users submit weekly check-ins, which trigger an auto-adjustment engine to modify plans based on adherence, hunger, energy, and weight trends.
 - **Shopping List:** Auto-generated from the active plan, aggregating ingredients, normalizing units, and grouping by food category. Tracks consumed items and provides reminders.
 - **Daily/Weekly Plan Limits:** Enforces limits on new plan generation to prevent overuse.

@@ -671,6 +671,18 @@ export default function TodayPage() {
             </Card>
           )}
 
+          {plan.recommendations && (
+            <Card className="bg-primary/5 border border-primary/20" data-testid="card-today-recommendations">
+              <CardContent className="p-4 flex items-start gap-3">
+                <Lightbulb className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-primary mb-1">Recomendaciones de tu nutricionista</p>
+                  <p className="text-xs text-foreground whitespace-pre-line">{plan.recommendations}</p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {plan.status !== 'PENDING_REVIEW' && todayMeals.length > 0 && !todayMeals.some((m: any) => m.prescribedGrams) && (
             <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20" data-testid="banner-today-no-prescribed-grams">
               <CardContent className="p-4 flex items-start gap-3">

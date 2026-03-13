@@ -4,6 +4,22 @@ import { identifyUser, resetAnalytics, trackEvent } from '@/lib/analytics';
 
 export type Role = 'B2C' | 'B2B' | 'ADMIN';
 
+export interface FeatureFlags {
+  enableTemplates?: boolean;
+  enablePlanFromText?: boolean;
+  enablePlanFromVoice?: boolean;
+  enablePlanFromImage?: boolean;
+  enableMealPhoto?: boolean;
+  enableFridgeScan?: boolean;
+  enableCsvImport?: boolean;
+  enableAnalytics?: boolean;
+  maxClients?: number;
+  maxRecipes?: number;
+  maxTemplates?: number;
+  maxPlansPerWeek?: number;
+  maxMealPhotosPerPatientPerDay?: number;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -20,6 +36,7 @@ export interface User {
   adminVerified?: boolean;
   nutritionistLogoUrl?: string | null;
   nutritionistName?: string | null;
+  featureFlags?: FeatureFlags | null;
 }
 
 interface AuthContextType {
@@ -63,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             logoUrl: data.logoUrl || null,
             nutritionistLogoUrl: data.nutritionistLogoUrl || null,
             nutritionistName: data.nutritionistName || null,
+            featureFlags: data.featureFlags || null,
           });
         })
         .catch(() => {
@@ -114,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             logoUrl: meData.logoUrl || null,
             nutritionistLogoUrl: meData.nutritionistLogoUrl || null,
             nutritionistName: meData.nutritionistName || null,
+            featureFlags: meData.featureFlags || null,
           } : null);
         }
       } catch {}
