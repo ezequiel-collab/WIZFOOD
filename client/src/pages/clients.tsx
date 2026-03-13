@@ -1,15 +1,82 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, UserPlus, ChevronRight, Loader2, Copy, Check, Link2, QrCode, Mail, AlertTriangle, Ban } from 'lucide-react';
+import {
+  Search, UserPlus, ChevronRight, Loader2, Copy, Check, Link2, QrCode,
+  Mail, AlertTriangle, Ban, Upload, FileSpreadsheet, X, CheckCircle2,
+  AlertCircle, Users, UserX, ClipboardList,
+} from 'lucide-react';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { QRCodeSVG } from 'qrcode.react';
+
+interface BatchRow {
+  nombre: string;
+  apellido: string;
+  email: string;
+  valid: boolean;
+  error?: string;
+}
+
+interface BatchResult {
+  email: string;
+  name: string;
+  status: 'created' | 'duplicate' | 'error';
+  inviteLink?: string;
+  emailSent?: boolean;
+  error?: string;
+}
+
+interface BatchSummary {
+  total: number;
+  created: number;
+  duplicates: number;
+  errors: number;
+  emailsSent: number;
+}
+
+type BatchStep = 'upload' | 'preview' | 'importing' | 'results';
+
+function parseCsvText(text: string): BatchRow[] {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return [];
+
+  const headerLine = lines[0].toLowerCase().replace(/['"]/g, '');
+  const separators = [',', ';', '\t'];
+  let sep = ',';
+  for (const s of separators) {
+    if (headerLine.includes(s)) { sep = s; break; }
+  }
+
+  const headers = headerLine.split(sep).map(h => h.trim());
+  const nameIdx = headers.findIndex(h => ['nombre', 'name', 'first_name', 'firstname'].includes(h));
+  const lastIdx = headers.findIndex(h => ['apellido', 'lastname', 'last_name', 'surname'].includes(h));
+  const emailIdx = headers.findIndex(h => ['email', 'correo', 'mail', 'e-mail'].includes(h));
+
+  if (emailIdx === -1 || nameIdx === -1) return [];
+
+  const rows: BatchRow[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(sep).map(c => c.trim().replace(/^["']|["']$/g, ''));
+    const nombre = cols[nameIdx] || '';
+    const apellido = lastIdx >= 0 ? (cols[lastIdx] || '') : '';
+    const email = cols[emailIdx] || '';
+
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    let error: string | undefined;
+    if (!nombre) error = 'Nombre vacío';
+    else if (!email) error = 'Email vacío';
+    else if (!emailValid) error = 'Email inválido';
+
+    rows.push({ nombre, apellido, email, valid: !error, error });
+  }
+  return rows;
+}
 
 export default function ClientsPage() {
   const { user } = useAuth();
@@ -33,6 +100,15 @@ export default function ClientsPage() {
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
+  const [filterMode, setFilterMode] = useState<'all' | 'incomplete' | 'disabled'>('all');
+
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchStep, setBatchStep] = useState<BatchStep>('upload');
+  const [batchRows, setBatchRows] = useState<BatchRow[]>([]);
+  const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
+  const [batchSummary, setBatchSummary] = useState<BatchSummary | null>(null);
+  const [batchParseError, setBatchParseError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const fetchClients = async () => {
     setLoading(true);
@@ -89,6 +165,61 @@ export default function ClientsPage() {
     }
   };
 
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.match(/\.(csv|txt|tsv)$/i)) {
+      setBatchParseError('El archivo debe ser CSV, TSV o TXT.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      const rows = parseCsvText(text);
+      if (rows.length === 0) {
+        setBatchParseError('No se detectaron datos válidos. Verificá que el archivo tenga columnas "nombre", "apellido" (opcional) y "email".');
+        return;
+      }
+      setBatchParseError(null);
+      setBatchRows(rows);
+      setBatchStep('preview');
+    };
+    reader.readAsText(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleBatchConfirm = async () => {
+    const validRows = batchRows.filter(r => r.valid);
+    if (validRows.length === 0) {
+      toast({ variant: 'destructive', title: 'Error', description: 'No hay filas válidas para importar.' });
+      return;
+    }
+    setBatchStep('importing');
+    try {
+      const res = await apiRequest('POST', '/api/b2b/clients/batch', {
+        clients: validRows.map(r => ({ nombre: r.nombre, apellido: r.apellido, email: r.email })),
+      });
+      const data = await res.json();
+      setBatchResults(data.results);
+      setBatchSummary(data.summary);
+      setBatchStep('results');
+      fetchClients();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Error', description: err.message || 'Error al importar.' });
+      setBatchStep('preview');
+    }
+  };
+
+  const resetBatch = () => {
+    setBatchStep('upload');
+    setBatchRows([]);
+    setBatchResults([]);
+    setBatchSummary(null);
+    setBatchParseError(null);
+  };
+
   if (user?.role !== 'B2B') {
     return (
       <div className="p-6 text-center text-muted-foreground animate-in fade-in">
@@ -99,9 +230,15 @@ export default function ClientsPage() {
 
   const filtered = clients.filter(c => {
     const q = search.toLowerCase();
-    if (!q) return true;
-    return c.name?.toLowerCase().includes(q) || c.email?.toLowerCase().includes(q);
+    const matchesSearch = !q || c.name?.toLowerCase().includes(q) || c.email?.toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (filterMode === 'incomplete') return !c.profileComplete;
+    if (filterMode === 'disabled') return c.disabled;
+    return true;
   });
+
+  const incompleteCount = clients.filter(c => !c.profileComplete).length;
+  const disabledCount = clients.filter(c => c.disabled).length;
 
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-24">
@@ -110,9 +247,14 @@ export default function ClientsPage() {
           <h2 className="text-3xl font-bold tracking-tight">Clientes</h2>
           <p className="text-muted-foreground">Gestión de tus pacientes</p>
         </div>
-        <Button size="sm" className="rounded-full bg-secondary text-secondary-foreground" onClick={() => setDialogOpen(true)} data-testid="button-new-client">
-          <UserPlus size={16} className="mr-1" /> Nuevo
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" className="rounded-full border-border" onClick={() => { resetBatch(); setBatchOpen(true); }} data-testid="button-batch-import">
+            <Upload size={14} className="mr-1" /> Importar
+          </Button>
+          <Button size="sm" className="rounded-full bg-secondary text-secondary-foreground" onClick={() => setDialogOpen(true)} data-testid="button-new-client">
+            <UserPlus size={16} className="mr-1" /> Nuevo
+          </Button>
+        </div>
       </div>
 
       <div className="relative">
@@ -126,6 +268,42 @@ export default function ClientsPage() {
         />
       </div>
 
+      {(incompleteCount > 0 || disabledCount > 0) && (
+        <div className="flex gap-2 flex-wrap">
+          <button
+            onClick={() => setFilterMode(filterMode === 'all' ? 'all' : 'all')}
+            className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+              filterMode === 'all' ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:text-foreground'
+            }`}
+            data-testid="filter-all"
+          >
+            <Users size={12} className="inline mr-1" /> Todos ({clients.length})
+          </button>
+          {incompleteCount > 0 && (
+            <button
+              onClick={() => setFilterMode(filterMode === 'incomplete' ? 'all' : 'incomplete')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                filterMode === 'incomplete' ? 'border-amber-500 bg-amber-500/10 text-amber-400' : 'border-border text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="filter-incomplete"
+            >
+              <ClipboardList size={12} className="inline mr-1" /> Perfil pendiente ({incompleteCount})
+            </button>
+          )}
+          {disabledCount > 0 && (
+            <button
+              onClick={() => setFilterMode(filterMode === 'disabled' ? 'all' : 'disabled')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                filterMode === 'disabled' ? 'border-red-500 bg-red-500/10 text-red-400' : 'border-border text-muted-foreground hover:text-foreground'
+              }`}
+              data-testid="filter-disabled"
+            >
+              <UserX size={12} className="inline mr-1" /> Deshabilitados ({disabledCount})
+            </button>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="flex flex-col items-center justify-center py-12 space-y-4">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -137,18 +315,20 @@ export default function ClientsPage() {
             <p className="text-muted-foreground text-sm text-center py-8">No se encontraron clientes.</p>
           ) : (
             filtered.map(client => {
-              const status = client.planCount > 0 ? 'Activo' : 'Sin plan';
+              const hasNoPlan = client.planCount === 0;
+              const isIncomplete = !client.profileComplete;
               return (
                 <Card key={client.id} className={`bg-card border hover-elevate cursor-pointer group ${client.disabled ? 'border-red-500/30 opacity-75' : 'border-border'}`} onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
                   <CardContent className="p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${client.disabled ? 'bg-red-500/20 text-red-400' : 'bg-secondary/20 text-secondary group-hover:bg-secondary/30'}`}>
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${client.disabled ? 'bg-red-500/20 text-red-400' : isIncomplete ? 'bg-amber-500/20 text-amber-400' : 'bg-secondary/20 text-secondary group-hover:bg-secondary/30'}`}>
                         {client.disabled ? <Ban size={16} /> : client.name?.charAt(0)?.toUpperCase() || '?'}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-foreground group-hover:text-secondary transition-colors">{client.name}</span>
                           {client.disabled && <span className="text-[9px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium">Deshabilitado</span>}
+                          {!client.disabled && isIncomplete && <span className="text-[9px] bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded-full font-medium">Perfil pendiente</span>}
                         </div>
                         <div className="text-xs text-muted-foreground line-clamp-1">{client.email}</div>
                       </div>
@@ -156,10 +336,11 @@ export default function ClientsPage() {
                     <div className="flex items-center gap-3">
                       <div className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                         client.disabled ? 'bg-red-500/20 text-red-400' :
-                        status === 'Activo' ? 'bg-primary/20 text-primary' : 
+                        isIncomplete ? 'bg-amber-500/20 text-amber-400' :
+                        !hasNoPlan ? 'bg-primary/20 text-primary' : 
                         'bg-muted text-muted-foreground'
                       }`}>
-                        {client.disabled ? 'Deshabilitado' : status}
+                        {client.disabled ? 'Deshabilitado' : isIncomplete ? 'Pendiente' : !hasNoPlan ? 'Activo' : 'Sin plan'}
                       </div>
                       <ChevronRight size={18} className="text-muted-foreground group-hover:text-secondary transition-colors" />
                     </div>
@@ -305,6 +486,214 @@ export default function ClientsPage() {
                   )}
                 </div>
               )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={batchOpen} onOpenChange={(open) => { if (!open) { setBatchOpen(false); resetBatch(); } }}>
+        <DialogContent className="bg-background border-border max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileSpreadsheet size={18} className="text-primary" /> Importar pacientes
+            </DialogTitle>
+          </DialogHeader>
+
+          {batchStep === 'upload' && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Subí un archivo CSV con tus pacientes. Solo necesitás 3 columnas: <strong>nombre</strong>, <strong>apellido</strong> y <strong>email</strong>. 
+                Cada paciente recibirá una invitación para registrarse y completar sus datos.
+              </p>
+
+              <div className="border-2 border-dashed border-border rounded-xl p-6 text-center hover:border-primary/40 transition-colors">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.txt,.tsv"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                  data-testid="input-batch-file"
+                />
+                <Upload size={32} className="mx-auto text-muted-foreground mb-3" />
+                <Button
+                  variant="outline"
+                  className="rounded-xl border-border"
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="button-select-csv"
+                >
+                  Seleccionar archivo CSV
+                </Button>
+                <p className="text-[11px] text-muted-foreground mt-2">
+                  Formatos: CSV, TSV, TXT (separado por comas, punto y coma o tabulación)
+                </p>
+              </div>
+
+              {batchParseError && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-red-500/10 border border-red-500/20">
+                  <AlertCircle size={16} className="text-red-400 shrink-0 mt-0.5" />
+                  <p className="text-sm text-red-400">{batchParseError}</p>
+                </div>
+              )}
+
+              <div className="bg-muted/30 rounded-xl p-4">
+                <p className="text-xs font-semibold text-foreground mb-2">Formato esperado:</p>
+                <div className="font-mono text-[11px] text-muted-foreground space-y-0.5 bg-background rounded-lg p-3 border border-border">
+                  <p>nombre,apellido,email</p>
+                  <p>María,López,maria@email.com</p>
+                  <p>Juan,Pérez,juan@email.com</p>
+                  <p>Ana,,ana@email.com</p>
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-2">
+                  El apellido es opcional. El encabezado puede usar: nombre/name, apellido/lastname, email/correo.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {batchStep === 'preview' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  {batchRows.length} filas detectadas · {batchRows.filter(r => r.valid).length} válidas · {batchRows.filter(r => !r.valid).length} con errores
+                </p>
+                <Button size="sm" variant="ghost" onClick={resetBatch} className="text-xs">
+                  <X size={12} className="mr-1" /> Cambiar archivo
+                </Button>
+              </div>
+
+              <div className="border border-border rounded-xl overflow-hidden max-h-[300px] overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-muted/30 border-b border-border">
+                      <th className="text-left p-2 font-semibold text-foreground">#</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Nombre</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Apellido</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Email</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batchRows.map((row, i) => (
+                      <tr key={i} className={`border-b border-border/50 ${!row.valid ? 'bg-red-500/5' : ''}`}>
+                        <td className="p-2 text-muted-foreground">{i + 1}</td>
+                        <td className="p-2">{row.nombre || <span className="text-red-400">—</span>}</td>
+                        <td className="p-2">{row.apellido || <span className="text-muted-foreground">—</span>}</td>
+                        <td className="p-2 font-mono">{row.email || <span className="text-red-400">—</span>}</td>
+                        <td className="p-2">
+                          {row.valid ? (
+                            <CheckCircle2 size={14} className="text-primary" />
+                          ) : (
+                            <span className="text-[10px] text-red-400">{row.error}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1 rounded-xl border-border"
+                  onClick={() => { setBatchOpen(false); resetBatch(); }}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  className="flex-1 rounded-xl bg-primary text-primary-foreground"
+                  onClick={handleBatchConfirm}
+                  disabled={batchRows.filter(r => r.valid).length === 0}
+                  data-testid="button-confirm-batch"
+                >
+                  <Mail size={14} className="mr-1" /> Importar {batchRows.filter(r => r.valid).length} pacientes
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {batchStep === 'importing' && (
+            <div className="flex flex-col items-center py-8 space-y-4">
+              <Loader2 className="w-10 h-10 animate-spin text-primary" />
+              <p className="text-sm text-muted-foreground">Importando pacientes y enviando invitaciones...</p>
+              <p className="text-xs text-muted-foreground">Esto puede tardar unos segundos.</p>
+            </div>
+          )}
+
+          {batchStep === 'results' && batchSummary && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 text-center">
+                  <p className="text-2xl font-bold text-primary">{batchSummary.created}</p>
+                  <p className="text-[11px] text-primary/80">Creados</p>
+                </div>
+                <div className="bg-muted/30 border border-border rounded-xl p-3 text-center">
+                  <p className="text-2xl font-bold text-muted-foreground">{batchSummary.emailsSent}</p>
+                  <p className="text-[11px] text-muted-foreground">Emails enviados</p>
+                </div>
+                {batchSummary.duplicates > 0 && (
+                  <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-3 text-center">
+                    <p className="text-2xl font-bold text-amber-400">{batchSummary.duplicates}</p>
+                    <p className="text-[11px] text-amber-400/80">Duplicados</p>
+                  </div>
+                )}
+                {batchSummary.errors > 0 && (
+                  <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 text-center">
+                    <p className="text-2xl font-bold text-red-400">{batchSummary.errors}</p>
+                    <p className="text-[11px] text-red-400/80">Errores</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="border border-border rounded-xl overflow-hidden max-h-[250px] overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-muted/30 border-b border-border">
+                      <th className="text-left p-2 font-semibold text-foreground">Nombre</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Email</th>
+                      <th className="text-left p-2 font-semibold text-foreground">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batchResults.map((r, i) => (
+                      <tr key={i} className="border-b border-border/50">
+                        <td className="p-2">{r.name}</td>
+                        <td className="p-2 font-mono">{r.email}</td>
+                        <td className="p-2">
+                          {r.status === 'created' ? (
+                            <span className="flex items-center gap-1 text-primary">
+                              <CheckCircle2 size={12} /> {r.emailSent ? 'Invitado' : 'Creado'}
+                            </span>
+                          ) : r.status === 'duplicate' ? (
+                            <span className="text-amber-400">Ya existe</span>
+                          ) : (
+                            <span className="text-red-400">{r.error || 'Error'}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {batchSummary.created > 0 && batchSummary.emailsSent === 0 && (
+                <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <AlertTriangle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+                  <p className="text-xs text-amber-300">
+                    No se enviaron emails (proveedor no configurado). Los pacientes fueron creados como invitaciones pendientes. 
+                    Podés compartir los links desde la sección de Invitaciones.
+                  </p>
+                </div>
+              )}
+
+              <Button
+                className="w-full rounded-xl bg-primary text-primary-foreground"
+                onClick={() => { setBatchOpen(false); resetBatch(); }}
+                data-testid="button-close-batch"
+              >
+                Cerrar
+              </Button>
             </div>
           )}
         </DialogContent>

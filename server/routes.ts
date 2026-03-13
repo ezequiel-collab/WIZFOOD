@@ -2767,6 +2767,99 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/b2b/clients/batch", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const { clients: rows } = req.body;
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return res.status(400).json({ message: "No se recibieron clientes" });
+      }
+      if (rows.length > 200) {
+        return res.status(400).json({ message: "Máximo 200 clientes por lote" });
+      }
+
+      const nutritionist = await store.getUserById(req.userId!);
+      const protocol = req.headers['x-forwarded-proto'] || 'https';
+      const host = req.headers['host'] || 'localhost:5000';
+
+      let emailModule: any = null;
+      try {
+        emailModule = await import('./email');
+      } catch {}
+
+      const results: { email: string; name: string; status: 'created' | 'duplicate' | 'error'; inviteLink?: string; emailSent?: boolean; error?: string }[] = [];
+
+      for (const row of rows) {
+        const email = (row.email || '').trim().toLowerCase();
+        const nombre = (row.nombre || '').trim();
+        const apellido = (row.apellido || '').trim();
+        const fullName = [nombre, apellido].filter(Boolean).join(' ');
+
+        if (!email || !nombre) {
+          results.push({ email: email || '(vacío)', name: fullName || '(vacío)', status: 'error', error: 'Email y nombre son requeridos' });
+          continue;
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+          results.push({ email, name: fullName, status: 'error', error: 'Email inválido' });
+          continue;
+        }
+
+        try {
+          const existing = await store.getUserByEmail(email);
+          if (existing) {
+            results.push({ email, name: fullName, status: 'duplicate' });
+            continue;
+          }
+
+          const token = crypto.randomBytes(24).toString("hex");
+          const expiresAt = new Date(Date.now() + 14 * 24 * 3600 * 1000);
+          await store.createInvitation({
+            token,
+            nutritionistId: req.userId!,
+            clientEmail: email,
+            clientName: fullName || undefined,
+            expiresAt,
+          });
+
+          const inviteLink = `${protocol}://${host}/auth?invite=${token}`;
+
+          let emailSent = false;
+          if (emailModule) {
+            try {
+              const emailContent = emailModule.buildInviteEmail({
+                clientName: fullName || undefined,
+                nutritionistName: nutritionist?.name || 'Tu nutricionista',
+                inviteLink,
+              });
+              const result = await emailModule.sendEmail({ to: email, ...emailContent });
+              emailSent = result.sent;
+            } catch {}
+          }
+
+          results.push({ email, name: fullName, status: 'created', inviteLink, emailSent });
+        } catch (err: any) {
+          results.push({ email, name: fullName, status: 'error', error: err.message });
+        }
+      }
+
+      const summary = {
+        total: results.length,
+        created: results.filter(r => r.status === 'created').length,
+        duplicates: results.filter(r => r.status === 'duplicate').length,
+        errors: results.filter(r => r.status === 'error').length,
+        emailsSent: results.filter(r => r.emailSent).length,
+      };
+
+      log(`Batch import: ${summary.created} created, ${summary.duplicates} duplicates, ${summary.errors} errors for nutritionist ${req.userId}`, "b2b");
+
+      res.json({ results, summary });
+    } catch (err: any) {
+      log(`Batch import error: ${err.message}`, "b2b");
+      res.status(500).json({ message: "Error al importar clientes" });
+    }
+  });
+
   // ════════════════════════════════════════════
   // INVITATIONS (B2B)
   // ════════════════════════════════════════════

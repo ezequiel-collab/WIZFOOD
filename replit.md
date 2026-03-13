@@ -25,7 +25,7 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - **Progress Tracking:** Check-ins for body evolution with visual charts, a "Today" dashboard for daily meals, macro targets, and water tracking, and an "Insights" page for weekly compliance and progress.
 - **Gamification:** XP, leveling, streak tracking, and achievement badges for B2C users. B2B users can assign custom challenges.
 - **B2B Professional Tools:**
-    - **Client Management:** Comprehensive client profiles and plan management.
+    - **Client Management:** Comprehensive client profiles and plan management. Batch CSV import of clients (nombre, apellido, email) with preview, duplicate detection, auto-invitation, and summary. Client list shows "Perfil pendiente" badge and filter for incomplete profiles.
     - **Plan Templating:** Create and apply meal plan templates.
     - **Coach Notes & Alerts:** Internal workflow for notes and automated risk assessment.
     - **Plan Reviews:** B2B nutritionists review and approve client plans.
