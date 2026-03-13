@@ -672,12 +672,16 @@ export default function TodayPage() {
           )}
 
           {plan.recommendations && (
-            <Card className="bg-primary/5 border border-primary/20" data-testid="card-today-recommendations">
-              <CardContent className="p-4 flex items-start gap-3">
-                <Lightbulb className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-sm font-semibold text-primary mb-1">Recomendaciones de tu nutricionista</p>
-                  <p className="text-xs text-foreground whitespace-pre-line">{plan.recommendations}</p>
+            <Card className="bg-primary/5 border border-primary/20 rounded-xl" data-testid="card-today-recommendations">
+              <CardContent className="p-4 space-y-2">
+                <div className="flex items-center gap-2">
+                  <Lightbulb className="w-5 h-5 text-primary shrink-0" />
+                  <p className="text-sm font-semibold text-primary">Pautas de tu nutricionista</p>
+                </div>
+                <div className="ml-7 space-y-1.5">
+                  {plan.recommendations.split('\n\n').map((block: string, i: number) => (
+                    <p key={i} className="text-xs text-foreground/90 leading-relaxed whitespace-pre-line">{block}</p>
+                  ))}
                 </div>
               </CardContent>
             </Card>

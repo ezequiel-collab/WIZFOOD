@@ -61,7 +61,7 @@ function PlanRecommendationsBox({ planId, initialRecommendations }: { planId: st
   const { toast } = useToast();
   const [text, setText] = useState(initialRecommendations);
   const [saving, setSaving] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(!!initialRecommendations);
   const hasChanges = text !== initialRecommendations;
 
   const handleSave = async () => {
@@ -77,55 +77,68 @@ function PlanRecommendationsBox({ planId, initialRecommendations }: { planId: st
   };
 
   return (
-    <div className="border-t border-border pt-2" onClick={e => e.stopPropagation()}>
+    <div className="border-t border-border pt-3 mt-1" onClick={e => e.stopPropagation()}>
       <button
         onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors w-full text-left"
+        className="flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors w-full text-left"
         data-testid={`button-toggle-recommendations-${planId}`}
       >
-        <MessageSquare size={12} />
-        <span>Recomendaciones {text ? '(editadas)' : ''}</span>
-        <ChevronDown size={12} className={`ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        <MessageSquare size={14} className={text ? 'text-primary' : ''} />
+        <span>Pautas generales {text ? '' : '(sin completar)'}</span>
+        {text && !expanded && (
+          <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.5 rounded-md">con pautas</span>
+        )}
+        <ChevronDown size={14} className={`ml-auto transition-transform ${expanded ? 'rotate-180' : ''}`} />
       </button>
       {expanded && (
-        <div className="mt-2 space-y-2">
-          <div className="flex flex-wrap gap-1">
-            {RECOMMENDATION_TEMPLATES.map(t => (
-              <button
-                key={t.key}
-                onClick={() => setText(prev => prev ? prev + '\n\n' + t.text : t.text)}
-                className="text-[10px] px-2 py-1 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors"
-                data-testid={`button-template-${t.key}-${planId}`}
-              >
-                + {t.label}
-              </button>
-            ))}
+        <div className="mt-3 space-y-3">
+          {text && !hasChanges && (
+            <div className="bg-primary/5 border border-primary/15 rounded-xl p-3">
+              <p className="text-xs text-foreground whitespace-pre-line leading-relaxed">{text}</p>
+            </div>
+          )}
+          <div>
+            <p className="text-[10px] text-muted-foreground mb-1.5">Plantillas rápidas:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {RECOMMENDATION_TEMPLATES.map(t => (
+                <button
+                  key={t.key}
+                  onClick={() => setText(prev => prev ? prev + '\n\n' + t.text : t.text)}
+                  className="text-[10px] px-2.5 py-1 bg-primary/10 text-primary rounded-lg hover:bg-primary/20 transition-colors border border-primary/15"
+                  data-testid={`button-template-${t.key}-${planId}`}
+                >
+                  + {t.label}
+                </button>
+              ))}
+            </div>
           </div>
           <Textarea
             value={text}
             onChange={e => setText(e.target.value)}
-            placeholder="Escribe recomendaciones generales para este plan..."
-            className="min-h-[80px] text-xs bg-background border-border"
+            placeholder="Escribí pautas generales para este plan: horarios, hidratación, sugerencias de adherencia, equivalencias, observaciones..."
+            className="min-h-[100px] text-xs bg-background border-border rounded-xl"
             data-testid={`textarea-recommendations-${planId}`}
           />
-          <div className="flex items-center justify-end gap-2">
-            {text && (
-              <button
-                onClick={() => setText('')}
-                className="text-[10px] text-muted-foreground hover:text-foreground"
-              >
-                Limpiar
-              </button>
-            )}
+          <div className="flex items-center justify-between">
+            <div>
+              {text && (
+                <button
+                  onClick={() => setText('')}
+                  className="text-[10px] text-muted-foreground hover:text-red-400 transition-colors"
+                >
+                  Limpiar todo
+                </button>
+              )}
+            </div>
             <Button
               size="sm"
               disabled={!hasChanges || saving}
               onClick={handleSave}
-              className="h-7 text-xs rounded-lg"
+              className="h-8 text-xs rounded-xl px-4"
               data-testid={`button-save-recommendations-${planId}`}
             >
               {saving ? <Loader2 size={12} className="animate-spin mr-1" /> : <Save size={12} className="mr-1" />}
-              Guardar
+              Guardar pautas
             </Button>
           </div>
         </div>

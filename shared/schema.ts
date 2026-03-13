@@ -1376,6 +1376,9 @@ export const RECOMMENDATION_TEMPLATES: { key: string; label: string; text: strin
   { key: "cooking", label: "Métodos de cocción", text: "Preferir cocciones al horno, vapor, plancha o hervido. Minimizar frituras y rebozados. Usar aceite de oliva en cantidades moderadas." },
   { key: "supplements", label: "Suplementos", text: "Consultar antes de incorporar cualquier suplemento. Los suplementos no reemplazan una alimentación equilibrada." },
   { key: "activity", label: "Actividad física", text: "Complementar el plan con actividad física regular. Al menos 30 minutos de ejercicio moderado, 5 veces por semana." },
+  { key: "equivalences", label: "Equivalencias", text: "Las cantidades indicadas son en peso neto (sin cáscara ni hueso). Si no tenés balanza, usá medidas caseras: 1 taza = ~200ml, 1 cucharada = ~15g, palma de la mano = ~100g de carne." },
+  { key: "adherence", label: "Adherencia", text: "Si algún día no podés seguir el plan al 100%, no te preocupes. Retomalo en la próxima comida sin compensar. La constancia es más importante que la perfección." },
+  { key: "sleep", label: "Descanso", text: "Dormir entre 7 y 8 horas por noche. El descanso adecuado favorece la regulación del apetito y el metabolismo." },
 ];
 
 // ─── PLAN TEMPLATES ───

@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useLocation, useParams } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed, Clock } from 'lucide-react';
+import { ArrowLeft, Loader2, CalendarDays, Flame, Beef, Wheat, Droplets, ChevronDown, ChevronUp, CheckCircle2, ThumbsUp, ThumbsDown, ShoppingCart, AlertCircle, UtensilsCrossed, Clock, Lightbulb } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { MICRONUTRIENT_LABELS, MICRONUTRIENT_KEYS, type RecipeMicronutrients, type RecipeIngredient, type RecipeLocalReplacement, type RecipePathologyChecks, scaleNutrition, computeDelta, getMacroTypeLabel, getCountryFlag } from '@shared/schema';
@@ -279,14 +279,16 @@ export default function PlanDetailPage() {
       </Card>
 
       {plan.recommendations && (
-        <Card className="bg-primary/5 border border-primary/20" data-testid="card-recommendations">
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-primary">Recomendaciones de tu nutricionista</p>
-                <p className="text-sm text-foreground whitespace-pre-line">{plan.recommendations}</p>
-              </div>
+        <Card className="bg-primary/5 border border-primary/20 rounded-xl" data-testid="card-recommendations">
+          <CardContent className="p-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <Lightbulb className="w-5 h-5 text-primary shrink-0" />
+              <p className="text-sm font-semibold text-primary">Pautas de tu nutricionista</p>
+            </div>
+            <div className="ml-7 space-y-2">
+              {plan.recommendations.split('\n\n').map((block: string, i: number) => (
+                <p key={i} className="text-sm text-foreground/90 leading-relaxed whitespace-pre-line">{block}</p>
+              ))}
             </div>
           </CardContent>
         </Card>
