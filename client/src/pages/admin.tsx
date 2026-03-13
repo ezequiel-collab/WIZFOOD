@@ -8,7 +8,7 @@ import {
   Loader2, ChevronDown, ChevronUp, MessageSquare, Eye,
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
   AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText,
-  BookOpen, Download, ExternalLink, Filter, Ban, Power, Sliders, Zap,
+  BookOpen, Download, ExternalLink, Filter, Ban, Power, Sliders, Zap, Carrot, Edit2, ArrowRight, AlertOctagon,
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 import {
@@ -20,7 +20,7 @@ import {
 import { BatchImageUploadModal } from '@/components/batch-image-upload';
 import { InlineImageUpload } from '@/components/inline-image-upload';
 
-type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs' | 'library';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs' | 'library' | 'ingredients';
 
 interface Nutritionist {
   id: string;
@@ -66,6 +66,7 @@ export default function AdminPanel() {
     { key: 'config', label: 'Config', icon: Settings },
     { key: 'logs', label: 'Logs', icon: ScrollText },
     { key: 'library', label: 'Biblioteca', icon: BookOpen },
+    { key: 'ingredients', label: 'Ingredientes', icon: Carrot },
   ];
 
   return (
@@ -107,7 +108,7 @@ export default function AdminPanel() {
         ))}
       </div>
 
-      <main className={`p-4 sm:p-6 mx-auto ${tab === 'library' ? 'max-w-7xl' : 'max-w-3xl'}`}>
+      <main className={`p-4 sm:p-6 mx-auto ${(tab === 'library' || tab === 'ingredients') ? 'max-w-7xl' : 'max-w-3xl'}`}>
         {tab === 'nutritionists' && <NutritionistsTab />}
         {tab === 'clients' && <ClientsTab />}
         {tab === 'reviews' && <ReviewsTab />}
@@ -115,6 +116,7 @@ export default function AdminPanel() {
         {tab === 'config' && <ConfigTab />}
         {tab === 'logs' && <LogsTab />}
         {tab === 'library' && <LibraryTab />}
+        {tab === 'ingredients' && <IngredientsAuditTab />}
       </main>
     </div>
   );
@@ -2232,6 +2234,311 @@ function RecipeDetailDrawer({ recipe, onClose }: { recipe: LibRecipe; onClose: (
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+interface AuditIngredient {
+  name: string;
+  normalizedName: string;
+  count: number;
+  recipeCount: number;
+  recipes: { id: string; name: string; country: string | null }[];
+  countries: string[];
+}
+
+function findSimilarIngredients(ingredients: AuditIngredient[]): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  const normalized = ingredients.map(i => i.normalizedName);
+
+  for (let i = 0; i < normalized.length; i++) {
+    const base = normalized[i];
+    const words = base.split(/\s+/);
+    if (words.length === 0) continue;
+    const root = words[0];
+    if (root.length < 3) continue;
+
+    if (!groups.has(root)) groups.set(root, []);
+    const group = groups.get(root)!;
+    if (!group.includes(base)) group.push(base);
+  }
+
+  const result = new Map<string, string[]>();
+  for (const [root, members] of groups) {
+    if (members.length > 1) result.set(root, members);
+  }
+  return result;
+}
+
+function IngredientsAuditTab() {
+  const { toast } = useToast();
+  const [ingredients, setIngredients] = useState<AuditIngredient[]>([]);
+  const [totalRecipes, setTotalRecipes] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [countryFilter, setCountryFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState<'frequency' | 'name'>('frequency');
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
+  const [expandedIngredient, setExpandedIngredient] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ oldName: string; newName: string } | null>(null);
+  const [renameLoading, setRenameLoading] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await apiRequest('GET', '/api/admin/ingredients');
+        const data = await res.json();
+        setIngredients(data.ingredients || []);
+        setTotalRecipes(data.totalRecipes || 0);
+      } catch {
+        toast({ variant: 'destructive', title: 'Error', description: 'No se pudieron cargar los ingredientes.' });
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const similarGroups = findSimilarIngredients(ingredients);
+  const duplicateNormalized = new Set<string>();
+  for (const members of similarGroups.values()) {
+    for (const m of members) duplicateNormalized.add(m);
+  }
+
+  const filtered = ingredients.filter(ing => {
+    if (search && !ing.normalizedName.includes(search.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) return false;
+    if (countryFilter !== 'ALL' && !ing.countries.includes(countryFilter)) return false;
+    if (showDuplicatesOnly && !duplicateNormalized.has(ing.normalizedName)) return false;
+    return true;
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (sortBy === 'frequency') return b.recipeCount - a.recipeCount;
+    return a.name.localeCompare(b.name, 'es');
+  });
+
+  const handleRename = async () => {
+    if (!renaming || !renaming.newName.trim()) return;
+    setRenameLoading(true);
+    try {
+      const res = await apiRequest('PATCH', '/api/admin/ingredients/rename', { oldName: renaming.oldName, newName: renaming.newName.trim() });
+      const data = await res.json();
+      toast({ title: 'Ingrediente renombrado', description: `"${renaming.oldName}" → "${renaming.newName.trim()}" en ${data.updated} recetas.` });
+      setIngredients(prev => prev.map(ing =>
+        ing.normalizedName === renaming.oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
+          ? { ...ing, name: renaming.newName.trim(), normalizedName: renaming.newName.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') }
+          : ing
+      ));
+      setRenaming(null);
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'No se pudo renombrar el ingrediente.' });
+    } finally {
+      setRenameLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[40vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        <p className="text-muted-foreground">Analizando ingredientes...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4" data-testid="admin-ingredients-tab">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-bold text-lg">Auditoría de Ingredientes</h3>
+          <p className="text-sm text-muted-foreground">
+            {ingredients.length} ingredientes únicos en {totalRecipes} recetas
+            {showDuplicatesOnly && ` · ${filtered.length} posibles duplicados`}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+          <input
+            type="text"
+            placeholder="Buscar ingrediente..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+            data-testid="input-ingredient-search"
+          />
+        </div>
+
+        <select
+          value={countryFilter}
+          onChange={e => setCountryFilter(e.target.value)}
+          className="px-3 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          data-testid="select-ingredient-country"
+        >
+          <option value="ALL">Todos los países</option>
+          {COUNTRY_OPTIONS.map(c => (
+            <option key={c.code} value={c.code}>{c.flag} {c.label}</option>
+          ))}
+        </select>
+
+        <select
+          value={sortBy}
+          onChange={e => setSortBy(e.target.value as 'frequency' | 'name')}
+          className="px-3 py-2 bg-card border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+          data-testid="select-ingredient-sort"
+        >
+          <option value="frequency">Ordenar por frecuencia</option>
+          <option value="name">Ordenar por nombre</option>
+        </select>
+
+        <button
+          onClick={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border transition-colors ${
+            showDuplicatesOnly
+              ? 'border-amber-500/50 bg-amber-500/10 text-amber-400'
+              : 'border-border bg-card text-muted-foreground hover:text-foreground'
+          }`}
+          data-testid="button-toggle-duplicates"
+        >
+          <AlertOctagon size={14} />
+          Posibles duplicados
+        </button>
+      </div>
+
+      <div className="border border-border rounded-xl overflow-hidden">
+        <div className="grid grid-cols-[1fr_80px_80px_auto] gap-2 px-4 py-2.5 bg-muted/30 border-b border-border text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+          <span>Ingrediente</span>
+          <span className="text-center">Recetas</span>
+          <span className="text-center">Usos</span>
+          <span className="text-center">Acciones</span>
+        </div>
+
+        <div className="max-h-[60vh] overflow-y-auto divide-y divide-border">
+          {sorted.length === 0 ? (
+            <div className="p-8 text-center text-muted-foreground text-sm">
+              No se encontraron ingredientes con estos filtros.
+            </div>
+          ) : sorted.map(ing => {
+            const isDuplicate = duplicateNormalized.has(ing.normalizedName);
+            const isExpanded = expandedIngredient === ing.normalizedName;
+
+            return (
+              <div key={ing.normalizedName} className={`${isDuplicate ? 'bg-amber-500/5' : ''}`}>
+                <div
+                  className="grid grid-cols-[1fr_80px_80px_auto] gap-2 px-4 py-2.5 items-center cursor-pointer hover:bg-muted/20 transition-colors"
+                  onClick={() => setExpandedIngredient(isExpanded ? null : ing.normalizedName)}
+                  data-testid={`row-ingredient-${ing.normalizedName}`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {isDuplicate && <AlertTriangle size={14} className="text-amber-400 shrink-0" />}
+                    <span className="text-sm font-medium truncate">{ing.name}</span>
+                    {ing.countries.length > 0 && (
+                      <span className="text-[10px] text-muted-foreground shrink-0">
+                        {ing.countries.map(c => getCountryFlag(c)).join(' ')}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-sm text-center text-muted-foreground">{ing.recipeCount}</span>
+                  <span className="text-sm text-center text-muted-foreground">{ing.count}</span>
+                  <div className="flex items-center gap-1 justify-center">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRenaming({ oldName: ing.name, newName: ing.name });
+                      }}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
+                      title="Renombrar ingrediente"
+                      data-testid={`button-rename-${ing.normalizedName}`}
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                    <ChevronDown size={14} className={`text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="px-4 pb-3 space-y-2">
+                    {isDuplicate && (
+                      <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-500/10 border border-amber-500/20 rounded-lg">
+                        <AlertTriangle size={12} className="text-amber-400" />
+                        <span className="text-[10px] text-amber-300">Posible duplicado. Variantes similares detectadas con la misma raíz.</span>
+                      </div>
+                    )}
+                    <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Aparece en {ing.recipeCount} receta(s):</p>
+                    <div className="space-y-1">
+                      {ing.recipes.map(r => (
+                        <a
+                          key={r.id}
+                          href={`/recipes/${r.id}/edit`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 text-xs text-foreground/80 hover:text-primary transition-colors group"
+                          data-testid={`link-recipe-${r.id}-${ing.normalizedName}`}
+                        >
+                          <ArrowRight size={10} className="text-muted-foreground group-hover:text-primary" />
+                          <span className="truncate">{r.name}</span>
+                          {r.country && (
+                            <span className="text-[10px] text-muted-foreground shrink-0">{getCountryFlag(r.country)}</span>
+                          )}
+                          <ExternalLink size={10} className="text-muted-foreground opacity-0 group-hover:opacity-100 shrink-0" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {renaming && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={() => setRenaming(null)}>
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-md w-full space-y-4" onClick={e => e.stopPropagation()} data-testid="dialog-rename-ingredient">
+            <h3 className="font-bold text-lg">Renombrar ingrediente</h3>
+            <p className="text-sm text-muted-foreground">
+              Esto renombrará <strong>"{renaming.oldName}"</strong> en todas las recetas donde aparece.
+            </p>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Nombre actual</label>
+              <input
+                type="text"
+                value={renaming.oldName}
+                disabled
+                className="w-full px-3 py-2 bg-muted/50 border border-border rounded-xl text-sm opacity-60"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-muted-foreground">Nuevo nombre</label>
+              <input
+                type="text"
+                value={renaming.newName}
+                onChange={e => setRenaming(prev => prev ? { ...prev, newName: e.target.value } : null)}
+                className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+                autoFocus
+                data-testid="input-rename-new-name"
+              />
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                onClick={() => setRenaming(null)}
+                className="flex-1 px-4 py-2.5 bg-muted text-muted-foreground rounded-xl text-sm hover:bg-muted/80 transition-colors"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={handleRename}
+                disabled={renameLoading || !renaming.newName.trim() || renaming.newName.trim() === renaming.oldName}
+                className="flex-1 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
+                data-testid="button-confirm-rename"
+              >
+                {renameLoading ? <Loader2 size={14} className="animate-spin mx-auto" /> : 'Renombrar en todas las recetas'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

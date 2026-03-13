@@ -4772,6 +4772,89 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
   });
 
   // ════════════════════════════════════════════
+  // ADMIN INGREDIENTS AUDIT
+  // ════════════════════════════════════════════
+  app.get("/api/admin/ingredients", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const allRecipes = await store.getAllRecipes();
+      const ingredientMap = new Map<string, { name: string; normalizedName: string; count: number; recipes: { id: string; name: string; country: string | null }[]; countries: Set<string> }>();
+
+      for (const recipe of allRecipes) {
+        const ingredients = (recipe.ingredients as any[]) || [];
+        for (const ing of ingredients) {
+          const name = (ing.name || '').trim();
+          if (!name) continue;
+          const normalized = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+          if (!ingredientMap.has(normalized)) {
+            ingredientMap.set(normalized, {
+              name,
+              normalizedName: normalized,
+              count: 0,
+              recipes: [],
+              countries: new Set(),
+            });
+          }
+          const entry = ingredientMap.get(normalized)!;
+          entry.count++;
+          if (!entry.recipes.some(r => r.id === recipe.id)) {
+            entry.recipes.push({ id: recipe.id, name: recipe.name, country: recipe.country || null });
+          }
+          if (recipe.country) entry.countries.add(recipe.country);
+        }
+      }
+
+      const result = Array.from(ingredientMap.values()).map(e => ({
+        name: e.name,
+        normalizedName: e.normalizedName,
+        count: e.count,
+        recipeCount: e.recipes.length,
+        recipes: e.recipes,
+        countries: Array.from(e.countries),
+      }));
+
+      result.sort((a, b) => b.recipeCount - a.recipeCount);
+      res.json({ ingredients: result, totalRecipes: allRecipes.length });
+    } catch (err: any) {
+      log(`Admin ingredients audit error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al auditar ingredientes" });
+    }
+  });
+
+  app.patch("/api/admin/ingredients/rename", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { oldName, newName } = req.body;
+      if (!oldName || !newName || typeof oldName !== 'string' || typeof newName !== 'string') {
+        return res.status(400).json({ message: "oldName y newName son requeridos" });
+      }
+      const allRecipes = await store.getAllRecipes();
+      let updatedCount = 0;
+      for (const recipe of allRecipes) {
+        const ingredients = (recipe.ingredients as any[]) || [];
+        let changed = false;
+        const updatedIngredients = ingredients.map(ing => {
+          const normalized = (ing.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          const oldNormalized = oldName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+          if (normalized === oldNormalized) {
+            changed = true;
+            return { ...ing, name: newName.trim() };
+          }
+          return ing;
+        });
+        if (changed) {
+          await store.updateRecipe(recipe.id, { ingredients: updatedIngredients } as any);
+          updatedCount++;
+        }
+      }
+      log(`Admin renamed ingredient "${oldName}" -> "${newName}" in ${updatedCount} recipes`, "admin");
+      res.json({ updated: updatedCount, oldName, newName });
+    } catch (err: any) {
+      log(`Admin rename ingredient error: ${err.message}`, "admin");
+      res.status(500).json({ message: "Error al renombrar ingrediente" });
+    }
+  });
+
+  // ════════════════════════════════════════════
   // MEAL PHOTO CHECK-IN
   // ════════════════════════════════════════════
   const mealPhotosDir = path.resolve(process.cwd(), 'public/uploads/meal-photos');
