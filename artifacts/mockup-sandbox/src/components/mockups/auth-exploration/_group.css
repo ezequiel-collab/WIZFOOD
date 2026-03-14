@@ -1,0 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+:root {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --wiz-bg: #101614;
+  --wiz-secondary: #16221E;
+  --wiz-elevated: #1B2C26;
+  --wiz-surface: #1F352E;
+  --wiz-surface-hover: #28473D;
+  --wiz-primary: #5ACB99;
+  --wiz-primary-hover: #45B887;
+  --wiz-primary-pressed: #349E73;
+  --wiz-accent: #1FA56E;
+  --wiz-accent-soft: #2BBF83;
+  --wiz-text-main: #F2F5F4;
+  --wiz-text-primary: #DDE5E2;
+  --wiz-text-secondary: #A8B5B0;
+  --wiz-text-tertiary: #7F8F89;
+  --wiz-text-disabled: #5C6B66;
+  --wiz-border: #0E2019;
+  --wiz-focus: #7FE0B6;
+}
+
+body {
+  font-family: var(--font-sans);
+}
