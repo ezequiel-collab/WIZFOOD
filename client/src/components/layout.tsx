@@ -128,7 +128,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
       <header className={`sticky top-0 z-50 bg-secondary/95 backdrop-blur-sm border-b border-border px-6 flex justify-between items-center ${hasNutritionistLogo ? 'py-2' : 'py-3'}`}>
         {hasNutritionistLogo ? (
-          <NutritionistLogo url={user.nutritionistLogoUrl!} name={user.nutritionistName} />
+          <div className="pl-10">
+            <NutritionistLogo url={user.nutritionistLogoUrl!} name={user.nutritionistName} />
+          </div>
         ) : (
           <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
             <WizfoodLogo size="sm" />
