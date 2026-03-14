@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useBranding } from '@/hooks/use-branding';
-import defaultLogo from '@assets/wizfood_logo_1773441646604.png';
+import defaultLogo from '@assets/Gemini_Generated_Image_aassyraassyraass_1773519946469.png';
 
 interface WizfoodLogoProps {
   size?: 'sm' | 'lg';
@@ -23,7 +23,6 @@ export function WizfoodLogo({ size = 'sm', className = '', overrideLogoUrl }: Wi
           src={logoSrc}
           alt="WizFood"
           className={`object-contain ${isCustomLogo ? 'w-full h-full rounded-2xl' : 'max-w-full max-h-full'}`}
-          style={isCustomLogo ? undefined : { mixBlendMode: 'screen' }}
           onError={() => setImgError(true)}
         />
       </div>
@@ -36,7 +35,6 @@ export function WizfoodLogo({ size = 'sm', className = '', overrideLogoUrl }: Wi
         src={logoSrc}
         alt="WizFood"
         className={`object-contain ${isCustomLogo ? 'w-full h-full rounded-lg' : 'h-full w-auto'}`}
-        style={isCustomLogo ? undefined : { mixBlendMode: 'screen' }}
         onError={() => setImgError(true)}
       />
     </div>
