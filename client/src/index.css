@@ -35,8 +35,11 @@
   --color-brand-hover: hsl(var(--brand-hover));
   --color-brand-pressed: hsl(var(--brand-pressed));
   --color-accent-soft: hsl(var(--accent-soft));
+  --color-elevated: hsl(var(--elevated));
   --color-text-tertiary: hsl(var(--text-tertiary));
   --color-text-disabled: hsl(var(--text-disabled));
+  --color-tertiary: hsl(var(--text-tertiary));
+  --color-disabled: hsl(var(--text-disabled));
 }
 
 :root {
@@ -68,6 +71,7 @@
   --input: 157 39% 9%;
   --ring: 154 61% 69%;
 
+  --elevated: 160 22% 14%;
   --surface: 161 26% 16%;
   --surface-hover: 161 28% 22%;
   --brand-hover: 154 45% 50%;
