@@ -20,18 +20,14 @@ function NutritionistLogo({ url, name }: { url: string; name?: string | null }) 
   const [error, setError] = useState(false);
 
   if (error) {
-    return (
-      <>
-        <WizfoodLogo size="sm" />
-      </>
-    );
+    return <WizfoodLogo size="sm" />;
   }
 
   return (
     <img
       src={url}
       alt={name || 'Nutricionista'}
-      className="h-24 sm:h-28 md:h-[120px] w-auto max-w-[260px] object-contain"
+      className="max-h-9 w-auto max-w-[160px] object-contain"
       onError={() => setError(true)}
       data-testid="img-nutritionist-logo"
     />
@@ -130,14 +126,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
         </div>
       )}
-      <header className={`sticky top-0 z-50 bg-secondary/95 backdrop-blur-sm border-b border-border px-6 ${hasNutritionistLogo ? 'py-5 grid grid-cols-[40px_1fr_40px] items-center' : 'py-3 flex justify-between items-center'}`}>
+      <header className="sticky top-0 z-50 bg-secondary/95 backdrop-blur-sm border-b border-border px-6 py-3 flex justify-between items-center">
         {hasNutritionistLogo ? (
-          <>
-            <div />
-            <div className="flex justify-center">
-              <NutritionistLogo url={user.nutritionistLogoUrl!} name={user.nutritionistName} />
-            </div>
-          </>
+          <NutritionistLogo url={user.nutritionistLogoUrl!} name={user.nutritionistName} />
         ) : (
           <div className="font-bold text-xl tracking-tight flex items-center gap-2.5">
             <WizfoodLogo size="sm" />
