@@ -27,7 +27,7 @@ function NutritionistLogo({ url, name }: { url: string; name?: string | null }) 
     <img
       src={url}
       alt={name || 'Nutricionista'}
-      className="max-h-9 w-auto max-w-[160px] object-contain"
+      className="h-10 w-auto max-w-[200px] object-contain"
       onError={() => setError(true)}
       data-testid="img-nutritionist-logo"
     />
