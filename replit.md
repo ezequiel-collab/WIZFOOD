@@ -51,7 +51,7 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - **PWA (Progressive Web App):** Provides an installable app experience with service worker caching strategies for offline support and performance. SW cache version: `wizfood-v9`. Strategy: network-first (falls back to cache only when offline).
 - **Observability MVP:**
     - **Sentry** (error tracking): Controlled by `SENTRY_DSN` (backend) and `VITE_SENTRY_DSN` (frontend). Captures unhandled errors, rejected promises, and ErrorBoundary crashes. Backend middleware attaches requestId and anonymized userId.
-    - **PostHog** (product analytics): Controlled by `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST`. Tracks core events: signup, login, profile_saved, plan_generate, recipe_import, meal_completed, shopping_list_copied, voice_transcribe, plan_from_text/image.
+    - **Google Analytics 4** (product analytics): Controlled by `VITE_GA_MEASUREMENT_ID`. Tracks page views + events: login/logout, signup, profile_saved, plan_generate, recipe_import, meal_completed, meal_photo_saved, fridge_scan_completed, shopping_list_copied, voice_transcribe, plan_from_text/image, client_invited, batch_import_clients, template CRUD, admin approve/disable/enable, b2b plan review. Sensitive data (email, name, token) excluded from event properties.
     - **Structured logging**: JSON-formatted in-memory log buffer (500 entries) with requestId, timing, status, userId. Admin logs viewer at Admin Panel > Logs tab. API: `GET /api/admin/logs?level=error&limit=200`.
     - All observability is opt-in: if env vars are not set, nothing initializes.
 
@@ -71,5 +71,5 @@ The application is a full-stack solution. The frontend uses React with Vite, Wou
 - Recharts
 - tesseract.js
 - @sentry/node, @sentry/react (optional, controlled by env vars)
-- posthog-js (optional, controlled by env vars)
+- Google Analytics 4 / gtag.js (optional, controlled by VITE_GA_MEASUREMENT_ID)
 - @google-cloud/storage (Replit Object Storage for persistent file uploads)

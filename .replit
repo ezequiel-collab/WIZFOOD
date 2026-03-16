@@ -72,3 +72,4 @@ integrations = ["javascript_openai_ai_integrations:2.0.0", "github:1.0.0", "java
 
 [userenv.shared]
 ADMIN_EMAIL = "ezequiel@doma.fit"
+VITE_GA_MEASUREMENT_ID = "G-JJK9ZK4HFQ"
