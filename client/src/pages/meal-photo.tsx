@@ -3,6 +3,7 @@ import { useLocation } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import { apiRequest } from '@/lib/queryClient';
 import { useAuth } from '@/hooks/use-auth';
 import {
@@ -154,6 +155,7 @@ export default function MealPhotoPage() {
         throw new Error(err.message || 'Error al guardar');
       }
 
+      trackEvent('meal_photo_saved', { mealType, inPlan, calorieTier });
       setStep('done');
       toast({ title: 'Registro guardado', description: 'Tu comida fue registrada correctamente.' });
     } catch (err: any) {

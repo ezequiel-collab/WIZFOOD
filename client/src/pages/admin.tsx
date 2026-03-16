@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import { Redirect } from 'wouter';
 import {
   Users, ClipboardCheck, Settings, LogOut, Check, X,
@@ -235,6 +236,7 @@ function ClientsTab() {
     setActionLoading(id);
     try {
       await apiRequest('POST', `/api/admin/users/${id}/disable`, { reason: disableClientReason || 'Deshabilitado por administrador' });
+      trackEvent('admin_disable_user', { targetRole: 'client' });
       toast({ title: 'Deshabilitado', description: 'Cliente deshabilitado correctamente.' });
       setDisableClientId(null);
       setDisableClientReason('');
@@ -250,6 +252,7 @@ function ClientsTab() {
     setActionLoading(id);
     try {
       await apiRequest('POST', `/api/admin/users/${id}/enable`);
+      trackEvent('admin_enable_user', { targetRole: 'client' });
       toast({ title: 'Habilitado', description: 'Cliente habilitado correctamente.' });
       fetchClients();
     } catch {
@@ -1079,6 +1082,7 @@ function ReviewsTab() {
     setActionLoading(planId);
     try {
       await apiRequest('POST', `/api/admin/reviews/${planId}/approve`);
+      trackEvent('admin_approve_plan');
       toast({ title: 'Plan aprobado', description: 'El plan fue aprobado exitosamente.' });
       fetchPlans();
     } catch {
@@ -1227,6 +1231,7 @@ function AcceptancesTab() {
     try {
       const coachId = selectedCoach[userId] || undefined;
       await apiRequest('POST', `/api/admin/pending-acceptances/${userId}/approve`, { nutritionistId: coachId });
+      trackEvent('admin_approve_user', { assigned: !!coachId });
       setPending(prev => prev.filter(u => u.id !== userId));
       toast({ title: 'Alta aprobada', description: coachId ? 'Usuario aprobado y asignado.' : 'Usuario aprobado sin asignar.' });
     } catch {

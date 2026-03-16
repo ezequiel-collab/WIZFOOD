@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useLocation } from 'wouter';
+import { trackEvent } from '@/lib/analytics';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -181,6 +182,7 @@ export default function ClientsPage() {
         copyText: data.copyText,
         fallbackHtml: data.fallbackHtml,
       });
+      trackEvent('client_invited', { emailSent: data.emailSent });
       setDialogOpen(false);
       setNewEmail('');
       setNewName('');
@@ -256,6 +258,7 @@ export default function ClientsPage() {
         clients: validRows.map(r => ({ nombre: r.nombre, apellido: r.apellido, email: r.email })),
       });
       const data = await res.json();
+      trackEvent('batch_import_clients', { total: validRows.length, created: data.summary?.created, duplicates: data.summary?.duplicates });
       setBatchResults(data.results);
       setBatchSummary(data.summary);
       setBatchStep('results');

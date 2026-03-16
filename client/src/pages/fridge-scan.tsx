@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { useToast } from '@/hooks/use-toast';
+import { trackEvent } from '@/lib/analytics';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -113,6 +114,7 @@ export default function FridgeScanPage() {
         return;
       }
       const data = await res.json();
+      trackEvent('fridge_scan_completed', { ingredientCount: data.ingredients?.length || 0 });
       setDetectedIngredients(data.ingredients || []);
       setPreferredProtein(null);
       setPreferredCarb(null);

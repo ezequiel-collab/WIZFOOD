@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useLocation } from 'wouter';
+import { trackEvent } from '@/lib/analytics';
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -83,6 +84,7 @@ export default function B2BReviews() {
     setSubmitting(true);
     try {
       await apiRequest('POST', `/api/b2b/plan-reviews/${actionPlanId}/${actionType}`, { notes: notes.trim() || undefined });
+      trackEvent(`b2b_plan_${actionType}d`);
       toast({
         title: actionType === 'approve' ? 'Plan aprobado' : 'Plan rechazado',
         description: actionType === 'approve' ? 'El plan fue aprobado exitosamente.' : 'El plan fue rechazado.',

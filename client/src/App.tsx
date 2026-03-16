@@ -1,4 +1,4 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import React, { useEffect } from "react";
 import { ShieldAlert } from "lucide-react";
+import { trackPageView } from "@/lib/analytics";
 
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth";
@@ -143,6 +144,11 @@ function HomeRouter() {
 
 function Router() {
   const { user, isLoading, updateProfile } = useAuth();
+  const [location] = useLocation();
+
+  useEffect(() => {
+    trackPageView(location);
+  }, [location]);
 
   useEffect(() => {
     const handleAccessExpired = () => {

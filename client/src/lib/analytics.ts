@@ -1,5 +1,12 @@
-let posthogInstance: any = null;
 let sentryReact: any = null;
+let gaReady = false;
+
+declare global {
+  interface Window {
+    dataLayer: any[];
+    gtag: (...args: any[]) => void;
+  }
+}
 
 export async function initAnalytics() {
   const sentryDsn = (import.meta as any).env?.VITE_SENTRY_DSN || '';
@@ -13,48 +20,76 @@ export async function initAnalytics() {
         replaysSessionSampleRate: 0,
         replaysOnErrorSampleRate: 0,
       });
-      console.log('[analytics] Sentry initialized');
-    } catch (e) {
-      console.warn('[analytics] Sentry init failed');
-    }
+    } catch {}
   }
 
-  const posthogKey = (import.meta as any).env?.VITE_POSTHOG_KEY || '';
-  const posthogHost = (import.meta as any).env?.VITE_POSTHOG_HOST || '';
-  if (posthogKey) {
-    try {
-      const posthogModule = await import('posthog-js');
-      posthogInstance = posthogModule.default;
-      posthogInstance.init(posthogKey, {
-        api_host: posthogHost || 'https://us.i.posthog.com',
-        autocapture: false,
-        capture_pageview: true,
-        capture_pageleave: true,
-        persistence: 'localStorage',
-        loaded: () => console.log('[analytics] PostHog initialized'),
-      });
-    } catch (e) {
-      console.warn('[analytics] PostHog init failed');
-    }
-  }
+  const gaMeasurementId = (import.meta as any).env?.VITE_GA_MEASUREMENT_ID || '';
+  if (!gaMeasurementId) return;
+
+  try {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function () {
+      window.dataLayer.push(arguments);
+    };
+    window.gtag('js', new Date());
+    window.gtag('config', gaMeasurementId, {
+      send_page_view: true,
+      cookie_flags: 'SameSite=None;Secure',
+    });
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${gaMeasurementId}`;
+    document.head.appendChild(script);
+    gaReady = true;
+  } catch {}
 }
 
 export function identifyUser(userId: string, props?: Record<string, any>) {
-  posthogInstance?.identify(userId, props);
+  if (gaReady && window.gtag) {
+    window.gtag('set', 'user_properties', {
+      user_id: userId,
+      role: props?.role || '',
+      country: props?.country || '',
+    });
+    window.gtag('config', (import.meta as any).env?.VITE_GA_MEASUREMENT_ID, {
+      user_id: userId,
+    });
+  }
   if (sentryReact) {
     sentryReact.setUser({ id: userId, ...props });
   }
 }
 
 export function resetAnalytics() {
-  posthogInstance?.reset();
+  if (gaReady && window.gtag) {
+    window.gtag('set', 'user_properties', {
+      user_id: undefined,
+      role: undefined,
+      country: undefined,
+    });
+  }
   if (sentryReact) {
     sentryReact.setUser(null);
   }
 }
 
 export function trackEvent(event: string, properties?: Record<string, any>) {
-  posthogInstance?.capture(event, properties);
+  if (!gaReady || !window.gtag) return;
+  const safe: Record<string, any> = {};
+  if (properties) {
+    for (const [k, v] of Object.entries(properties)) {
+      if (typeof v === 'string' && v.length > 100) continue;
+      if (['password', 'token', 'email', 'name', 'phone'].includes(k)) continue;
+      safe[k] = v;
+    }
+  }
+  window.gtag('event', event, safe);
+}
+
+export function trackPageView(path: string) {
+  if (!gaReady || !window.gtag) return;
+  window.gtag('event', 'page_view', { page_path: path });
 }
 
 export function captureError(error: Error, context?: Record<string, any>) {

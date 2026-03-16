@@ -172,6 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    trackEvent('logout');
     setUser(null);
     localStorage.removeItem('wizfood_token');
     queryClient.clear();
