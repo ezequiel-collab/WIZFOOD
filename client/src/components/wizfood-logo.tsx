@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useBranding } from '@/hooks/use-branding';
-import defaultLogo from '@assets/Gemini_Generated_Image_aassyraassyraass_1773519946469.png';
+import defaultLogo from '@assets/wizfood-logo.svg';
 
 interface WizfoodLogoProps {
   size?: 'sm' | 'lg' | 'hero';
