@@ -3,7 +3,7 @@ import { useBranding } from '@/hooks/use-branding';
 import defaultLogo from '@assets/Gemini_Generated_Image_aassyraassyraass_1773519946469.png';
 
 interface WizfoodLogoProps {
-  size?: 'sm' | 'lg';
+  size?: 'sm' | 'lg' | 'hero';
   className?: string;
   overrideLogoUrl?: string | null;
 }
@@ -16,9 +16,22 @@ export function WizfoodLogo({ size = 'sm', className = '', overrideLogoUrl }: Wi
   const isCustomLogo = !!effectiveUrl;
   const logoSrc = effectiveUrl || defaultLogo;
 
+  if (size === 'hero') {
+    return (
+      <div className={`flex items-center justify-center ${className}`} data-testid="wizfood-logo-hero">
+        <img
+          src={isCustomLogo ? logoSrc : defaultLogo}
+          alt="WizFood"
+          className={`object-contain ${isCustomLogo ? 'h-14 w-14 rounded-2xl' : 'h-16 w-auto max-w-[280px]'}`}
+          onError={() => setImgError(true)}
+        />
+      </div>
+    );
+  }
+
   if (size === 'lg') {
     return (
-      <div className={`mx-auto flex items-center justify-center ${isCustomLogo ? 'w-16 h-16 rounded-2xl' : 'w-56 h-16'} ${className}`} data-testid="wizfood-logo-lg">
+      <div className={`mx-auto flex items-center justify-center ${isCustomLogo ? 'w-16 h-16 rounded-2xl' : 'w-64 h-14'} ${className}`} data-testid="wizfood-logo-lg">
         <img
           src={logoSrc}
           alt="WizFood"

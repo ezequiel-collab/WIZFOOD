@@ -93,17 +93,17 @@ export default function AuthPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col text-foreground relative selection:bg-primary selection:text-background">
       <div className="relative flex-none h-[35vh] min-h-[280px] bg-gradient-to-b from-[#0D1210] to-background flex flex-col justify-center items-center px-6 overflow-hidden border-b border-border">
-        <div className="absolute top-6 left-6 flex items-center gap-2">
+        <div className="flex items-center justify-center pt-6 pb-2">
           {inviteInfo?.valid && inviteInfo.nutritionistLogoUrl ? (
-            <div className="w-10 h-10 rounded-xl overflow-hidden" data-testid="wizfood-logo-invite">
-              <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="w-full h-full object-contain" />
+            <div className="h-14 w-auto max-w-[200px]" data-testid="wizfood-logo-invite">
+              <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="h-full w-auto object-contain" />
             </div>
           ) : (
-            <WizfoodLogo size="sm" />
+            <WizfoodLogo size="hero" />
           )}
         </div>
 
-        <div className="relative w-full max-w-md h-32 mt-8">
+        <div className="relative w-full max-w-md h-32 mt-2">
           {VALUE_PROPS.map((prop, index) => {
             const Icon = prop.icon;
             const isActive = index === activeIndex;
