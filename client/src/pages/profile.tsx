@@ -748,7 +748,7 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
                 {uploading ? 'Subiendo...' : logoUrl ? 'Cambiar logo' : 'Subir logo'}
                 <input
                   type="file"
-                  accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+                  accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
                   className="hidden"
                   onChange={handleLogoUpload}
                   disabled={uploading}

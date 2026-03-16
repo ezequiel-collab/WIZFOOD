@@ -65,11 +65,11 @@ const logoUpload = multer({
   }),
   limits: { fileSize: 1 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const allowed = ['image/png', 'image/jpeg'];
+    const allowed = ['image/png', 'image/jpeg', 'image/svg+xml'];
     if (allowed.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Solo se permite formato PNG o JPG.'));
+      cb(new Error('Solo se permite formato PNG, JPG o SVG.'));
     }
   },
 });
@@ -653,6 +653,15 @@ export async function registerRoutes(
         return res.status(400).json({ message: 'No se recibió ningún archivo.' });
       }
       try {
+        if (req.file.mimetype === 'image/svg+xml') {
+          const raw = fs.readFileSync(req.file.path, 'utf-8');
+          if (!raw.includes('<svg')) {
+            fs.unlinkSync(req.file.path);
+            return res.status(400).json({ message: 'Archivo SVG inválido.' });
+          }
+          const clean = sanitizeSvg(raw);
+          fs.writeFileSync(req.file.path, clean, 'utf-8');
+        }
         const url = `/uploads/logos/${req.file.filename}`;
         const user = await store.getUserById(req.userId!);
         if (user?.logoUrl) {
