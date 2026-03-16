@@ -666,11 +666,11 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const allowedTypes = ['image/png', 'image/jpeg'];
-    const allowedExts = ['.png', '.jpg', '.jpeg'];
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/svg+xml'];
+    const allowedExts = ['.png', '.jpg', '.jpeg', '.svg'];
     const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
     if (!allowedTypes.includes(file.type) && !allowedExts.includes(ext)) {
-      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite PNG o JPG.' });
+      toast({ variant: 'destructive', title: 'Formato inválido', description: 'Solo se permite PNG, JPG o SVG.' });
       return;
     }
     if (file.size > 1 * 1024 * 1024) {
