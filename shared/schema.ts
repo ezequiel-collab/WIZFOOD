@@ -24,7 +24,18 @@ export const users = pgTable("users", {
   disabled: boolean("disabled").default(false),
   disabledAt: timestamp("disabled_at"),
   disabledReason: text("disabled_reason"),
+  lastLoginAt: timestamp("last_login_at"),
 });
+
+// ─── LOGIN LOGS ───
+export const loginLogs = pgTable("login_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  loggedAt: timestamp("logged_at").defaultNow(),
+}, (table) => [
+  index("login_logs_user_idx").on(table.userId),
+  index("login_logs_logged_at_idx").on(table.loggedAt),
+]);
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export type InsertUser = z.infer<typeof insertUserSchema>;

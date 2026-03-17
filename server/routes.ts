@@ -294,6 +294,7 @@ export async function registerRoutes(
       }
 
       const token = generateToken(user.id, user.role);
+      store.recordLogin(user.id).catch(() => {});
       res.json({
         token,
         user: {
@@ -5550,6 +5551,25 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
       res.json(updated);
     } catch (err: any) {
       res.status(500).json({ message: "Error al habilitar cliente" });
+    }
+  });
+
+  // ─── ACCESS REPORTS ───
+  app.get("/api/b2b/access-report", authMiddleware, requireRole("B2B"), async (req: AuthRequest, res) => {
+    try {
+      const report = await store.getAccessReportForCoach(req.userId!);
+      res.json(report);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener reporte de accesos" });
+    }
+  });
+
+  app.get("/api/admin/access-report", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const report = await store.getAccessReportForAdmin();
+      res.json(report);
+    } catch (err: any) {
+      res.status(500).json({ message: "Error al obtener reporte de accesos" });
     }
   });
 

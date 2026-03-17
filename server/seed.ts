@@ -12,6 +12,7 @@ export async function seedDatabase() {
   const existingFg = await db.select().from(foodGroups);
   if (existingFg.length > 0) {
     log("Seed data already exists, skipping seed. Running migrations...", "seed");
+    await migrateLoginLogs();
     await migrateRecipeTags();
     await seedAchievements();
     await seedAdminUser();
@@ -455,4 +456,18 @@ async function migrateTemplateAssignments() {
     ON template_assignments (template_id, nutritionist_id)
   `);
   log("Template assignments migration applied.", "seed");
+}
+
+async function migrateLoginLogs() {
+  await db.execute(sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at timestamp`);
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS login_logs (
+      id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id varchar NOT NULL,
+      logged_at timestamp DEFAULT now()
+    )
+  `);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS login_logs_user_idx ON login_logs (user_id)`);
+  await db.execute(sql`CREATE INDEX IF NOT EXISTS login_logs_logged_at_idx ON login_logs (logged_at)`);
+  log("Login logs migration applied.", "seed");
 }

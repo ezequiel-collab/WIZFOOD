@@ -10,6 +10,7 @@ import {
   ShieldCheck, ShieldX, Clock, KeyRound, Search, UserPlus,
   AlertTriangle, UserCheck, Wrench, Upload, Trash2, ImageIcon, RotateCcw, Copy, ScrollText,
   BookOpen, Download, ExternalLink, Filter, Ban, Power, Sliders, Zap, Carrot, Edit2, ArrowRight, AlertOctagon,
+  LogIn, ArrowUpDown,
 } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 import {
@@ -21,7 +22,7 @@ import {
 import { BatchImageUploadModal } from '@/components/batch-image-upload';
 import { InlineImageUpload } from '@/components/inline-image-upload';
 
-type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'config' | 'logs' | 'library' | 'ingredients';
+type Tab = 'nutritionists' | 'clients' | 'reviews' | 'acceptances' | 'access' | 'config' | 'logs' | 'library' | 'ingredients';
 
 interface Nutritionist {
   id: string;
@@ -64,6 +65,7 @@ export default function AdminPanel() {
     { key: 'clients', label: 'Clientes', icon: UserCheck },
     { key: 'acceptances', label: 'Altas', icon: UserPlus },
     { key: 'reviews', label: 'Validaciones', icon: ClipboardCheck },
+    { key: 'access', label: 'Accesos', icon: LogIn },
     { key: 'config', label: 'Config', icon: Settings },
     { key: 'logs', label: 'Logs', icon: ScrollText },
     { key: 'library', label: 'Biblioteca', icon: BookOpen },
@@ -108,11 +110,12 @@ export default function AdminPanel() {
         ))}
       </div>
 
-      <main className={`p-4 sm:p-6 mx-auto ${(tab === 'library' || tab === 'ingredients') ? 'max-w-7xl' : 'max-w-3xl'}`}>
+      <main className={`p-4 sm:p-6 mx-auto ${(tab === 'library' || tab === 'ingredients' || tab === 'access') ? 'max-w-7xl' : 'max-w-3xl'}`}>
         {tab === 'nutritionists' && <NutritionistsTab />}
         {tab === 'clients' && <ClientsTab />}
         {tab === 'reviews' && <ReviewsTab />}
         {tab === 'acceptances' && <AcceptancesTab />}
+        {tab === 'access' && <AccessReportTab />}
         {tab === 'config' && <ConfigTab />}
         {tab === 'logs' && <LogsTab />}
         {tab === 'library' && <LibraryTab />}
@@ -2596,6 +2599,193 @@ function IngredientsAuditTab() {
             })()}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function formatRelativeTime(iso: string | null): string {
+  if (!iso) return 'Sin datos';
+  const d = new Date(iso);
+  const now = Date.now();
+  const diff = now - d.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Ahora';
+  if (mins < 60) return `Hace ${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `Hace ${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days === 1) return 'Ayer';
+  if (days < 7) return `Hace ${days} días`;
+  return d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
+
+function AccessReportTab() {
+  const { toast } = useToast();
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sortField, setSortField] = useState<'logins30d' | 'lastLoginAt'>('lastLoginAt');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'B2C' | 'B2B' | 'ADMIN'>('ALL');
+
+  useEffect(() => {
+    apiRequest('GET', '/api/admin/access-report')
+      .then(r => r.json())
+      .then(setData)
+      .catch(() => toast({ variant: 'destructive', title: 'Error', description: 'No se pudo cargar accesos.' }))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const filtered = data.filter(r => roleFilter === 'ALL' || r.role === roleFilter);
+  const sorted = [...filtered].sort((a, b) => {
+    if (sortField === 'logins30d') {
+      return sortDir === 'desc' ? b.logins30d - a.logins30d : a.logins30d - b.logins30d;
+    }
+    const aTime = a.lastLoginAt ? new Date(a.lastLoginAt).getTime() : 0;
+    const bTime = b.lastLoginAt ? new Date(b.lastLoginAt).getTime() : 0;
+    return sortDir === 'desc' ? bTime - aTime : aTime - bTime;
+  });
+
+  const toggleSort = (field: 'logins30d' | 'lastLoginAt') => {
+    if (sortField === field) setSortDir(d => d === 'desc' ? 'asc' : 'desc');
+    else { setSortField(field); setSortDir('desc'); }
+  };
+
+  const ROLE_LABELS: Record<string, string> = { B2C: 'Paciente', B2B: 'Nutricionista', ADMIN: 'Admin' };
+  const ROLE_COLORS: Record<string, string> = {
+    B2C: 'bg-primary/10 text-primary',
+    B2B: 'bg-blue-500/10 text-blue-400',
+    ADMIN: 'bg-red-500/10 text-red-400',
+  };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[40vh] space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const totalUsers = data.length;
+  const activeUsers = data.filter(r => r.logins30d > 0).length;
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1">
+        <h2 className="text-xl font-bold tracking-tight flex items-center gap-2">
+          <LogIn size={20} className="text-primary" /> Reporte de accesos
+        </h2>
+        <p className="text-sm text-muted-foreground">Actividad de todos los usuarios en los últimos 30 días</p>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <div className="text-2xl font-bold text-foreground">{totalUsers}</div>
+          <div className="text-[10px] text-muted-foreground">Total usuarios</div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <div className="text-2xl font-bold text-primary">{activeUsers}</div>
+          <div className="text-[10px] text-muted-foreground">Activos (30d)</div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <div className="text-2xl font-bold text-muted-foreground">{totalUsers - activeUsers}</div>
+          <div className="text-[10px] text-muted-foreground">Inactivos</div>
+        </div>
+        <div className="bg-card border border-border rounded-xl p-4 text-center">
+          <div className="text-2xl font-bold text-foreground">{totalUsers > 0 ? Math.round((activeUsers / totalUsers) * 100) : 0}%</div>
+          <div className="text-[10px] text-muted-foreground">Tasa actividad</div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2 items-center">
+        {(['ALL', 'B2C', 'B2B', 'ADMIN'] as const).map(r => (
+          <button
+            key={r}
+            onClick={() => setRoleFilter(r)}
+            className={`px-3 py-1.5 text-xs rounded-full font-medium transition-colors ${
+              roleFilter === r
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+            }`}
+            data-testid={`filter-role-${r.toLowerCase()}`}
+          >
+            {r === 'ALL' ? 'Todos' : ROLE_LABELS[r]}
+          </button>
+        ))}
+        <div className="flex-1" />
+        <button
+          onClick={() => toggleSort('lastLoginAt')}
+          className={`flex items-center gap-1 px-3 py-1.5 text-xs rounded-full font-medium transition-colors ${
+            sortField === 'lastLoginAt' ? 'bg-primary/10 text-primary border border-primary/30' : 'bg-card border border-border text-muted-foreground'
+          }`}
+          data-testid="sort-admin-last-access"
+        >
+          <ArrowUpDown size={12} />
+          Último acceso {sortField === 'lastLoginAt' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </button>
+        <button
+          onClick={() => toggleSort('logins30d')}
+          className={`flex items-center gap-1 px-3 py-1.5 text-xs rounded-full font-medium transition-colors ${
+            sortField === 'logins30d' ? 'bg-primary/10 text-primary border border-primary/30' : 'bg-card border border-border text-muted-foreground'
+          }`}
+          data-testid="sort-admin-logins-30d"
+        >
+          <ArrowUpDown size={12} />
+          Accesos 30d {sortField === 'logins30d' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
+        </button>
+      </div>
+
+      {sorted.length === 0 ? (
+        <div className="text-center py-12 text-muted-foreground text-sm">
+          <Clock className="w-8 h-8 mx-auto mb-3 opacity-40" />
+          <p>Sin datos de acceso aún.</p>
+          <p className="text-xs mt-1">Los accesos se registran automáticamente en cada inicio de sesión.</p>
+        </div>
+      ) : (
+        <>
+          <div className="hidden md:grid md:grid-cols-[1fr_100px_100px_140px] gap-4 px-4 text-[10px] text-muted-foreground uppercase tracking-wider font-semibold border-b border-border pb-2">
+            <span>Usuario</span>
+            <span className="text-center">Rol</span>
+            <span className="text-center">30 días</span>
+            <span className="text-right">Último acceso</span>
+          </div>
+
+          <div className="space-y-2">
+            {sorted.map((row) => (
+              <div
+                key={row.userId}
+                className="bg-card border border-border rounded-xl p-3 sm:p-4 md:grid md:grid-cols-[1fr_100px_100px_140px] md:items-center md:gap-4"
+                data-testid={`admin-access-row-${row.userId}`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs shrink-0">
+                    {row.name?.charAt(0)?.toUpperCase() || '?'}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-medium text-sm truncate">{row.name}</div>
+                    <div className="text-[10px] text-muted-foreground truncate">{row.email}</div>
+                  </div>
+                </div>
+                <div className="flex md:justify-center mt-2 md:mt-0 pl-11 md:pl-0">
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${ROLE_COLORS[row.role] || 'bg-muted text-muted-foreground'}`}>
+                    {ROLE_LABELS[row.role] || row.role}
+                  </span>
+                </div>
+                <div className="flex md:justify-center items-center gap-1 mt-1 md:mt-0 pl-11 md:pl-0">
+                  <span className={`text-lg font-bold ${row.logins30d > 0 ? 'text-primary' : 'text-muted-foreground'}`} data-testid={`admin-logins30d-${row.userId}`}>
+                    {row.logins30d}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground md:hidden">accesos (30d)</span>
+                </div>
+                <div className="md:text-right pl-11 md:pl-0 mt-1 md:mt-0">
+                  <span className={`text-xs ${row.lastLoginAt ? 'text-muted-foreground' : 'text-muted-foreground/50 italic'}`} data-testid={`admin-last-login-${row.userId}`}>
+                    {formatRelativeTime(row.lastLoginAt)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

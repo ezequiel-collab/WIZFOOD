@@ -13,7 +13,7 @@ import {
   achievements, userAchievements, challenges, challengeRules, challengeAssignments,
   taskEvents, weeklyCheckins, planAdjustments, invitations,
   ingredientCatalog,
-  nutritionistFeatureFlags,
+  nutritionistFeatureFlags, loginLogs,
   FEATURE_FLAG_PRESETS, type FeatureFlagPreset,
   type User, type InsertUser, type Profile, type InsertProfile,
   type Invitation,
@@ -1700,4 +1700,54 @@ export async function countPlansThisWeekByCoach(coachId: string): Promise<number
   const planRows = await db.select({ id: plans.id }).from(plans)
     .where(and(inArray(plans.userId, clientIds), gte(plans.createdAt, weekStart)));
   return planRows.length;
+}
+
+// ─── LOGIN LOGS ───
+export async function recordLogin(userId: string): Promise<void> {
+  await Promise.all([
+    db.insert(loginLogs).values({ userId }),
+    db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId)),
+  ]);
+}
+
+export async function getAccessReport(userIds: string[]): Promise<Array<{
+  userId: string; name: string; email: string; role: string;
+  lastLoginAt: string | null; logins30d: number;
+}>> {
+  if (userIds.length === 0) return [];
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const userRows = await db.select({
+    id: users.id, name: users.name, email: users.email,
+    role: users.role, lastLoginAt: users.lastLoginAt,
+  }).from(users).where(inArray(users.id, userIds));
+
+  const countRows = await db.select({
+    userId: loginLogs.userId,
+    cnt: sql<number>`count(*)::int`,
+  }).from(loginLogs)
+    .where(and(inArray(loginLogs.userId, userIds), gte(loginLogs.loggedAt, thirtyDaysAgo)))
+    .groupBy(loginLogs.userId);
+
+  const countMap = new Map(countRows.map(r => [r.userId, r.cnt]));
+  return userRows.map(u => ({
+    userId: u.id,
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+    logins30d: countMap.get(u.id) ?? 0,
+  }));
+}
+
+export async function getAccessReportForCoach(coachId: string) {
+  const clientRows = await db.select({ id: users.id }).from(users)
+    .where(and(eq(users.coachId, coachId), eq(users.role, "B2C")));
+  return getAccessReport(clientRows.map(r => r.id));
+}
+
+export async function getAccessReportForAdmin() {
+  const allRows = await db.select({ id: users.id }).from(users);
+  return getAccessReport(allRows.map(r => r.id));
 }
