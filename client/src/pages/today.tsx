@@ -923,7 +923,7 @@ export default function TodayPage() {
 
 function MealCardImage({ image, name, isCompleted, idx }: { image?: string | null; name?: string; isCompleted: boolean; idx: number }) {
   const [failed, setFailed] = useState(false);
-  const showImage = image && !failed;
+  const showImage = !!image && image.length > 0 && !failed;
 
   return (
     <div className="relative w-full h-36 overflow-hidden" data-testid={`thumbnail-recipe-${idx}`}>
@@ -939,11 +939,10 @@ function MealCardImage({ image, name, isCompleted, idx }: { image?: string | nul
           <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent" />
         </>
       ) : (
-        <div className={`w-full h-full flex flex-col items-center justify-center gap-1.5 ${isCompleted ? 'bg-primary/10' : 'bg-muted/30'}`}>
-          {isCompleted ? (
-            <CheckCircle2 className="w-8 h-8 text-primary/60" />
-          ) : (
-            <UtensilsCrossed className="w-8 h-8 text-muted-foreground/30" />
+        <div className="w-full h-full bg-elevated flex flex-col items-center justify-center gap-2">
+          <UtensilsCrossed className="w-7 h-7 text-muted-foreground/40" />
+          {name && (
+            <span className="text-[11px] text-muted-foreground/50 px-4 text-center line-clamp-1">{name}</span>
           )}
         </div>
       )}
