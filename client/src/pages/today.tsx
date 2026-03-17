@@ -256,31 +256,31 @@ export default function TodayPage() {
 
   return (
     <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
-      <div className="flex items-start justify-between gap-3">
+      <div className="space-y-3">
         <div className="space-y-1">
           <h2 className="text-2xl font-bold tracking-tight" data-testid="text-greeting">Hola, {user?.name} 👋</h2>
           <p className="text-muted-foreground text-sm">{todayName} · Tu día nutricional</p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="grid grid-cols-2 gap-2">
           <Button
             size="sm"
             variant="default"
-            className="rounded-xl flex items-center gap-1.5 bg-primary hover:bg-primary/90"
+            className="rounded-xl flex items-center justify-center gap-1.5 bg-primary hover:bg-primary/90 h-9 px-3"
             onClick={() => setLocation('/meal-photo')}
             data-testid="button-meal-photo"
           >
-            <Camera className="w-4 h-4" />
-            <span className="text-xs">Registrar comida con foto</span>
+            <Camera className="w-4 h-4 shrink-0" />
+            <span className="text-xs truncate">Registrar foto</span>
           </Button>
           <Button
             size="sm"
             variant="outline"
-            className="rounded-xl border-border flex items-center gap-1.5"
+            className="rounded-xl border-border flex items-center justify-center gap-1.5 h-9 px-3"
             onClick={() => setLocation('/fridge-scan')}
             data-testid="button-fridge-scan"
           >
-            <Camera className="w-4 h-4" />
-            <span className="text-xs">Heladera</span>
+            <Camera className="w-4 h-4 shrink-0" />
+            <span className="text-xs truncate">Heladera</span>
           </Button>
         </div>
       </div>
