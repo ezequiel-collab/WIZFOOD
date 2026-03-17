@@ -132,9 +132,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ] : [
     { icon: Home, label: 'Hoy', href: '/' },
     { icon: CalendarDays, label: 'Planes', href: '/plans' },
-    { icon: Dumbbell, label: 'Entrena', href: '/training' },
     { icon: BarChart3, label: 'Progreso', href: '/insights' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
+    { icon: Dumbbell, label: 'Entrena', href: '/training' },
   ];
 
   const isMoreActive = isB2B && B2B_MORE_ITEMS.some(m => location === m.href || location.startsWith(m.href));
