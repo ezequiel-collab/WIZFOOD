@@ -4813,6 +4813,47 @@ Responde ÚNICAMENTE con un JSON con esta estructura (sin markdown):
     }
   });
 
+  app.get("/api/admin/smtp/status", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { verifySmtpConnection } = await import('./email');
+      const result = await verifySmtpConnection();
+      res.json({
+        configured: !!process.env.SMTP_HOST,
+        host: process.env.SMTP_HOST || null,
+        port: process.env.SMTP_PORT || null,
+        user: process.env.SMTP_USER || null,
+        from: process.env.SMTP_FROM || null,
+        ...result,
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post("/api/admin/smtp/test", authMiddleware, requireRole("ADMIN"), async (req: AuthRequest, res) => {
+    try {
+      const { sendEmail } = await import('./email');
+      const to = req.body.to || req.user!.email;
+      const result = await sendEmail({
+        to,
+        subject: "Wizfood — Test de email SMTP",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; background: #1a1d23; color: #e2e8f0; padding: 32px; border-radius: 16px;">
+            <div style="text-align: center; margin-bottom: 24px;">
+              <div style="display: inline-block; width: 48px; height: 48px; background: #4ade80; border-radius: 12px; line-height: 48px; font-size: 24px; font-weight: bold; color: white;">W</div>
+            </div>
+            <h2 style="text-align: center; color: #f1f5f9;">Email de prueba</h2>
+            <p style="text-align: center; color: #94a3b8;">Si estás leyendo esto, la configuración SMTP funciona correctamente.</p>
+            <p style="text-align: center; color: #475569; font-size: 12px; margin-top: 24px;">Wizfood — Tu nutrición, tu control.</p>
+          </div>
+        `,
+      });
+      res.json({ to, ...result });
+    } catch (err: any) {
+      res.status(500).json({ sent: false, error: err.message });
+    }
+  });
+
   // ════════════════════════════════════════════
   // ADMIN INGREDIENTS AUDIT
   // ════════════════════════════════════════════

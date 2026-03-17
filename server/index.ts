@@ -86,8 +86,17 @@ app.use(requestLoggingMiddleware);
       host: "0.0.0.0",
       reusePort: true,
     },
-    () => {
+    async () => {
       log(`serving on port ${port}`);
+      try {
+        const { verifySmtpConnection } = await import('./email');
+        const smtp = await verifySmtpConnection();
+        if (smtp.ok) {
+          log(`SMTP ready (${process.env.SMTP_HOST}:${process.env.SMTP_PORT})`, "email");
+        } else {
+          log(`SMTP not available: ${smtp.error}`, "email");
+        }
+      } catch {}
     },
   );
 })();

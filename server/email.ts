@@ -1,3 +1,5 @@
+import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { log } from "./index";
 
 interface EmailOptions {
@@ -11,6 +13,45 @@ interface SendResult {
   provider?: string;
   error?: string;
   fallbackHtml?: string;
+}
+
+let _transporter: Transporter | null = null;
+let _transporterError: string | null = null;
+
+function getSmtpTransporter(): Transporter | null {
+  if (_transporter) return _transporter;
+  if (_transporterError) return null;
+
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT || "587", 10);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+
+  if (!host || !user || !pass) {
+    _transporterError = "Faltan variables SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS).";
+    return null;
+  }
+
+  try {
+    _transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      tls: {
+        rejectUnauthorized: false,
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+    log(`SMTP transporter created: ${host}:${port} (user: ${user})`, "email");
+    return _transporter;
+  } catch (err: any) {
+    _transporterError = `Error al crear transporter SMTP: ${err.message}`;
+    log(_transporterError, "email");
+    return null;
+  }
 }
 
 export function buildInviteEmail(params: {
@@ -87,13 +128,48 @@ export function buildResetEmail(params: {
 }
 
 export async function sendEmail(options: EmailOptions): Promise<SendResult> {
-  const resendKey = process.env.RESEND_API_KEY;
+  const transporter = getSmtpTransporter();
 
+  if (transporter) {
+    const from = process.env.SMTP_FROM || `Wizfood <${process.env.SMTP_USER}>`;
+    try {
+      const info = await transporter.sendMail({
+        from,
+        to: options.to,
+        subject: options.subject,
+        html: options.html,
+      });
+      log(`Email sent via SMTP to ${options.to} (messageId: ${info.messageId})`, "email");
+      return { sent: true, provider: "smtp" };
+    } catch (err: any) {
+      const msg = err.message || "Error desconocido de SMTP";
+      log(`SMTP send error to ${options.to}: ${msg}`, "email");
+
+      if (
+        msg.includes("ECONNREFUSED") ||
+        msg.includes("ENOTFOUND") ||
+        msg.includes("ETIMEDOUT")
+      ) {
+        _transporter = null;
+        _transporterError = null;
+      }
+
+      return {
+        sent: false,
+        provider: "smtp",
+        error: `Error SMTP: ${msg}`,
+        fallbackHtml: options.html,
+      };
+    }
+  }
+
+  const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
-      const { Resend } = await import('resend');
+      const { Resend } = await import("resend");
       const resend = new Resend(resendKey);
-      const fromAddress = process.env.RESEND_FROM || 'Wizfood <onboarding@resend.dev>';
+      const fromAddress =
+        process.env.RESEND_FROM || "Wizfood <onboarding@resend.dev>";
       const result = await resend.emails.send({
         from: fromAddress,
         to: options.to,
@@ -102,20 +178,62 @@ export async function sendEmail(options: EmailOptions): Promise<SendResult> {
       });
       if (result.error) {
         log(`Resend error: ${JSON.stringify(result.error)}`, "email");
-        return { sent: false, provider: 'resend', error: result.error.message, fallbackHtml: options.html };
+        return {
+          sent: false,
+          provider: "resend",
+          error: result.error.message,
+          fallbackHtml: options.html,
+        };
       }
-      log(`Email sent via Resend to ${options.to} (id: ${result.data?.id})`, "email");
-      return { sent: true, provider: 'resend' };
+      log(
+        `Email sent via Resend to ${options.to} (id: ${result.data?.id})`,
+        "email"
+      );
+      return { sent: true, provider: "resend" };
     } catch (err: any) {
       log(`Resend exception: ${err.message}`, "email");
-      return { sent: false, provider: 'resend', error: err.message, fallbackHtml: options.html };
+      return {
+        sent: false,
+        provider: "resend",
+        error: err.message,
+        fallbackHtml: options.html,
+      };
     }
   }
 
-  log(`No email provider configured. Email to ${options.to} not sent.`, "email");
+  const configError =
+    _transporterError ||
+    "No hay proveedor de email configurado (SMTP_HOST/SMTP_USER/SMTP_PASS o RESEND_API_KEY).";
+  log(`${configError} Email to ${options.to} not sent.`, "email");
   return {
     sent: false,
-    error: 'No hay proveedor de email configurado (RESEND_API_KEY).',
+    error: configError,
     fallbackHtml: options.html,
   };
+}
+
+export async function verifySmtpConnection(): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  const transporter = getSmtpTransporter();
+  if (!transporter) {
+    return {
+      ok: false,
+      error:
+        _transporterError ||
+        "SMTP no configurado (faltan SMTP_HOST, SMTP_USER, SMTP_PASS).",
+    };
+  }
+  try {
+    await transporter.verify();
+    log("SMTP connection verified successfully.", "email");
+    return { ok: true };
+  } catch (err: any) {
+    const msg = err.message || "Error de verificación SMTP";
+    log(`SMTP verify failed: ${msg}`, "email");
+    _transporter = null;
+    _transporterError = null;
+    return { ok: false, error: msg };
+  }
 }
