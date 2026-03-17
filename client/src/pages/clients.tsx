@@ -367,9 +367,9 @@ export default function ClientsPage() {
           <p className="text-muted-foreground">Cargando clientes...</p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {filtered.length === 0 ? (
-            <p className="text-muted-foreground text-sm text-center py-8">No se encontraron clientes.</p>
+            <p className="text-muted-foreground text-sm text-center py-8 col-span-full">No se encontraron clientes.</p>
           ) : (
             filtered.map(client => {
               const hasNoPlan = client.planCount === 0;
@@ -377,20 +377,20 @@ export default function ClientsPage() {
               return (
                 <Card key={client.id} className={`bg-card border hover-elevate cursor-pointer group ${client.disabled ? 'border-red-500/30 opacity-75' : 'border-border'}`} onClick={() => setLocation(`/clients/${client.id}`)} data-testid={`card-client-${client.id}`}>
                   <CardContent className="p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${client.disabled ? 'bg-red-500/20 text-red-400' : isIncomplete ? 'bg-amber-500/20 text-amber-400' : 'bg-secondary/20 text-secondary group-hover:bg-secondary/30'}`}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors shrink-0 ${client.disabled ? 'bg-red-500/20 text-red-400' : isIncomplete ? 'bg-amber-500/20 text-amber-400' : 'bg-secondary/20 text-secondary group-hover:bg-secondary/30'}`}>
                         {client.disabled ? <Ban size={16} /> : client.name?.charAt(0)?.toUpperCase() || '?'}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-foreground group-hover:text-secondary transition-colors">{client.name}</span>
-                          {client.disabled && <span className="text-[9px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium">Deshabilitado</span>}
-                          {!client.disabled && isIncomplete && <span className="text-[9px] bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded-full font-medium">Perfil pendiente</span>}
+                          <span className="font-semibold text-foreground group-hover:text-secondary transition-colors truncate">{client.name}</span>
+                          {client.disabled && <span className="text-[9px] bg-red-500/15 text-red-400 px-1.5 py-0.5 rounded-full font-medium shrink-0">Deshabilitado</span>}
+                          {!client.disabled && isIncomplete && <span className="text-[9px] bg-amber-500/15 text-amber-400 px-1.5 py-0.5 rounded-full font-medium shrink-0">Perfil pendiente</span>}
                         </div>
-                        <div className="text-xs text-muted-foreground line-clamp-1">{client.email}</div>
+                        <div className="text-xs text-muted-foreground truncate">{client.email}</div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 shrink-0 ml-2">
                       <div className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                         client.disabled ? 'bg-red-500/20 text-red-400' :
                         isIncomplete ? 'bg-amber-500/20 text-amber-400' :

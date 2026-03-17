@@ -11,7 +11,9 @@ Wizfood is a full-stack nutrition management application for B2C (patients) and 
 - Text hierarchy: main #F2F5F4, primary #DDE5E2, secondary #A8B5B0, tertiary #7F8F89, disabled #5C6B66
 - Focus/ring: #7FE0B6, border/divider: #0E2019
 - Clean card borders (bg-card border-border), no glass-morphism
-- Bottom navigation (role-specific tabs)
+- Bottom navigation for B2C patients (mobile-first, max-w-md)
+- Desktop sidebar for B2B/admin (visible lg+, hidden mobile; bottom nav shown on mobile only)
+- B2B/admin layout: full-width with sidebar (w-56), responsive grid layouts for clients (1/2/3 cols), recipes (1/2/3 cols), ingredients (1/2/3 cols), dashboard KPIs (2/4 cols)
 - Large rounded borders (0.875rem)
 - Spanish language UI
 

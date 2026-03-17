@@ -46,6 +46,28 @@ const B2B_MORE_ITEMS = [
   { icon: Settings, label: 'Ajustes', href: '/settings' },
 ];
 
+const B2B_SIDEBAR_ITEMS = [
+  { icon: Home, label: 'Panel', href: '/' },
+  { icon: Users, label: 'Clientes', href: '/clients' },
+  { icon: Utensils, label: 'Recetas', href: '/recipes' },
+  { icon: CalendarClock, label: 'Agenda', href: '/b2b/agenda' },
+  { icon: UserPlus, label: 'Invitaciones', href: '/b2b/invitations' },
+  { icon: FileText, label: 'Plantillas', href: '/templates' },
+  { icon: Bell, label: 'Alertas', href: '/alerts' },
+  { icon: BarChart3, label: 'Reportes', href: '/reports' },
+  { icon: Trophy, label: 'Retos', href: '/b2b/challenges' },
+  { icon: ClipboardCheck, label: 'Revisiones', href: '/b2b/reviews' },
+  { icon: Settings, label: 'Ajustes', href: '/settings' },
+  { icon: UserIcon, label: 'Perfil', href: '/profile' },
+];
+
+const ADMIN_SIDEBAR_ITEMS = [
+  { icon: Home, label: 'Admin', href: '/admin' },
+  { icon: Utensils, label: 'Recetas', href: '/recipes' },
+  { icon: FileText, label: 'Plantillas', href: '/templates' },
+  { icon: UserIcon, label: 'Perfil', href: '/profile' },
+];
+
 export function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const [location, setLocation] = useLocation();
@@ -93,6 +115,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const isAdmin = user.role === 'ADMIN';
   const isB2B = user.role === 'B2B';
+  const isPro = isAdmin || isB2B;
   const hasNutritionistLogo = user.role === 'B2C' && !!user.nutritionistLogoUrl;
 
   const navItems = isAdmin ? [
@@ -119,14 +142,17 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const showTrialBanner = user?.role === 'B2C' && user?.staffVerified === false && !!user?.trialDeadline && !user?.accessExpired;
   const trialRemaining = showTrialBanner ? (new Date(user!.trialDeadline!).getTime() - now) : 0;
 
+  const sidebarItems = isAdmin ? ADMIN_SIDEBAR_ITEMS : isB2B ? B2B_SIDEBAR_ITEMS : [];
+
   return (
-    <div className="min-h-screen bg-background text-foreground pb-20">
+    <div className="min-h-screen bg-background text-foreground">
       {showTrialBanner && trialRemaining > 0 && (
         <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-center gap-2 text-sm text-amber-600 dark:text-amber-400" data-testid="banner-trial">
           <Clock size={14} />
           <span data-testid="text-trial-remaining">Acceso temporal: te quedan {formatRemaining(trialRemaining)}</span>
         </div>
       )}
+
       <header className={`sticky top-0 z-50 bg-secondary/95 backdrop-blur-sm border-b border-border px-6 flex justify-between items-center ${hasNutritionistLogo ? 'py-2' : 'py-3'}`}>
         {hasNutritionistLogo ? (
           <div className="pl-10">
@@ -189,14 +215,63 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="p-4 sm:p-6 max-w-md mx-auto">
-        {children}
-      </main>
+      <div className={isPro ? 'flex' : ''}>
+        {isPro && (
+          <aside className="hidden lg:flex flex-col w-56 shrink-0 border-r border-border bg-secondary/50 sticky top-[57px] h-[calc(100vh-57px)] overflow-y-auto" data-testid="sidebar-pro">
+            <nav className="flex flex-col gap-0.5 p-3 flex-1">
+              {sidebarItems.map((item) => {
+                const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
+                const badgeCount = item.href === '/alerts' ? alertsCount : item.href === '/b2b/reviews' ? reviewCount : 0;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors",
+                      isActive
+                        ? "bg-primary/15 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    )}
+                    data-testid={`sidebar-${item.label.toLowerCase()}`}
+                  >
+                    <item.icon size={18} strokeWidth={isActive ? 2.5 : 1.8} />
+                    <span className="flex-1">{item.label}</span>
+                    {badgeCount > 0 && (
+                      <span className="min-w-[20px] h-5 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center px-1">
+                        {badgeCount > 99 ? '99+' : badgeCount}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
+            <div className="p-3 border-t border-border">
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 transition-colors"
+                data-testid="sidebar-logout"
+              >
+                <LogOut size={18} />
+                Cerrar sesión
+              </button>
+            </div>
+          </aside>
+        )}
+
+        <main className={cn(
+          "flex-1 min-w-0",
+          isPro
+            ? "p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8"
+            : "p-4 sm:p-6 max-w-md mx-auto pb-20"
+        )}>
+          {children}
+        </main>
+      </div>
 
       {showMoreMenu && isB2B && (
         <>
-          <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setShowMoreMenu(false)} />
-          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-56 bg-card rounded-xl border border-border shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-200 overflow-hidden">
+          <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setShowMoreMenu(false)} />
+          <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 w-56 bg-card rounded-xl border border-border shadow-lg animate-in fade-in slide-in-from-bottom-4 duration-200 overflow-hidden lg:hidden">
             {B2B_MORE_ITEMS.map((item) => {
               const active = location === item.href || location.startsWith(item.href);
               const badgeCount = item.href === '/alerts' ? alertsCount : 0;
@@ -226,8 +301,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </>
       )}
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-secondary/95 backdrop-blur-sm border-t border-border safe-area-bottom z-30">
-        <div className="flex justify-around items-center h-[72px] max-w-md mx-auto px-4">
+      <nav className={cn(
+        "fixed bottom-0 left-0 right-0 bg-secondary/95 backdrop-blur-sm border-t border-border safe-area-bottom z-30",
+        isPro ? "lg:hidden" : ""
+      )}>
+        <div className={cn(
+          "flex justify-around items-center h-[72px] px-4",
+          isPro ? "" : "max-w-md mx-auto"
+        )}>
           {navItems.map((item) => {
             if (item.href === '__more__') {
               return (

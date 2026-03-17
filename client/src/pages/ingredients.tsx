@@ -116,7 +116,7 @@ export default function IngredientsPage() {
         />
       </div>
 
-      <div className="space-y-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-2">
         {withRecipes.map(ing => (
           <Card
             key={ing.id}
@@ -190,7 +190,7 @@ export default function IngredientsPage() {
         ))}
 
         {withoutRecipes.length > 0 && withRecipes.length > 0 && (
-          <div className="pt-4">
+          <div className="pt-4 col-span-full">
             <p className="text-xs text-muted-foreground mb-2">{withoutRecipes.length} ingredientes sin recetas asociadas</p>
           </div>
         )}
@@ -207,7 +207,7 @@ export default function IngredientsPage() {
         ))}
 
         {filtered.length === 0 && (
-          <div className="text-center py-12 text-muted-foreground">
+          <div className="text-center py-12 text-muted-foreground col-span-full">
             No se encontraron ingredientes.
           </div>
         )}

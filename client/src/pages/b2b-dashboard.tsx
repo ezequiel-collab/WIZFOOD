@@ -85,7 +85,7 @@ export default function B2BDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="bg-card border border-border bg-secondary/10">
           <CardContent className="p-4 text-center">
             <Users className="w-5 h-5 text-secondary mx-auto mb-1" />
@@ -117,7 +117,7 @@ export default function B2BDashboard() {
       </div>
 
       <Button
-        className="w-full rounded-xl bg-secondary/20 text-secondary hover:bg-secondary/30 h-11"
+        className="w-full lg:w-auto rounded-xl bg-secondary/20 text-secondary hover:bg-secondary/30 h-11 px-8"
         onClick={handleScan}
         disabled={scanning}
         data-testid="button-scan-triggers"
@@ -126,53 +126,57 @@ export default function B2BDashboard() {
         Escanear Triggers
       </Button>
 
-      {alerts.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex justify-between items-center">
-            <h3 className="font-semibold text-base flex items-center gap-2">
-              <Bell className="w-4 h-4 text-amber-400" /> Alertas Recientes
-            </h3>
-            <Button variant="link" className="text-secondary p-0 text-xs" onClick={() => setLocation('/alerts')}>
-              Ver todas
-            </Button>
-          </div>
-          {alerts.slice(0, 5).map((a: any) => (
-            <Card key={a.id} className="bg-card border border-border bg-white/[0.02]" data-testid={`card-alert-${a.id}`}>
-              <CardContent className="p-3">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-primary'}`} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">{a.title}</div>
-                    <div className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{a.message}</div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {alerts.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex justify-between items-center">
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-400" /> Alertas Recientes
+              </h3>
+              <Button variant="link" className="text-secondary p-0 text-xs" onClick={() => setLocation('/alerts')}>
+                Ver todas
+              </Button>
+            </div>
+            {alerts.slice(0, 5).map((a: any) => (
+              <Card key={a.id} className="bg-card border border-border bg-white/[0.02]" data-testid={`card-alert-${a.id}`}>
+                <CardContent className="p-3">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className={`w-4 h-4 shrink-0 mt-0.5 ${a.severity === 'warning' ? 'text-amber-400' : 'text-primary'}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium truncate">{a.title}</div>
+                      <div className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">{a.message}</div>
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
 
-      {highRiskClients.length > 0 && (
         <div className="space-y-3">
-          <h3 className="font-semibold text-base flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-red-400" /> Pacientes en Riesgo Alto
-          </h3>
-          {highRiskClients.map((c: any) => (
-            <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
-          ))}
-        </div>
-      )}
+          {highRiskClients.length > 0 && (
+            <>
+              <h3 className="font-semibold text-base flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-red-400" /> Pacientes en Riesgo Alto
+              </h3>
+              {highRiskClients.map((c: any) => (
+                <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
+              ))}
+            </>
+          )}
 
-      {mediumRiskClients.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="font-semibold text-base flex items-center gap-2">
-            <Shield className="w-4 h-4 text-amber-400" /> Atención Media
-          </h3>
-          {mediumRiskClients.map((c: any) => (
-            <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
-          ))}
+          {mediumRiskClients.length > 0 && (
+            <>
+              <h3 className="font-semibold text-base flex items-center gap-2 mt-4">
+                <Shield className="w-4 h-4 text-amber-400" /> Atención Media
+              </h3>
+              {mediumRiskClients.map((c: any) => (
+                <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
+              ))}
+            </>
+          )}
         </div>
-      )}
+      </div>
 
       <div className="space-y-3">
         <h3 className="font-semibold text-base flex items-center gap-2">
@@ -181,9 +185,11 @@ export default function B2BDashboard() {
         {clients.length === 0 ? (
           <p className="text-muted-foreground text-sm text-center py-4">No tienes pacientes aún.</p>
         ) : (
-          clients.map((c: any) => (
-            <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
-          ))
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {clients.map((c: any) => (
+              <ClientRiskCard key={c.id} client={c} onNavigate={() => setLocation(`/clients/${c.id}`)} />
+            ))}
+          </div>
         )}
       </div>
     </div>

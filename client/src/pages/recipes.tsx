@@ -160,13 +160,13 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-6 animate-in slide-in-from-bottom-4 duration-500 pb-24">
-      <div className="flex justify-between items-end">
+      <div className="flex flex-col sm:flex-row justify-between sm:items-end gap-3">
         <div className="space-y-1">
           <h2 className="text-3xl font-bold tracking-tight">Recetas</h2>
           <p className="text-muted-foreground">Base de datos nutricional</p>
         </div>
         {(isB2B || isAdmin) && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {isAdmin && (
               <Button
                 size="sm"
@@ -252,8 +252,8 @@ export default function RecipesPage() {
         </div>
       )}
 
-      <div className="flex gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
+        <div className="relative flex-1 lg:max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
           <Input 
             placeholder="Buscar recetas..." 
@@ -263,12 +263,7 @@ export default function RecipesPage() {
             data-testid="input-search-recipes"
           />
         </div>
-        <Button variant="outline" className="border-border bg-card rounded-xl px-3">
-          <Filter size={18} />
-        </Button>
-      </div>
-
-      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 scrollbar-hide">
+        <div className="flex gap-2 overflow-x-auto pb-2 lg:pb-0 -mx-1 px-1 scrollbar-hide flex-1">
         <Badge 
           className={`cursor-pointer shrink-0 ${countryFilter === 'ALL' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-accent'} border-none`}
           onClick={() => setCountryFilter('ALL')}
@@ -293,9 +288,10 @@ export default function RecipesPage() {
             {c.flag} {c.label}
           </Badge>
         ))}
+        </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filtered.map(recipe => {
           const isOwned = !recipe.isGlobal && recipe.ownerNutritionistId === user?.id;
           const isAdminEditable = isAdmin && (recipe.isGlobal || isOwned || (!recipe.ownerNutritionistId));
@@ -435,7 +431,7 @@ export default function RecipesPage() {
         })}
 
         {filtered.length === 0 && (
-          <div className="text-center py-12 text-muted-foreground">
+          <div className="text-center py-12 text-muted-foreground col-span-full">
             No se encontraron recetas.
           </div>
         )}
