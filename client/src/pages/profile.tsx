@@ -730,11 +730,17 @@ function B2BProfile({ user, handleLogout }: { user: any; handleLogout: () => voi
         <CardContent className="space-y-4">
           <div className="flex items-center gap-4">
             <div
-              className="w-20 h-20 rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-muted/50 overflow-hidden shrink-0"
+              className="w-20 h-20 rounded-xl border-2 border-dashed border-border flex items-center justify-center bg-secondary overflow-hidden shrink-0"
               data-testid="logo-preview"
             >
               {logoUrl ? (
-                <img src={logoUrl} alt="Logo" className="w-full h-full object-contain p-1" />
+                <img
+                  src={logoUrl}
+                  alt="Logo"
+                  className="w-full h-full object-contain p-1"
+                  style={{ filter: 'none', mixBlendMode: 'normal' }}
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                />
               ) : (
                 <ImageIcon size={28} className="text-muted-foreground" />
               )}
