@@ -28,6 +28,17 @@ if (!fs.existsSync(logosDir)) {
   fs.mkdirSync(logosDir, { recursive: true });
 }
 
+function sanitizeStyleBlock(css: string): string {
+  let clean = css;
+  clean = clean.replace(/@import\b[^;]*/gi, '');
+  clean = clean.replace(/expression\s*\([^)]*\)/gi, '');
+  clean = clean.replace(/behavior\s*:[^;]*/gi, '');
+  clean = clean.replace(/-moz-binding\s*:[^;]*/gi, '');
+  clean = clean.replace(/url\s*\(\s*['"]?\s*javascript\s*:/gi, 'url(about:blank');
+  clean = clean.replace(/url\s*\(\s*['"]?\s*data\s*:\s*text/gi, 'url(about:blank');
+  return clean;
+}
+
 function sanitizeSvg(raw: string): string {
   let s = raw;
   s = s.replace(/<script[\s\S]*?<\/script>/gi, '');
@@ -35,7 +46,6 @@ function sanitizeSvg(raw: string): string {
   s = s.replace(/<iframe[\s\S]*?<\/iframe>/gi, '');
   s = s.replace(/<embed[\s\S]*?\/?\s*>/gi, '');
   s = s.replace(/<object[\s\S]*?<\/object>/gi, '');
-  s = s.replace(/<use[\s\S]*?\/?\s*>/gi, '');
   s = s.replace(/<animate[\s\S]*?\/?\s*>/gi, '');
   s = s.replace(/<animateTransform[\s\S]*?\/?\s*>/gi, '');
   s = s.replace(/<set[\s\S]*?\/?\s*>/gi, '');
@@ -50,7 +60,10 @@ function sanitizeSvg(raw: string): string {
   s = s.replace(/xlink:href\s*=\s*'(?!#)[^']*'/gi, '');
   s = s.replace(/href\s*=\s*"(?!#)[^"]*"/gi, '');
   s = s.replace(/href\s*=\s*'(?!#)[^']*'/gi, '');
-  s = s.replace(/<style[\s\S]*?<\/style>/gi, '');
+  s = s.replace(/<style([\s\S]*?)>([\s\S]*?)<\/style>/gi, (_match, attrs, css) => {
+    const cleanCss = sanitizeStyleBlock(css);
+    return `<style${attrs}>${cleanCss}</style>`;
+  });
   return s;
 }
 

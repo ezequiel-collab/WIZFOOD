@@ -96,7 +96,7 @@ export default function AuthPage() {
         <div className="flex items-center justify-center pt-6 pb-2">
           {inviteInfo?.valid && inviteInfo.nutritionistLogoUrl ? (
             <div className="h-14 w-auto max-w-[200px]" data-testid="wizfood-logo-invite">
-              <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="h-full w-auto object-contain" />
+              <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="h-full w-auto object-contain" style={{ filter: 'none', mixBlendMode: 'normal' }} />
             </div>
           ) : (
             <WizfoodLogo size="hero" />
@@ -155,7 +155,7 @@ export default function AuthPage() {
             {inviteInfo.valid ? (
               <>
                 {inviteInfo.nutritionistLogoUrl ? (
-                  <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="w-10 h-10 shrink-0 object-contain" data-testid="img-invite-logo" />
+                  <img src={inviteInfo.nutritionistLogoUrl} alt="Logo" className="w-10 h-10 shrink-0 object-contain" style={{ filter: 'none', mixBlendMode: 'normal' }} data-testid="img-invite-logo" />
                 ) : (
                   <UserCheck className="w-5 h-5 text-primary shrink-0 mt-0.5" />
                 )}
