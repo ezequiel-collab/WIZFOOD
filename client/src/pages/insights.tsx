@@ -114,9 +114,21 @@ export default function InsightsPage() {
 
   return (
     <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500 pb-24">
-      <div className="space-y-1">
-        <h2 className="text-2xl font-bold tracking-tight">Progreso</h2>
-        <p className="text-sm text-muted-foreground">{planName}</p>
+      <div className="flex items-end justify-between">
+        <div className="space-y-1">
+          <h2 className="text-2xl font-bold tracking-tight">Progreso</h2>
+          <p className="text-sm text-muted-foreground">{planName}</p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="rounded-full border-border text-muted-foreground hover:text-primary hover:border-primary/40"
+          onClick={() => setLocation('/check-ins')}
+          data-testid="button-go-evolution"
+        >
+          <Scale size={14} className="mr-1.5" />
+          Evolución
+        </Button>
       </div>
 
       <div className="grid grid-cols-3 gap-3">

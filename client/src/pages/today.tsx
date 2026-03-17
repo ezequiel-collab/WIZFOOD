@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Loader2, Flame, Beef, Wheat, Droplets, CheckCircle2, ThumbsUp, ThumbsDown,
   AlertCircle, CalendarHeart, Info, Trophy, TrendingUp, Droplet, Plus, Minus,
-  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera, ShieldAlert, UtensilsCrossed, Dumbbell,
+  Clock, MapPin, ChevronRight, Lightbulb, Star, Zap, Target, Camera, ShieldAlert, UtensilsCrossed,
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useLocation } from 'wouter';
@@ -371,23 +371,6 @@ export default function TodayPage() {
           </CardContent>
         </Card>
       )}
-
-      <Card
-        className="bg-card border border-border cursor-pointer hover:border-primary/40 transition-colors"
-        onClick={() => setLocation('/training')}
-        data-testid="card-training"
-      >
-        <CardContent className="p-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center shrink-0">
-            <Dumbbell className="w-5 h-5 text-primary" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <span className="font-semibold text-sm">Mi entrenamiento</span>
-            <p className="text-[11px] text-muted-foreground">Revisá tu rutina de ejercicios</p>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
-        </CardContent>
-      </Card>
 
       {reminderBanner && (
         <Card className="bg-card border border-border bg-amber-500/10 border border-amber-500/20 animate-in fade-in" data-testid="card-reminder">

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { Link, useLocation } from 'wouter';
-import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock, CalendarClock, UserPlus } from 'lucide-react';
+import { Home, Utensils, User as UserIcon, CalendarDays, Users, LogOut, Scale, BarChart3, Settings, Bell, FileText, MoreHorizontal, Trophy, ClipboardCheck, Clock, CalendarClock, UserPlus, Dumbbell } from 'lucide-react';
 import { WizfoodLogo } from '@/components/wizfood-logo';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -131,9 +131,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ] : [
     { icon: Home, label: 'Hoy', href: '/' },
-    { icon: BarChart3, label: 'Progreso', href: '/insights' },
     { icon: CalendarDays, label: 'Planes', href: '/plans' },
-    { icon: Scale, label: 'Evolución', href: '/check-ins' },
+    { icon: Dumbbell, label: 'Entrena', href: '/training' },
+    { icon: BarChart3, label: 'Progreso', href: '/insights' },
     { icon: UserIcon, label: 'Perfil', href: '/profile' },
   ];
 
