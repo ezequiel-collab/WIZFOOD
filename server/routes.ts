@@ -2158,6 +2158,7 @@ export async function registerRoutes(
       let todayMeals: any[] = [];
       let allTrackingForPlan: any[] = [];
       let planInfo: any = null;
+      let recipeMap = new Map<number, any>();
 
       if (activePlan) {
         const plan = await store.getPlanById(activePlan.id);
@@ -2181,7 +2182,7 @@ export async function registerRoutes(
               const planDay = dayOfWeek === 0 ? 7 : dayOfWeek;
 
               const allRecipes = await store.getAllRecipes();
-              const recipeMap = new Map(allRecipes.map(r => [r.id, r]));
+              recipeMap = new Map(allRecipes.map(r => [r.id, r]));
               const tracking = await store.getMealTrackingForPlan(plan.id, plan.userId);
               const trackingMap = new Map(tracking.map(t => [`${t.day}-${t.mealType}`, t]));
               allTrackingForPlan = tracking;
