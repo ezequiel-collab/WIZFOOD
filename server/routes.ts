@@ -2215,7 +2215,14 @@ export async function registerRoutes(
       }
 
       let dailyTargets: any = null;
-      if (profile) {
+      if (activePlan && activePlan.targetKcal && activePlan.targetKcal > 0) {
+        dailyTargets = {
+          calories: activePlan.targetKcal,
+          proteinG: activePlan.targetProteinG || 0,
+          carbsG: activePlan.targetCarbsG || 0,
+          fatG: activePlan.targetFatG || 0,
+        };
+      } else if (profile) {
         const tInputs = profileToTargetInputs(profile);
         if (tInputs) {
           const t = calculateTargets(tInputs);
@@ -2262,7 +2269,7 @@ export async function registerRoutes(
 
       // Compliance scoring
       let compliance: any = null;
-      if (activePlan && allTrackingForPlan.length > 0) {
+      if (activePlan) {
         const totalCompleted = allTrackingForPlan.filter(t => t.completed).length;
         const latestVersion = (await store.getPlanById(activePlan.id))?.versions.sort((a, b) => b.version - a.version)[0];
         const totalMeals = latestVersion ? (latestVersion.meals as any[]).length : 1;
@@ -2304,18 +2311,19 @@ export async function registerRoutes(
           const allMealsArr = latestVersion.meals as any[];
           let totalPrescribedKcal = 0, totalConsumedKcal = 0;
           let totalPrescribedProtein = 0, totalConsumedProtein = 0;
-          for (let d = 1; d <= 7; d++) {
+          for (let d = 1; d <= currentPlanDay; d++) {
             const dayMeals = allMealsArr.filter((m: any) => m.day === d);
             for (const dm of dayMeals) {
+              const recipeRef = recipeMap.get(dm.recipeId);
               const hasPM = dm.prescribedKcal != null;
-              const pKcal = hasPM ? dm.prescribedKcal : (dm.recipe ? scaleNutrition(dm.recipe, dm.prescribedGrams || 100).calories : 0);
-              const pProt = hasPM ? dm.prescribedProteinG : (dm.recipe ? scaleNutrition(dm.recipe, dm.prescribedGrams || 100).protein : 0);
+              const pKcal = hasPM ? dm.prescribedKcal : (recipeRef ? scaleNutrition(recipeRef, dm.prescribedGrams || recipeRef.servingGrams || 100).calories : 0);
+              const pProt = hasPM ? dm.prescribedProteinG : (recipeRef ? scaleNutrition(recipeRef, dm.prescribedGrams || recipeRef.servingGrams || 100).protein : 0);
               totalPrescribedKcal += pKcal;
               totalPrescribedProtein += pProt;
 
               const tk = allTrackingForPlan.find(t => t.day === d && t.mealType === dm.type);
               if (tk?.completed) {
-                const baseG = dm.prescribedGrams || 100;
+                const baseG = dm.prescribedGrams || (recipeRef?.servingGrams) || 100;
                 let ratio = 1;
                 if (tk.gramsConsumed && baseG > 0) {
                   ratio = Math.min(2, Math.max(0, tk.gramsConsumed / baseG));
@@ -2409,7 +2417,14 @@ export async function registerRoutes(
 
       let dailyCalorieTarget = 0;
       let macroTargets: { proteinG: number; carbsG: number; fatG: number } | null = null;
-      if (profile) {
+      if (activePlan && activePlan.targetKcal && activePlan.targetKcal > 0) {
+        dailyCalorieTarget = activePlan.targetKcal;
+        macroTargets = {
+          proteinG: activePlan.targetProteinG || 0,
+          carbsG: activePlan.targetCarbsG || 0,
+          fatG: activePlan.targetFatG || 0,
+        };
+      } else if (profile) {
         const tInputs = profileToTargetInputs(profile);
         if (tInputs) {
           const t = calculateTargets(tInputs);
@@ -2488,8 +2503,12 @@ export async function registerRoutes(
         }
       }
 
+      const dayOfWeekIns = new Date().getDay();
+      const currentPlanDayIns = dayOfWeekIns === 0 ? 7 : dayOfWeekIns;
+      const elapsedDays = dailyData.filter(d => d.day <= currentPlanDayIns && (d.completedMeals > 0 || d.day < currentPlanDayIns));
+      const elapsedCount = Math.max(1, elapsedDays.length);
       const avgKcalDeviation = dailyCalorieTarget > 0
-        ? Math.round(dailyData.reduce((s, d) => s + d.kcalDeviation, 0) / 7)
+        ? Math.round(elapsedDays.reduce((s, d) => s + d.kcalDeviation, 0) / elapsedCount)
         : 0;
 
       res.json({
