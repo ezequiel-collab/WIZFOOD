@@ -131,7 +131,8 @@ export async function sendEmail(options: EmailOptions): Promise<SendResult> {
   const transporter = getSmtpTransporter();
 
   if (transporter) {
-    const from = process.env.SMTP_FROM || `Wizfood <${process.env.SMTP_USER}>`;
+    const rawFrom = process.env.SMTP_FROM || process.env.SMTP_USER || "";
+    const from = rawFrom.includes("<") ? rawFrom : `Wizfood <${rawFrom}>`;
     try {
       const info = await transporter.sendMail({
         from,
